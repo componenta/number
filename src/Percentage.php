@@ -11,6 +11,27 @@ final class Percentage
 {
     private function __construct() {}
 
+    /** Approximate signed percentage of a finite number. */
+    public static function of(float $value, float $percentage): float
+    {
+        FloatMath::requireFinite($value);
+        FloatMath::requireFinite($percentage);
+        return FloatMath::finiteResult(abs($value) >= abs($percentage)
+            ? ($value / 100.0) * $percentage : $value * ($percentage / 100.0));
+    }
+
+    /** Approximate part as a percentage of total. */
+    public static function ratio(float $part, float $total): float
+    {
+        FloatMath::requireFinite($part);
+        FloatMath::requireFinite($total);
+        if ($total == 0.0) {
+            throw new \Componenta\Number\Exception\NumberDivisionByZeroException('Division by zero.');
+        }
+        return FloatMath::finiteResult(abs($part) <= PHP_FLOAT_MAX / 100.0
+            ? ($part * 100.0) / $total : ($part / $total) * 100.0);
+    }
+
     /**
      * Floors count * percentage / 100 using the shortest decimal representation
      * of the finite float, without rounding a near-boundary value up or down.

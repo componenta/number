@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Componenta\Number;
+
+use Componenta\Number\Exception\InvalidNumberException;
+use Componenta\Number\Exception\NumberDomainException;
+use Componenta\Number\Exception\NumberOverflowException;
+
+/**
+ * Lazy finite arithmetic progression with inclusive endpoint if reached.
+ * Each iterator owns its traversal state. Float mode uses repeated binary64 addition.
+ * @implements \IteratorAggregate<int, int|float>
+ */
+final readonly class NumericSequence implements \IteratorAggregate
+{
+    private function __construct(
+        public int|float $start,
+        public int|float $end,
+        public int|float $step,
+    ) {
+        if (!is_finite((float) $start) || !is_finite((float) $end) || !is_finite((float) $step)
+            || $step == 0 || ($start < $end && $step < 0) || ($start > $end && $step > 0)) {
+            throw new InvalidNumberException('Expected finite bounds and a non-zero step directed towards the end.');
+        }
+    }
+
+    public static function integers(int $start, int $end, int $step = 1): self
+    {
+        return new self($start, $end, $step);
+    }
+
+    public static function floats(float $start, float $end, float $step = 1.0): self
+    {
+        return new self($start, $end, $step);
+    }
+
+    public function getIterator(): \Generator
+    {
+        $value = $this->start;
+        $ascending = $this->step > 0;
+        while ($ascending ? $value <= $this->end : $value >= $this->end) {
+            yield $value;
+            if ($value === $this->end) {
+                return;
+            }
+            if (is_int($value) && is_int($this->step)) {
+                try {
+                    $next = IntegerMath::checkedAdd($value, $this->step);
+                } catch (NumberOverflowException) {
+                    // An overflowing step has crossed the finite native endpoint.
+                    return;
+                }
+            } else {
+                $next = $value + $this->step;
+                if (!is_finite($next)) {
+                    return;
+                }
+                if ($next === $value) {
+                    throw new NumberDomainException('Float step no longer advances the sequence.');
+                }
+            }
+            $value = $next;
+        }
+    }
+
+    public function __serialize(): array
+    {
+        return [$this->start, $this->end, $this->step];
+    }
+
+    public function __unserialize(array $data): void
+    {
+        if (!array_is_list($data) || count($data) !== 3
+            || !(is_int($data[0]) && is_int($data[1]) && is_int($data[2]))
+                && !(is_float($data[0]) && is_float($data[1]) && is_float($data[2]))) {
+            throw new InvalidNumberException('Invalid serialized numeric sequence.');
+        }
+        $this->__construct($data[0], $data[1], $data[2]);
+    }
+}
