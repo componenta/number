@@ -129,4 +129,4 @@ composer bench
 composer bench:standalone
 ```
 
-Coverage and mutation commands are available when a suitable coverage driver is installed. See [audit notes](docs/AUDIT.md) for verification scope. The exact numeric algorithms and their original regression vectors originate from Componenta Filter; see [NOTICE](NOTICE.md).
+Independent numerical oracle checks are also available with python3 tools/verify_float_rounding.py and python3 tools/verify_affine.py (Python standard library only). Coverage and mutation commands are available when a suitable coverage driver is installed. See [audit notes](docs/AUDIT.md) for verification scope. The exact numeric algorithms and their original regression vectors originate from Componenta Filter; see [NOTICE](NOTICE.md).

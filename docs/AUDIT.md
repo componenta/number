@@ -95,3 +95,34 @@ Local PHP 8.4.24, 64-bit: 299,583 comparisons/range operations checked against t
 | Native float range clamp | 2349.8 | 159.7 |
 
 These local measurements include invocation overhead and are not absolute performance guarantees. The local source was reconstructed from fetched source and compared using normalized checksums; the remote CI remains authoritative for the committed package. No 32-bit PHP runtime verification, consumer migration, or release publication is claimed.
+
+
+## Third control audit
+
+The completed mutation run on 4cf264ea0b3b9ceae07470188a7ad88062b8e7c5 reported 80.31% (2,116 tested, 510 untested, 22 uncovered, 54 timeouts):
+https://github.com/componenta/number/actions/runs/46297744426
+
+This is an improvement over 76.05%, but remains below the required 90%. The threshold and mutation scope remain unchanged. Equivalent/performance-only mutations need separate review; no internal assertion or representation was exposed simply to kill mutations.
+
+Further correctness findings: near an asymmetric affine zero crossing, endpoint-weighted binary64 arithmetic could erase a representable result or reverse its sign. Subnormal same-sign interpolation could also round twice. Added a bounded internal AffineFloat fallback: binary64 mantissas contain at most 53 bits, products at most 106 bits, and the aligned accumulator is bounded by the binary64 exponent range (about 4,300 bits). It calculates the exact rational affine result and rounds once, nearest-even. It is not a general arbitrary-precision public API. Ordinary float paths remain approximate; the fallback is limited to cancellation and subnormal results.
+
+Verified at 178d9eedd96ca050bb086b53dc42da33a2cc3920:
+https://github.com/componenta/number/actions/runs/46299015400
+
+- PHP 8.4.28 and 8.5.13: 156 tests, 11,130 assertions on each.
+- PHPStan maximum level: no errors; line coverage 97.4%; all 18 PHPBench subjects passed smoke mode.
+- Local PHP 8.4.24: 15,000 exact cancellation maps, 11,000 broader exact internal affine cases, 6,174 subnormal public affine cases, and 30,000 reproducible public affine cancellation checks against Python Fraction. No bitwise discrepancies in these tested cases. The independent 38,000-check numeric regression also passed.
+- Local percentage review: 40,180 exact rational reference calculations; no false overflow, loss of a representable nonzero result, or relative error above 1e-12 for normal expected results in these sampled cases. Approximate percentage operations are not guaranteed correctly rounded.
+- Added reproducible tools/verify_affine.py, targeted public invalid-operand, mixed-range, sequence and native factorial/Fibonacci boundary tests, and separate benchmarks for the slow correctness fallback.
+
+Focused local benchmark (PHP 8.4.24, 64-bit, median seven samples, varying inputs on ordinary paths; local reconstructed sources):
+
+| Subject | Before affine fallback | Optimized fallback dispatch |
+|---|---:|---:|
+| Ordinary interpolation | 259.2 ns | 301.0 ns |
+| Ordinary mapping | 690.9 ns | 659.6 ns |
+| Symmetric midpoint | 225.1 ns | 207.2 ns |
+| Cancellation lerp(-1,2,1/3) | 229.6 ns | 39,351.8 ns |
+| Wide-exponent cancellation map | 643.8 ns | 220,243.3 ns |
+
+The old cancellation results were not correctness-equivalent. The exact branch is deliberately more expensive. These are sequential environment-specific measurements, not throughput guarantees. No 32-bit execution or consumer migration has been performed. New full mutation results remain to be verified on the final revision.

@@ -31,6 +31,7 @@ jobs:
       - run: php -d serialize_precision=3 tools/verify.php
       - run: php -d disable_functions=ini_get,ini_set tools/verify.php
       - run: python3 tools/verify_float_rounding.py --samples 2000
+      - run: python3 tools/verify_affine.py --samples 500
       - run: node tools/generate_numeric_oracle.mjs && git diff --exit-code -- tests/Fixtures/extended-numeric-oracle.json
       - run: composer validate --strict
       - run: composer install --no-interaction --prefer-dist
