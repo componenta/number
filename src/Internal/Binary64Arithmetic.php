@@ -20,6 +20,78 @@ final class Binary64Arithmetic
 {
     private function __construct() {}
 
+    /** Whether native integer-to-binary64 conversion would discard bits. */
+    public static function losesIntegerPrecision(int|float $value): bool
+    {
+        if (!is_int($value)) {
+            return false;
+        }
+        $converted = (float) $value;
+        // Avoid an out-of-range cast for a rounded positive native maximum.
+        return $converted >= -(float) PHP_INT_MIN || (int) $converted !== $value;
+    }
+
+    /** Finite native operands; at least one is a lossy native integer. */
+    public static function addNative(int|float $a, int|float $b): float
+    {
+        return self::quotient(self::sum([self::decompose($a), self::decompose($b)]), [1, '1', 0]);
+    }
+
+    public static function subtractNative(int|float $a, int|float $b): float
+    {
+        return self::quotient(self::sum([self::decompose($a), self::negate(self::decompose($b))]), [1, '1', 0]);
+    }
+
+    public static function multiplyNative(int|float $a, int|float $b): float
+    {
+        if ($a == 0 || $b == 0) {
+            return (float) $a * (float) $b;
+        }
+        return self::quotient(self::product(self::decompose($a), self::decompose($b)), [1, '1', 0]);
+    }
+
+    /** The caller validates the nonzero divisor. */
+    public static function divideNative(int|float $a, int|float $b): float
+    {
+        if ($a == 0) {
+            return (float) $a / (float) $b;
+        }
+        $numerator = self::decompose($a);
+        if ($b < 0) {
+            $numerator = self::negate($numerator);
+        }
+        return self::quotient($numerator, self::decompose($b));
+    }
+
+    /** Truncated quotient remainder with the dividend's sign. */
+    public static function remainderNative(int|float $a, int|float $b): float
+    {
+        if ($a == 0) {
+            return (float) $a;
+        }
+        [$sign, $n, $nScale] = self::decompose($a);
+        [, $d, $dScale] = self::decompose($b);
+        $scale = min($nScale, $dScale);
+        $n .= str_repeat('0', $nScale - $scale);
+        $d .= str_repeat('0', $dScale - $scale);
+        for ($shift = strlen($n) - strlen($d); $shift >= 0; --$shift) {
+            $candidate = $d . str_repeat('0', $shift);
+            if (self::compare($n, $candidate) >= 0) {
+                $n = self::subtract($n, $candidate);
+            }
+        }
+        if ($n === '0') {
+            return $sign < 0 ? -0.0 : 0.0;
+        }
+        return self::quotient([$sign, $n, $scale], [1, '1', 0]);
+    }
+
+    /** The caller validates a nonnegative native integer. */
+    public static function sqrtInteger(int $value): float
+    {
+        return self::squareRoot(self::decompose($value));
+    }
+
     /**
      * Evaluate a positive, finite base other than zero or one without
      * changing the represented integral exponent. An integral float can
@@ -30,7 +102,7 @@ final class Binary64Arithmetic
      * of the rounded interval endpoints certifies nearest-even rounding.
      * The precision cap preserves the approximate public power contract.
      */
-    public static function integerPower(float $base, int|float $exponent): float
+    public static function integerPower(int|float $base, int|float $exponent): float
     {
         return self::roundedPower($base, $exponent, 1);
     }
@@ -41,7 +113,7 @@ final class Binary64Arithmetic
      * Bound the integral power before taking the root, without intermediate
      * binary64 overflow or underflow.
      */
-    public static function halfIntegerPower(float $base, float $exponent): float
+    public static function halfIntegerPower(int|float $base, float $exponent): float
     {
         return self::roundedPower($base, 2.0 * $exponent, 2);
     }
@@ -53,7 +125,7 @@ final class Binary64Arithmetic
      * Bound the successive square roots before exponentiating, rather
      * than rounding them to binary64 and amplifying their errors.
      */
-    public static function fractionalPower(float $base, float $exponent): float
+    public static function fractionalPower(int|float $base, float $exponent): float
     {
         [$sign, $bits, $scale] = self::decompose($exponent);
         // At most 53 bits, exactly representable even on 32-bit PHP.
@@ -62,7 +134,7 @@ final class Binary64Arithmetic
     }
 
     /** @param 1|2 $root */
-    private static function roundedPower(float $base, int|float $exponent, int $root, int $rootSteps = 0): float
+    private static function roundedPower(int|float $base, int|float $exponent, int $root, int $rootSteps = 0): float
     {
         $one = [1, '1', 0];
         $factor = self::decompose($base);
@@ -425,10 +497,21 @@ final class Binary64Arithmetic
     }
 
     /** @return Dyadic */
-    private static function decompose(float $value): array
+    private static function decompose(int|float $value): array
     {
-        if ($value == 0.0) {
+        if ($value == 0) {
             return [0, '0', 0];
+        }
+        if (is_int($value)) {
+            if ($value === PHP_INT_MIN) {
+                return [-1, '1', PHP_INT_SIZE * 8 - 1];
+            }
+            $bits = decbin($value < 0 ? -$value : $value);
+            $trimmed = rtrim($bits, '0');
+            if ($trimmed === '') {
+                throw new \LogicException('Nonzero integer coefficient expected.');
+            }
+            return [$value < 0 ? -1 : 1, $trimmed, strlen($bits) - strlen($trimmed)];
         }
         $hex = bin2hex(pack('E', $value));
         $biased = (int) hexdec(substr($hex, 0, 3)) & 0x7ff;
