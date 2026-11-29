@@ -20,6 +20,13 @@ final class NumericValueComparator
             return $left <=> $right;
         }
 
+        // Round-trip decimal representations of distinct finite floats are
+        // strictly ordered: their decimal-to-binary rounding intervals do
+        // not overlap. Mixed int/string comparisons still require normalization.
+        if (is_float($left) && is_float($right)) {
+            return is_finite($left) && is_finite($right) ? $left <=> $right : null;
+        }
+
         $left = self::normalize($left);
         $right = self::normalize($right);
 

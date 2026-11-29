@@ -38,7 +38,8 @@ final readonly class NumericRange
 
     public function contains(mixed $value): bool
     {
-        if (is_int($value) && is_int($this->minimum) && is_int($this->maximum)) {
+        if ((is_int($value) && is_int($this->minimum) && is_int($this->maximum))
+            || (is_float($value) && is_float($this->minimum) && is_float($this->maximum) && is_finite($value))) {
             $lower = $value <=> $this->minimum;
             $upper = $value <=> $this->maximum;
         } else {
@@ -61,7 +62,8 @@ final readonly class NumericRange
         if (!$this->includeMinimum || !$this->includeMaximum) {
             throw new InvalidNumberException('Clamping requires a closed range.');
         }
-        if (is_int($value) && is_int($this->minimum) && is_int($this->maximum)) {
+        if ((is_int($value) && is_int($this->minimum) && is_int($this->maximum))
+            || (is_float($value) && is_float($this->minimum) && is_float($this->maximum) && is_finite($value))) {
             return $value < $this->minimum ? $this->minimum : ($value > $this->maximum ? $this->maximum : $value);
         }
         $normalized = NumericValueComparator::normalize($value);

@@ -299,3 +299,84 @@ it('rejects invalid encoded floating-point state and accepts previous native sca
     $sequence->__unserialize([1,3,1]);
     expect(iterator_to_array($sequence))->toBe([1,2,3]);
 });
+
+
+it('uses equivalent native float ordering without changing mixed decimal semantics', function (): void {
+    $values = [-PHP_FLOAT_MAX,-2.0**100,-1.5,-PHP_FLOAT_MIN,-5e-324,-0.0,0.0,5e-324,PHP_FLOAT_MIN,1.5,2.0**100,PHP_FLOAT_MAX];
+    foreach ($values as $i => $left) {
+        foreach ($values as $j => $right) {
+            // Values are ordered by their mathematical value; signed zero is equal.
+            $expected = $left == 0.0 && $right == 0.0 ? 0 : ($i <=> $j);
+            expect(C::compare($left,$right))->toBe($expected);
+        }
+    }
+    foreach ([NAN,INF,-INF] as $invalid) {
+        expect(C::tryCompare($invalid,1.0))->toBeNull()
+            ->and(C::tryCompare(1.0,$invalid))->toBeNull()
+            ->and(fn () => C::compare(1.0,$invalid))->toThrow(InvalidNumberException::class);
+    }
+    // These mixed operands must retain the exact decimal comparison path.
+    expect(C::compare(0.1,'0.10000000000000001'))->toBe(-1)
+        ->and(C::compare(9007199254740992.0,'9007199254740993'))->toBe(-1)
+        ->and(C::compare(0.3,0.1+0.2))->toBe(-1)
+        ->and(C::compare(1.0,1))->toBe(0);
+});
+
+it('checks finite float bounds natively but retains decimal string ordering and signed zero', function (): void {
+    $range = new R(-0.0,0.3);
+    $open = new R(-0.0,0.3,false,false);
+    expect($range->contains(0.0))->toBeTrue()
+        ->and($range->contains(0.3))->toBeTrue()
+        ->and($range->contains(0.1+0.2))->toBeFalse()
+        ->and($range->contains('0.30000000000000001'))->toBeFalse()
+        ->and($range->contains(NAN))->toBeFalse()
+        ->and($range->contains(INF))->toBeFalse()
+        ->and($open->contains(0.0))->toBeFalse()
+        ->and($open->contains(0.3))->toBeFalse()
+        ->and($open->contains(5e-324))->toBeTrue()
+        ->and(pack('E',$range->clamp(-1.0)))->toBe(pack('E',-0.0))
+        ->and(pack('E',$range->clamp(0.0)))->toBe(pack('E',0.0))
+        ->and($range->clamp(1.0))->toBe(0.3)
+        ->and($range->clamp('0.25'))->toBe('0.25')
+        ->and(fn () => $range->clamp(NAN))->toThrow(InvalidNumberException::class);
+});
+
+it('round-trips independently known short decimals at asymmetric binary rounding boundaries', function (): void {
+    // Python repr supplies the independent shortest decimal values.
+    $vectors = [
+        [-1017,'7.120236347223045e-307'],
+        [-1007,'7.291122019556398e-304'],
+        [-957,'8.209073602596753e-289'],
+        [-921,'5.641232424577593e-278'],
+        [-808,'5.858190679279809e-244'],
+        [-791,'7.678447687145631e-239'],
+        [-788,'6.142758149716505e-238'],
+        [-778,'6.290184345309701e-235'],
+        [-705,'5.940911144672375e-213'],
+        [-695,'6.083493012144512e-210'],
+        [-662,'5.225680706521042e-200'],
+        [-652,'5.351097043477547e-197'],
+        [1023,'8.98846567431158e+307'],
+        [-1022,'2.2250738585072014e-308'],
+        [-1074,'5e-324'],
+    ];
+    $previous = ini_get('serialize_precision');
+    try {
+        foreach (['-1','3','17'] as $precision) {
+            ini_set('serialize_precision',$precision);
+            foreach ($vectors as [$exponent,$decimal]) {
+                foreach ([1,-1] as $sign) {
+                    $value = $sign * 2.0 ** $exponent;
+                    $expected = $sign < 0 ? '-'.$decimal : $decimal;
+                    $rendered = (string)new Number($value);
+                    expect(pack('E',(float)$rendered))->toBe(pack('E',$value))
+                        ->and(C::compare($rendered,$expected))->toBe(0)
+                        ->and(C::compare($value,$expected))->toBe(0);
+                }
+            }
+            expect(ini_get('serialize_precision'))->toBe($precision);
+        }
+    } finally {
+        ini_set('serialize_precision',(string)$previous);
+    }
+});

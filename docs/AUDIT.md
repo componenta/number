@@ -69,3 +69,29 @@ https://github.com/componenta/number/actions/runs/46296111028
 - Additional benchmark subjects cover clamp, integer and float rounding, and finite interval mapping.
 
 Coverage and mutation jobs have been configured as independent checks. Do not claim a coverage percentage or MSI >= 90 until the corresponding job reports a result. No consumer migrations or release tags are included.
+
+
+## Second control audit
+
+Baseline: e6f38c37ad53ea788d5c1d600f6d44b852c0ae15. The completed mutation job reported 76.05% (1,953 tested, 577 untested, 52 uncovered, 44 timeouts). The 90% requirement was not met. No mutation exclusions or lowered threshold were introduced.
+
+Changes:
+- Preserve small nonzero results in centered affine maps, preserve identity maps, and prevent premature rounding of subnormal relative-error allowances.
+- Preserve exact floating-point fields (including signed zero) across PHP object serialization even under low serialize_precision. Legacy scalar payloads are accepted; all restored objects revalidate their invariants.
+- Commit reproducible independent BigInt fixtures to the Pest suite: 475 decimal pairs, 944 integer-rounding cases and 473 percentage cases per integer width.
+- Compare homogeneous finite native floats directly; use the equivalent fast path for all-float ranges. Mixed representations still use the decimal algorithms. Add independent shortest-decimal boundary vectors and separate benchmark subjects.
+
+CI on c56a757e6ffb94a1e2bc41593145e19c22d8e812:
+https://github.com/componenta/number/actions/runs/46297505598
+
+PHP 8.4.28 and PHP 8.5.13 each passed 119 tests and 8,944 assertions, 3,530 standalone checks in each of three precision configurations, and 1,997 independent float-rounding checks in each configuration. Maximum-level PHPStan passed; line coverage was 96.9%. The mutation result for this revision was still pending at the time of this observation.
+
+Local PHP 8.4.24, 64-bit: 299,583 comparisons/range operations checked against the prior canonical-decimal implementation with no discrepancies; 38,000 independent numeric-oracle assertions also passed after the float fast-path change. Focused sequential warm benchmark: identical native float inputs, seven samples of 20,000 operations each, median nanoseconds per operation:
+
+| Operation | Previous | Native fast path |
+|---|---:|---:|
+| Native float comparison | 4039.2 | 209.8 |
+| Native float range membership | 2465.0 | 214.7 |
+| Native float range clamp | 2349.8 | 159.7 |
+
+These local measurements include invocation overhead and are not absolute performance guarantees. The local source was reconstructed from fetched source and compared using normalized checksums; the remote CI remains authoritative for the committed package. No 32-bit PHP runtime verification, consumer migration, or release publication is claimed.

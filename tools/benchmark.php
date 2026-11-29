@@ -21,6 +21,7 @@ if ($iterations === false) {
 $divisor = new Divisor('0.000125');
 $divisor->matches('0.000375');
 $range = new NumericRange('9007199254740992','9007199254740994');
+$floatRange = new NumericRange(-1.25,2.75);
 $subjects = [
     'native integer add (non-equivalent baseline)' => static fn (int $i) => $i + 456,
     'checked integer add' => static fn (int $i) => IntegerMath::checkedAdd($i,456),
@@ -28,6 +29,9 @@ $subjects = [
     'parse integral scientific notation' => static fn () => NumberParser::parseInt('1.2345e4'),
     'compare native integers' => static fn (int $i) => NumericComparator::compare($i,456),
     'compare exact decimal strings' => static fn () => NumericComparator::compare('9007199254740993','9007199254740992'),
+    'compare finite native floats' => static fn (int $i) => NumericComparator::compare((float)(($i % 1000)/100),2.5),
+    'native float range membership' => static fn (int $i) => $floatRange->contains((float)(($i % 1000)/100)),
+    'native float range clamp' => static fn (int $i) => $floatRange->clamp((float)(($i % 1000)/100)),
     'compare float and decimal string' => static fn () => NumericComparator::compare(0.1,'0.10000000000000001'),
     'prepared decimal divisibility' => static fn () => $divisor->matches('0.000375'),
     'prepared decimal range' => static fn () => $range->contains('9007199254740993'),

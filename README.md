@@ -64,7 +64,7 @@ ASCII decimal digits, optional sign, optional decimal point and scientific notat
 | `Divisor::matches(mixed $value): bool` | Exact decimal divisibility. |
 | `Divisor::matchesApproximately(mixed $value): bool` | Explicit additional bounded float tolerance; never relaxes string/integer inputs. |
 
-Comparisons and divisibility interpret finite floats using their shortest round-trip decimal representation. Integrality and parity of actual floats instead use the represented binary64 value, not its rounded decimal text. Decimal strings are compared without converting through floats, including very large exponents. Consequently `0.3` and `'0.3'` compare equal, but the computed float `0.1 + 0.2` is not necessarily exactly equal to either. No ambient locale or PHP precision configuration is modified.
+Comparisons and divisibility interpret finite floats using their shortest round-trip decimal representation. Integrality and parity of actual floats instead use the represented binary64 value, not its rounded decimal text. Decimal strings are compared without converting through floats, including very large exponents. Comparisons involving two finite native floats use their equivalent native ordering; all mixed-representation comparisons retain the decimal path. Consequently `0.3` and `'0.3'` compare equal, but the computed float `0.1 + 0.2` is not necessarily exactly equal to either. No ambient locale or PHP precision configuration is modified.
 
 ### IntegerMath
 

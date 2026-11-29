@@ -28,7 +28,7 @@
         "analyse": "@php vendor/bin/phpstan analyse src --level=max --no-progress",
         "bench": "@php vendor/bin/phpbench run --report=aggregate",
         "bench:standalone": "@php tools/benchmark.php",
-        "coverage": "@php vendor/bin/pest --coverage",
+        "coverage": "@php vendor/bin/pest --coverage --min=95",
         "mutate": "@php vendor/bin/pest --mutate --everything --parallel --min=90"
     },
     "extra": {
