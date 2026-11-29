@@ -36,6 +36,7 @@ jobs:
       - run: python3 tools/verify_tolerance.py --samples 500
       - run: python3 tools/verify_distance.py --samples 100
       - run: python3 tools/verify_cbrt.py --samples 1000
+      - run: python3 tools/verify_power.py --samples 1000
       - run: python3 tools/verify_divisibility.py --samples 2000
       - run: node tools/generate_numeric_oracle.mjs && git diff --exit-code -- tests/Fixtures/extended-numeric-oracle.json
       - run: composer validate --strict
@@ -126,4 +127,5 @@ jobs:
           python3 tools/verify_tolerance.py --samples 500
           python3 tools/verify_distance.py --samples 100
           python3 tools/verify_cbrt.py --samples 1000
+          python3 tools/verify_power.py --samples 1000
           python3 tools/verify_divisibility.py --samples 2000

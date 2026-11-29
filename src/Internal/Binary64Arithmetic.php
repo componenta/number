@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Componenta\Number\Internal;
 
 /**
- * Exact, bounded binary64 arithmetic for sensitive floating-point boundaries.
+ * Bounded binary64 arithmetic for sensitive floating-point boundaries.
  *
- * Each input contributes at most 53 significant bits; an exact rounding
- * midpoint may contain 54 bits, so a product contains at most 108 bits. Aligning their powers of two needs at most about 4,300 bits.
+ * Exact affine, distance and tolerance operations use input significands
+ * of at most 53 bits (54 for a rounding midpoint) and bounded alignment.
+ * Large integer powers additionally use directed significand intervals
+ * with at most 1024 retained bits.
  * This is deliberately not a general-purpose arbitrary-precision API.
  *
  * @internal
@@ -17,6 +19,87 @@ namespace Componenta\Number\Internal;
 final class Binary64Arithmetic
 {
     private function __construct() {}
+
+    /**
+     * Evaluate a positive, finite base other than zero or one without
+     * converting the native integer exponent to binary64.
+     *
+     * Directed interval exponentiation bounds the exact power. Agreement
+     * of the rounded interval endpoints certifies nearest-even rounding.
+     * The precision cap preserves the approximate public power contract.
+     */
+    public static function integerPower(float $base, int $exponent): float
+    {
+        $one = [1, '1', 0];
+        $factor = self::decompose($base);
+        $reciprocal = $exponent < 0;
+        // Negative magnitude is representable even for PHP_INT_MIN.
+        $magnitude = $exponent > 0 ? -$exponent : $exponent;
+        $lower = $upper = $one;
+        for ($precision = 128; $precision <= 1024; $precision *= 2) {
+            $lower = $upper = $one;
+            $lowFactor = $highFactor = $factor;
+            $remaining = $magnitude;
+            while ($remaining !== 0) {
+                if ($remaining % 2 !== 0) {
+                    $lower = self::powerBound($lower, $lowFactor, $precision, false);
+                    $upper = self::powerBound($upper, $highFactor, $precision, true);
+                }
+                $remaining = intdiv($remaining, 2);
+                if ($remaining === 0) {
+                    break;
+                }
+                $lowFactor = self::powerBound($lowFactor, $lowFactor, $precision, false);
+                $highFactor = self::powerBound($highFactor, $highFactor, $precision, true);
+                // Some remaining bit must be set. All positive powers
+                // move away from one in the same direction, so these
+                // conservative bounds also cover the eventual result.
+                if (strlen($lowFactor[1]) - 1 + $lowFactor[2] >= 2048) {
+                    return $reciprocal ? 0.0 : INF;
+                }
+                if (strlen($highFactor[1]) - 1 + $highFactor[2] <= -2048) {
+                    return $reciprocal ? INF : 0.0;
+                }
+            }
+            $lo = $reciprocal ? self::quotient($one, $upper) : self::quotient($lower, $one);
+            $hi = $reciprocal ? self::quotient($one, $lower) : self::quotient($upper, $one);
+            if ($lo === $hi) {
+                return $lo;
+            }
+        }
+
+        // If the bounded interval still straddles a binary64 rounding
+        // boundary, round its midpoint rather than an arbitrary endpoint.
+        $middle = self::sum([$lower, $upper]);
+        --$middle[2];
+        return $reciprocal ? self::quotient($one, $middle) : self::quotient($middle, $one);
+    }
+
+    /**
+     * Multiply positive dyadics, truncating the exact significand outward.
+     *
+     * @param Dyadic $a
+     * @param Dyadic $b
+     * @return Dyadic
+     */
+    private static function powerBound(array $a, array $b, int $precision, bool $upward): array
+    {
+        [, $bits, $scale] = self::product($a, $b);
+        $discard = strlen($bits) - $precision;
+        if ($discard > 0) {
+            $increment = $upward && strspn($bits, '0', $precision) !== $discard;
+            $bits = substr($bits, 0, $precision);
+            $scale += $discard;
+            if ($increment) {
+                $bits = self::add($bits, '1');
+            }
+        }
+        $trimmed = rtrim($bits, '0');
+        if ($trimmed === '') {
+            throw new \LogicException('Expected a positive power significand.');
+        }
+        return [1, $trimmed, $scale + strlen($bits) - strlen($trimmed)];
+    }
 
     public static function lerp(float $start, float $end, float $position): float
     {
@@ -256,7 +339,7 @@ final class Binary64Arithmetic
         if ($a[0] === 0 || $b[0] === 0) {
             return [0, '0', 0];
         }
-        // Each significand has <= 54 bits. Four 15-bit limbs suffice;
+        // Use 15-bit limbs for bounded significands of any supported size;
         // multiply-accumulate intermediates also fit a signed 32-bit int.
         $left = self::limbs($a[1]);
         $right = self::limbs($b[1]);

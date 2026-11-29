@@ -118,8 +118,18 @@ final class FloatMath
             throw new NumberDivisionByZeroException('Zero cannot have a negative exponent.');
         }
 
-        // A native integer exponent retains its exact parity even when
-        // libm converts its magnitude to binary64 for the power operation.
+        // Above 2^53, converting a native integer exponent to binary64
+        // may discard significant bits and even misclassify overflow or
+        // underflow. Keep its full magnitude as well as its parity.
+        if (is_int($exponent) && ($exponent > 9_007_199_254_740_992 || $exponent < -9_007_199_254_740_992)) {
+            $absolute = abs($base);
+            if ($absolute !== 0.0 && $absolute !== 1.0) {
+                $magnitude = self::finiteResult(Binary64Arithmetic::integerPower($absolute, $exponent));
+                return $base < 0.0 && $exponent % 2 !== 0 ? -$magnitude : $magnitude;
+            }
+        }
+
+        // Preserve the exact parity for negative bases and signed zero.
         if (is_int($exponent)
             && ($base < 0.0 || ($base == 0.0 && fdiv(1.0, $base) < 0.0))) {
             $magnitude = self::finiteResult(pow(abs($base), $exponent));
