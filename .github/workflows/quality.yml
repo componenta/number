@@ -31,3 +31,32 @@ jobs:
       - run: composer test
       - run: composer bench -- --revs=10 --iterations=1
       - run: php tools/benchmark.php 2000
+
+  analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist
+      - run: composer analyse
+
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: xdebug
+      - run: composer install --no-interaction --prefer-dist
+      - run: composer coverage
+        env:
+          XDEBUG_MODE: coverage
+      - run: composer mutate
+        env:
+          XDEBUG_MODE: coverage
