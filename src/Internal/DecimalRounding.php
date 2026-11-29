@@ -58,9 +58,6 @@ final class DecimalRounding
         if (!$increment) {
             return $quotient;
         }
-        $incremented = str_increment($quotient);
-        // str_increment() preserves non-emptiness for a decimal digit string.
-        /** @var non-empty-string $incremented */
-        return $incremented;
+        return str_increment($quotient);
     }
 }

@@ -455,7 +455,7 @@ final class NumericValueComparator
     }
 
     /**
-     * @param list<int> $value
+     * @param array<int, int> $value Contiguous at the inspected segment.
      * @param list<int> $other
      * @return -1|0|1
      */
@@ -471,7 +471,7 @@ final class NumericValueComparator
     }
 
     /**
-     * @param list<int> $value
+     * @param array<int, int> $value Contiguous at the updated segment.
      * @param list<int> $subtrahend
      */
     private static function subtractLimbSegment(array &$value, int $offset, array $subtrahend, int $base): void
@@ -491,8 +491,6 @@ final class NumericValueComparator
 
             $value[$index] = $difference;
         }
-        // Segment subtraction only replaces existing contiguous offsets.
-        /** @var list<int> $value */
     }
 
     /** @return array{-1|0|1, string} */
