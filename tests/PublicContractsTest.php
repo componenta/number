@@ -1,0 +1,216 @@
+<?php
+
+declare(strict_types=1);
+
+use Componenta\Number\BaseConverter as B;
+use Componenta\Number\Divisor;
+use Componenta\Number\FloatMath as F;
+use Componenta\Number\IntegerMath as I;
+use Componenta\Number\Number;
+use Componenta\Number\NumberParser as P;
+use Componenta\Number\NumericComparator as C;
+use Componenta\Number\NumericRange as R;
+use Componenta\Number\NumericSequence as S;
+use Componenta\Number\Percentage;
+use Componenta\Number\Exception\InvalidNumberException;
+use Componenta\Number\Exception\NumberDomainException;
+use Componenta\Number\Exception\NumberDivisionByZeroException;
+use Componenta\Number\Exception\NumberExceptionInterface;
+use Componenta\Number\Exception\NumberOverflowException;
+
+it('exposes strict parser variants and rejects malformed signed grammar', function (): void {
+    expect(P::tryParseFloat('1e2'))->toBe(100.0)
+        ->and(P::tryParseFloat('1e-10000'))->toBeNull()
+        ->and(P::tryParseFloat(false))->toBeNull()
+        ->and(P::tryParseFloat(-INF))->toBeNull()
+        ->and(P::parseInt((float)PHP_INT_MIN))->toBe(PHP_INT_MIN)
+        ->and(P::tryParseInt(INF))->toBeNull()
+        ->and(P::parseInt('  +42.000e0 '))->toBe(42)
+        ->and(P::parseFloat('.0'))->toBe(0.0)
+        ->and(P::parse('2.'))->toBe(2.0)
+        ->and(P::parse('0E1000000000'))->toBe(0.0);
+    foreach (['+', '-', '+.', '-.', '1e+', '1e-', '1..0', '1e+2x', '1 2', "4\0", "\0".'42'] as $bad) {
+        expect(P::tryParse($bad))->toBeNull()
+            ->and(C::isNumeric($bad))->toBeFalse();
+    }
+    foreach ([" ", "\t", "\n", "\r", "\v", "\f"] as $space) {
+        expect(P::parseInt($space.'42'.$space))->toBe(42)
+            ->and(C::isNumeric($space.'42'.$space))->toBeTrue();
+    }
+    expect(fn () => B::parse('',10))->toThrow(InvalidNumberException::class)
+        ->and(fn () => B::parse('+',10))->toThrow(InvalidNumberException::class)
+        ->and(fn () => B::format(1,1))->toThrow(InvalidNumberException::class)
+        ->and(fn () => B::convert('10',2,37))->toThrow(InvalidNumberException::class)
+        ->and(B::parse('+Z',36))->toBe(35)
+        ->and(B::format(-35,36))->toBe('-z');
+});
+
+it('keeps native type predicates distinct from mathematical predicates', function (): void {
+    $negative = new Number(-5);
+    $zero = new Number(-0.0);
+    expect($negative->isInteger())->toBeTrue()
+        ->and($negative->isFloat())->toBeFalse()
+        ->and($negative->isIntegral())->toBeTrue()
+        ->and($negative->isOdd())->toBeTrue()
+        ->and($negative->isEven())->toBeFalse()
+        ->and($negative->isNegative())->toBeTrue()
+        ->and($negative->isPositive())->toBeFalse()
+        ->and($negative->sign())->toBe(-1)
+        ->and($negative->abs()->value)->toBe(5)
+        ->and($negative->negate()->value)->toBe(5)
+        ->and($negative->toFloat())->toBe(-5.0)
+        ->and($negative->compareTo(0))->toBe(-1)
+        ->and($negative->compareTo(-5.0))->toBe(0)
+        ->and($negative->compareTo(-6))->toBe(1)
+        ->and($zero->isZero())->toBeTrue()
+        ->and($zero->isFloat())->toBeTrue()
+        ->and($zero->isEven())->toBeTrue()
+        ->and($zero->sign())->toBe(0)
+        ->and($zero->isPositive())->toBeFalse()
+        ->and($zero->isNegative())->toBeFalse()
+        ->and((new Number(2.0))->isPositive())->toBeTrue()
+        ->and((new Number(2.5))->isIntegral())->toBeFalse()
+        ->and((new Number(2.5))->ceil()->value)->toBe(3.0)
+        ->and((new Number(-2.5))->floor()->value)->toBe(-3.0)
+        ->and((new Number(-2.5))->abs()->value)->toBe(2.5)
+        ->and((new Number(2.5))->negate()->value)->toBe(-2.5)
+        ->and((new Number(5))->add(0.5)->value)->toBe(5.5)
+        ->and((new Number(5))->subtract(0.5)->value)->toBe(4.5)
+        ->and((new Number(5))->multiply(0.5)->value)->toBe(2.5)
+        ->and((new Number(5))->remainder(2)->value)->toBe(1)
+        ->and((new Number(5))->floor()->value)->toBe(5)
+        ->and((new Number(5))->ceil()->value)->toBe(5)
+        ->and((new Number(9))->sqrt()->value)->toBe(3.0)
+        ->and((new Number(-8))->cbrt()->value)->toBe(-2.0)
+        ->and((string)new Number(PHP_INT_MIN))->toBe((string)PHP_INT_MIN)
+        ->and((new Number(42))->jsonSerialize())->toBe(42)
+        ->and(fn () => $negative->compareTo(NAN))->toThrow(InvalidNumberException::class)
+        ->and(fn () => (new Number(PHP_INT_MIN))->abs())->toThrow(NumberOverflowException::class);
+});
+
+it('rejects invalid mathematical domains through the common exception contract', function (): void {
+    foreach ([
+        [fn () => I::factorial(-1), NumberDomainException::class],
+        [fn () => I::fibonacci(-1), NumberDomainException::class],
+        [fn () => I::abs(PHP_INT_MIN), NumberOverflowException::class],
+        [fn () => F::add(INF,1), InvalidNumberException::class],
+        [fn () => F::subtract(-PHP_FLOAT_MAX,PHP_FLOAT_MAX), NumberOverflowException::class],
+        [fn () => F::divide(1,0), NumberDivisionByZeroException::class],
+        [fn () => F::remainder(1,0), NumberDivisionByZeroException::class],
+        [fn () => F::lerp(0,1,-0.1), NumberDomainException::class],
+        [fn () => F::map(-1,0,1,0,10), NumberDomainException::class],
+        [fn () => F::map(2,0,1,0,10), NumberDomainException::class],
+        [fn () => F::isApproximatelyEqual(0,0,0,-1), InvalidNumberException::class],
+        [fn () => F::isApproximatelyEqual(0,0,0,1.01), InvalidNumberException::class],
+        [fn () => F::round(NAN), InvalidNumberException::class],
+        [fn () => F::power(1.0,INF), InvalidNumberException::class],
+    ] as [$action, $type]) {
+        try {
+            $action();
+            test()->fail('Expected a library exception: '.$type);
+        } catch (NumberExceptionInterface $e) {
+            expect($e::class)->toBe($type);
+        }
+    }
+    expect(I::abs(-4))->toBe(4)
+        ->and(I::abs(4))->toBe(4)
+        ->and(I::checkedPower(2,0))->toBe(1)
+        ->and(F::cbrt(0.0))->toBe(0.0)
+        ->and(F::cbrt(8.0))->toBe(2.0)
+        ->and(F::isApproximatelyEqual(1,1,0,0))->toBeTrue()
+        ->and(F::isApproximatelyEqual(1.0,1.5,0.5,0))->toBeTrue()
+        ->and(F::isApproximatelyEqual(1.0,1.5,0.49,0))->toBeFalse()
+        ->and(F::isApproximatelyEqual(0,1,0,1))->toBeTrue();
+});
+
+it('never uses approximate divisibility to hide loss of divisor precision', function (): void {
+    expect(C::isMultipleOf(42,7))->toBeTrue()
+        ->and(C::isMultipleOf('0.375','0.125'))->toBeTrue()
+        ->and(C::isMultipleOf('0.376','0.125'))->toBeFalse()
+        ->and(C::isMultipleOf([],1))->toBeFalse()
+        ->and(fn () => C::isMultipleOf(1,0))->toThrow(InvalidNumberException::class)
+        ->and(C::tryCompare('bad',1))->toBeNull();
+    foreach ([
+        ['0.1',0.29999999999999993,true],
+        ['0.1',0.3000000000001,false],
+        ['0.10000000000000001',0.3,false],
+        ['1e1000',1.0,false],
+        ['3e-1000',1.0,false],
+        ['3e-308',1e308,false],
+        [3,1e20,false],
+        [1,1e-16,false],
+    ] as [$divisor,$value,$approximate]) {
+        $d = new Divisor($divisor);
+        expect($d->matches($value))->toBeFalse()
+            ->and($d->matchesApproximately($value))->toBe($approximate);
+    }
+    expect((new Divisor('0.1'))->matches(0))->toBeTrue()
+        ->and((new Divisor(-3))->matches(-6))->toBeTrue()
+        ->and((new Divisor(-3))->matches(7))->toBeFalse();
+});
+
+it('checks exact interval endpoints and preserves the selected representation when clamping', function (): void {
+    $open = new R(-5,5,true,false);
+    $closed = new R('-5.0','5.0');
+    expect($open->contains(-5))->toBeTrue()
+        ->and($open->contains(5))->toBeFalse()
+        ->and($open->contains(-6))->toBeFalse()
+        ->and($open->contains(6))->toBeFalse()
+        ->and($open->contains(0))->toBeTrue()
+        ->and($open->contains('bad'))->toBeFalse()
+        ->and((new R(0,0))->contains(0.0))->toBeTrue()
+        ->and($closed->clamp(-6))->toBe('-5.0')
+        ->and($closed->clamp(6))->toBe('5.0')
+        ->and($closed->clamp(-5))->toBe(-5)
+        ->and($closed->clamp('05.0'))->toBe('05.0')
+        ->and(fn () => $open->clamp(6))->toThrow(InvalidNumberException::class)
+        ->and(fn () => $closed->clamp(INF))->toThrow(InvalidNumberException::class)
+        ->and(fn () => new R(NAN,1))->toThrow(InvalidNumberException::class)
+        ->and(fn () => new R(0,'bad'))->toThrow(InvalidNumberException::class);
+});
+
+it('terminates native and floating sequences at either end without overshooting', function (): void {
+    expect(iterator_to_array(S::integers(3,3,-1)))->toBe([3])
+        ->and(iterator_to_array(S::floats(1,0,-0.25)))->toBe([1.0,0.75,0.5,0.25,0.0])
+        ->and(iterator_to_array(S::floats(1,1,-1)))->toBe([1.0])
+        ->and(iterator_to_array(S::floats(PHP_FLOAT_MAX/2,PHP_FLOAT_MAX,PHP_FLOAT_MAX)))->toBe([PHP_FLOAT_MAX/2])
+        ->and(iterator_to_array(S::floats(-PHP_FLOAT_MAX/2,-PHP_FLOAT_MAX,-PHP_FLOAT_MAX)))->toBe([-PHP_FLOAT_MAX/2])
+        ->and(fn () => S::integers(0,1,0))->toThrow(InvalidNumberException::class)
+        ->and(fn () => S::floats(NAN,1,1))->toThrow(InvalidNumberException::class)
+        ->and(fn () => S::floats(0,1,INF))->toThrow(InvalidNumberException::class);
+    $descending = S::floats(-1e20,-2e20,-1)->getIterator();
+    expect($descending->current())->toBe(-1e20)
+        ->and(fn () => $descending->next())->toThrow(NumberDomainException::class);
+});
+
+it('validates deserialized data instead of trusting private cache or typed state', function (): void {
+    foreach ([
+        [Number::class, []], [Number::class, ['42']], [Number::class,[NAN]], [Number::class,['value'=>42]],
+        [Divisor::class, []], [Divisor::class, [0]], [Divisor::class, [1,2]], [Divisor::class, ['bad']],
+        [R::class, [2,1,true,true]], [R::class, [0,1,1,true]], [R::class, [0,1,true,1]],
+        [R::class, [0,NAN,true,true]], [R::class, [0,1,true]], [R::class, ['bad',1,true,true]],
+        [S::class, [0,1,0]], [S::class, [0,1,1.0]], [S::class, [0.0,1.0,1]],
+        [S::class, [0.0,1.0,NAN]], [S::class, [0,1]], [S::class, ['a'=>0,1,1]],
+    ] as [$class,$data]) {
+        $instance = (new ReflectionClass($class))->newInstanceWithoutConstructor();
+        expect(fn () => $instance->__unserialize($data))->toThrow(InvalidNumberException::class);
+    }
+});
+
+it('computes percentage floors at native boundaries with exact decimal expectations', function (): void {
+    $expected = PHP_INT_SIZE === 8
+        ? [2720894750872158863,2720894750872158494,9]
+        : [633507675,633507675,0];
+    expect(Percentage::floorOf(PHP_INT_MAX,29.5))->toBe($expected[0])
+        ->and(Percentage::floorOf(PHP_INT_MAX,29.499999999999996))->toBe($expected[1])
+        ->and(Percentage::floorOf(PHP_INT_MAX,1e-16))->toBe($expected[2])
+        ->and(Percentage::floorOf(0,50.0))->toBe(0)
+        ->and(Percentage::floorOf(123,33))->toBe(40)
+        ->and(Percentage::floorOf(123,33.3))->toBe(40)
+        ->and(Percentage::of(1000,-100))->toBe(-1000.0)
+        ->and(Percentage::of(50,200))->toBe(100.0)
+        ->and(Percentage::of(200,50))->toBe(100.0)
+        ->and(Percentage::ratio(-25,100))->toBe(-25.0)
+        ->and(fn () => Percentage::floorOf(10,-1))->toThrow(InvalidNumberException::class)
+        ->and(fn () => Percentage::floorOf(10,INF))->toThrow(InvalidNumberException::class);
+});
