@@ -57,3 +57,12 @@ it('handles integral float exponents outside the native integer range and preser
         ->and(fn () => F::power(-2.0, 0.5))->toThrow(NumberDomainException::class)
         ->and(fn () => F::power(0.0, -0.5))->toThrow(NumberDivisionByZeroException::class);
 });
+
+it('recovers the upper finite binade independently of platform pow accuracy', function (): void {
+    // Feed the exact represented operand that exposed the 32-bit CI
+    // discrepancy; do not depend on decimal-to-binary input conversion.
+    $base = unpack('Ebase', hex2bin('3a9965fea53d6e3d'))['base'];
+    foreach ([-12, -12.0] as $n) {
+        expect(bin2hex(pack('E', F::power($base, $n))))->toBe('7feffffffffffff9');
+    }
+});

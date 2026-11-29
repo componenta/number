@@ -38,7 +38,7 @@ def vectors(samples, width):
         # Select targeted boundary results, with headroom inside the
         # conservative native dispatch guard rather than at its edge.
         if value <= 1.5 * normal or value >= maximum * (1 - 4 * sys.float_info.epsilon):
-            rows.append([base, str(exponent), kind, result])
+            rows.append([bits(base), str(exponent) if kind == 'int' else bits(float(exponent)), kind, result])
 
     with localcontext() as context:
         context.prec = 160
@@ -70,6 +70,7 @@ def vectors(samples, width):
                            (1.2797789835649093e-25, 13),
                            (1.085726189987556e19, -17),
                            (0.0005385672567220938, 99),
+                           (2.0516677727099623e-26, -12),
                            (2.0, -1075), (-2.0, -1075),
                            (0.5, 1075), (-0.5, 1075),
                            (2.0, -1074), (2.0, 1024)):
@@ -79,9 +80,9 @@ def vectors(samples, width):
     # For these exact represented float exponents the result is far
     # beyond the range, by elementary monotonicity of powers.
     rows.extend([
-        [math.nextafter(1.0, 2.0), '-1e300', 'float', '0000000000000000'],
-        [math.nextafter(1.0, 0.0), '-1e300', 'float', '7ff0000000000000'],
-        [math.nextafter(1.0, 0.0), '1e300', 'float', '0000000000000000'],
+        [bits(math.nextafter(1.0, 2.0)), bits(-1e300), 'float', '0000000000000000'],
+        [bits(math.nextafter(1.0, 0.0)), bits(-1e300), 'float', '7ff0000000000000'],
+        [bits(math.nextafter(1.0, 0.0)), bits(1e300), 'float', '0000000000000000'],
     ])
     return rows
 

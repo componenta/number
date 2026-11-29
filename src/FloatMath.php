@@ -135,9 +135,11 @@ final class FloatMath
             $magnitude = pow($absolute, $exponent);
             // libm can round a nonzero subnormal to zero or misclassify
             // overflow even for small integer exponents. Recover before
-            // interpreting an infinite or zero result.
+            // interpreting an infinite or zero result. Use the entire
+            // highest binary exponent binade, rather than a narrow ULP
+            // guard that depends on the platform's libm error.
             if ($magnitude <= 2.0 * PHP_FLOAT_MIN
-                || $magnitude >= PHP_FLOAT_MAX * (1.0 - 8.0 * PHP_FLOAT_EPSILON)) {
+                || $magnitude >= PHP_FLOAT_MAX * 0.5) {
                 $magnitude = Binary64Arithmetic::integerPower($absolute, $exponent);
             }
         }
