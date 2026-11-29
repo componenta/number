@@ -49,13 +49,23 @@ def vectors(samples):
                         expected = float(exact)
                     except OverflowError:
                         expected = math.inf
-                    # Only exact boundary classifications and rounded results
-                    # are promised; normal interior results remain approximate.
-                    if (math.isfinite(expected)
-                            and 1.99*minimum < abs(expected) < maximum*(1-6*math.ulp(1.0))):
-                        continue
                     rows.append([operation, repr(lhs), repr(rhs),
                                  struct.pack('>d', expected).hex() if math.isfinite(expected) else None])
+    # Normal operands, including large and tiny ratios with a finite result.
+    ordinary = random.Random(92341)
+    for _ in range(samples * 3):
+        a = math.ldexp(ordinary.uniform(-1, 1), ordinary.randint(-1020, 1023))
+        b = math.ldexp(ordinary.uniform(-1, 1), ordinary.randint(-1020, 1023))
+        if a == 0.0 or b == 0.0:
+            continue
+        for operation in ('of', 'ratio'):
+            exact = (Fraction(a)*Fraction(b)/100 if operation == 'of'
+                     else Fraction(a)*100/Fraction(b))
+            try:
+                expected = struct.pack('>d', float(exact)).hex()
+            except OverflowError:
+                expected = None
+            rows.append([operation, repr(a), repr(b), expected])
     return rows
 
 

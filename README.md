@@ -109,7 +109,7 @@ Integer-only checked arithmetic uses IntegerMath. Mixed addition, subtraction, m
 ### BaseConverter and Percentage
 
 - `BaseConverter::parse(string $value, int $radix): int`, `format(int $value, int $radix): string`, `convert(string $value, int $fromRadix, int $toRadix): string`: exact signed integer conversion between bases 2 through 36 with overflow detection. The explicit radix determines the entire permitted digit alphabet. No whitespace or radix prefix is interpreted; for example `0xFF` is invalid in base 16 but consists of valid digits in base 36.
-- `Percentage::of(float $value, float $percentage): float` and `ratio(float $part, float $total): float`: floating-point percentages. The internal binary64 arithmetic fallback resolves rounding near overflow and underflow, avoiding false overflow or a saturated finite result when the exact calculation rounds to infinity. Ordinary results remain approximate.
+- `Percentage::of(float $value, float $percentage): float` and `ratio(float $part, float $total): float`: floating-point percentages. Both operations round the exact product/quotient of the represented operands once to nearest-even, across the entire finite range. Underflow to signed zero is permitted; a result rounding to infinity raises NumberOverflowException.
 - `Percentage::floorOf(int $count, float $percentage): int`: exact floor of the count times the canonical decimal percentage divided by 100. Requires a nonnegative count and a finite percentage between 0 and 100.
 
 ### Exceptions and invariants
