@@ -27,6 +27,7 @@ jobs:
           coverage: none
       - run: find src tests tools benchmarks -name '*.php' -print0 | xargs -0 -n1 php -l
       - run: php tools/verify.php
+      - run: php tools/verify_mixed.php
       - run: php -d serialize_precision=3 tools/verify.php
       - run: php -d disable_functions=ini_get,ini_set tools/verify.php
       - run: php tools/verify_precision.php 2000
@@ -38,12 +39,14 @@ jobs:
       - run: python3 tools/verify_distance.py --samples 100
       - run: python3 tools/verify_cbrt.py --samples 1000
       - run: python3 tools/verify_power.py --samples 1000
+      - run: python3 tools/verify_power_interior.py
       - run: python3 tools/verify_power_boundaries.py --samples 100
       - run: python3 tools/verify_half_power.py
       - run: python3 tools/verify_fractional_power.py --samples 25
       - run: python3 tools/verify_divisibility.py --samples 2000
       - run: node tools/generate_numeric_oracle.mjs && git diff --exit-code -- tests/Fixtures/extended-numeric-oracle.json
       - run: node tools/generate_native_contract_oracle.mjs && git diff --exit-code -- tests/Fixtures/native-contract-oracle.json
+      - run: node tools/generate_mixed_oracle.mjs && git diff --exit-code -- tests/Fixtures/mixed-arithmetic-oracle.json
       - run: composer validate --strict
       - run: composer install --no-interaction --prefer-dist
       - run: composer test
@@ -123,6 +126,7 @@ jobs:
           export PATH="$RUNNER_TEMP/php32-bin:$PATH"
           php -r 'if (PHP_INT_SIZE !== 4) { throw new RuntimeException("Expected actual 32-bit PHP"); } echo PHP_VERSION," (",PHP_INT_SIZE*8,"-bit)",PHP_EOL;'
           php tools/verify.php
+          php tools/verify_mixed.php
           php -d serialize_precision=3 tools/verify.php
           php -d disable_functions=ini_get,ini_set tools/verify.php
           php tools/verify_precision.php 2000
@@ -134,6 +138,7 @@ jobs:
           python3 tools/verify_distance.py --samples 100
           python3 tools/verify_cbrt.py --samples 1000
           python3 tools/verify_power.py --samples 1000
+          python3 tools/verify_power_interior.py
           python3 tools/verify_power_boundaries.py --samples 100
           python3 tools/verify_half_power.py
           python3 tools/verify_fractional_power.py --samples 25
