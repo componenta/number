@@ -62,6 +62,9 @@ final class FloatDecimalString
             $padding = $precision - strlen($significant);
             $digits = $significant . str_repeat('0', $padding);
             $scale -= $padding;
+            if ($digits === '') {
+                throw new \LogicException('Empty coefficient for a non-zero finite float.');
+            }
 
             if ($rounded < $value) {
                 $adjacent = str_increment($digits);

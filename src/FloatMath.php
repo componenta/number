@@ -136,6 +136,9 @@ final class FloatMath
 
         $length = strlen($digits);
         $discard = $precision < -$scale - $length ? $length + 1 : -$scale - $precision;
+        if ($digits === '' || $discard < 1) {
+            throw new \LogicException('Invalid rounding coefficient.');
+        }
         $quotient = DecimalRounding::coefficient($digits, $discard, $sign < 0, $mode);
         if ($quotient === '0') {
             return $sign < 0 ? -0.0 : 0.0;

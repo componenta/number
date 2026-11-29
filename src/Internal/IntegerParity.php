@@ -47,7 +47,7 @@ final class IntegerParity
             $fraction = $matches[2] ?? '';
         } else {
             $integer = '0';
-            $fraction = $matches[3];
+            $fraction = $matches[3] ?? '';
         }
 
         $digits = $integer . $fraction;

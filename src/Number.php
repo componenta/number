@@ -149,6 +149,7 @@ final readonly class Number implements \Stringable, \JsonSerializable
 
     public function __serialize(): array { return [$this->value]; }
 
+    /** @param array<array-key, mixed> $data */
     public function __unserialize(array $data): void
     {
         if (!array_is_list($data) || count($data) !== 1 || !(is_int($data[0]) || is_float($data[0]))) {

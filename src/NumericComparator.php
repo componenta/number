@@ -16,6 +16,7 @@ final class NumericComparator
 {
     private function __construct() {}
 
+    /** @phpstan-assert-if-true =int|float|string $value */
     public static function isNumeric(mixed $value): bool
     {
         return NumericValueComparator::isValid($value);

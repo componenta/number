@@ -105,6 +105,7 @@ final class NumericValueComparator
         return self::compareSignedInteger($valueScale, $minimumValueScale) >= 0;
     }
 
+    /** @phpstan-assert-if-true =int|float|string $value */
     public static function isValid(mixed $value): bool
     {
         return is_int($value)
@@ -171,7 +172,7 @@ final class NumericValueComparator
     /**
      * Matches the shared decimal grammar, allowing only PHP numeric whitespace.
      *
-     * @return array<int, string|null>|null
+     * @return array{non-empty-string, ?string, ?string, ?string, ?string}|null
      */
     public static function matchString(string $value): ?array
     {
@@ -426,6 +427,8 @@ final class NumericValueComparator
             array_unshift($limbs, $carry);
         }
 
+        // Assignments above only replace existing contiguous offsets.
+        /** @var list<int> $limbs */
         return $limbs;
     }
 
@@ -446,6 +449,8 @@ final class NumericValueComparator
 
         $result[0] = $carry;
 
+        // All writes are inside the preallocated contiguous array.
+        /** @var list<int> $result */
         return $result;
     }
 
@@ -486,6 +491,8 @@ final class NumericValueComparator
 
             $value[$index] = $difference;
         }
+        // Segment subtraction only replaces existing contiguous offsets.
+        /** @var list<int> $value */
     }
 
     /** @return array{-1|0|1, string} */

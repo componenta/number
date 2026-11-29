@@ -54,6 +54,7 @@ final class Divisor
         return [$this->divisor];
     }
 
+    /** @param array<array-key, mixed> $data */
     public function __unserialize(array $data): void
     {
         if (!array_is_list($data) || count($data) !== 1 || !NumericValueComparator::isValid($data[0])) {

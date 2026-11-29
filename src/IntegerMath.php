@@ -65,20 +65,17 @@ final class IntegerMath
 
     public static function saturatingAdd(int $a, int $b): int
     {
-        $result = $a + $b;
-        return is_int($result) ? $result : ($b < 0 ? PHP_INT_MIN : PHP_INT_MAX);
+        return self::saturate($a + $b);
     }
 
     public static function saturatingSubtract(int $a, int $b): int
     {
-        $result = $a - $b;
-        return is_int($result) ? $result : ($b > 0 ? PHP_INT_MIN : PHP_INT_MAX);
+        return self::saturate($a - $b);
     }
 
     public static function saturatingMultiply(int $a, int $b): int
     {
-        $result = $a * $b;
-        return is_int($result) ? $result : ((($a < 0) !== ($b < 0)) ? PHP_INT_MIN : PHP_INT_MAX);
+        return self::saturate($a * $b);
     }
 
     /** Truncates quotient towards zero. @throws NumberDivisionByZeroException|NumberOverflowException */
@@ -196,6 +193,11 @@ final class IntegerMath
             throw new NumberOverflowException('Rounded integer exceeds the native range.');
         }
         return NumberParser::parseInt(($negative ? '-' : '') . $quotient . str_repeat('0', -$precision));
+    }
+
+    private static function saturate(int|float $result): int
+    {
+        return is_int($result) ? $result : ($result < 0 ? PHP_INT_MIN : PHP_INT_MAX);
     }
 
     private static function checked(int|float $result): int

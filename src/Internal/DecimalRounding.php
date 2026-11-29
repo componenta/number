@@ -29,7 +29,10 @@ final class DecimalRounding
             $half = -1;
         } else {
             $split = $length - $discard;
-            $quotient = $split === 0 ? '0' : substr($digits, 0, $split);
+            $quotient = substr($digits, 0, $split);
+            if ($quotient === '') {
+                $quotient = '0';
+            }
             $tail = substr($digits, $split);
             if (strspn($tail, '0') === $discard) {
                 return $quotient;
@@ -52,6 +55,12 @@ final class DecimalRounding
             \RoundingMode::HalfOdd => $half > 0 || ($half === 0 && !$odd),
         };
 
-        return $increment ? str_increment($quotient) : $quotient;
+        if (!$increment) {
+            return $quotient;
+        }
+        $incremented = str_increment($quotient);
+        // str_increment() preserves non-emptiness for a decimal digit string.
+        /** @var non-empty-string $incremented */
+        return $incremented;
     }
 }
