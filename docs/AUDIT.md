@@ -162,3 +162,12 @@ The native pow(abs(x),1/3) expression amplifies the representational error in th
 The implementation now normalizes the magnitude using a bounded exact power of two before pow and rescales its result. All 700 representable powers of eight produced the exact root in the local check. Regression tests cover both signs, signed zero and invalid arguments; the independent oracle runs in CI with a two-ULP acceptance limit on its deterministic sample.
 
 Completed mutation run on e667b6698aa3a8fc68a2451052ef24c822d6db82: 80.79% (2,599 tested, 619 untested, 16 uncovered, 71 timeouts), below 90%. https://github.com/componenta/number/actions/runs/46300757646 . No exclusion or lowered gate is introduced.
+
+
+## Seventh control audit: bounded approximate divisibility
+
+The former approximate predicate used a rounded native quotient and accepted a reconstructed product as an alternative to its advertised bounded tolerance. This can accept a fractional exact quotient with error far above the tolerance; it can also reject an exact binary64 quotient if native round() changes an already integral large float. Examples: 27021597764222972.0 / 3 has an exact fractional remainder of 2/3; 31525197391593472.0 / 7 has exact quotient 2^52.
+
+A deterministic local PHP 8.4.24 test of 8,336 float pairs against independent Python Fraction expectations found 1,574 approximate-decision discrepancies and zero exact-decimal discrepancies on the reconstructed prior implementation. After switching to exact cross-multiplied tolerance comparisons and avoiding round() for candidate selection, the same 8,336 pairs passed both predicates. Reused existing bounded binary64 arithmetic; the new reproducible oracle runs against the committed source in CI. The exact decimal predicate, finite divisor validation, round-trip-safe divisor conversion, and rejection of non-float approximate candidates remain unchanged.
+
+Contract decision: the approximate predicate now enforces the documented bound on the exact represented quotient (including the 2^53 limit). This deliberately rejects formerly accepted rounded products beyond that tolerance; it is not byte-for-byte behavioral parity with the Filter approximation shortcut. No consumer is migrated. Ordinary exact decimal matches retain their existing fast path. The mutation gate remains at 90%.

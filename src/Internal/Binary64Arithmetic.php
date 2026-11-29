@@ -66,6 +66,38 @@ final class Binary64Arithmetic
     }
 
     /**
+     * Decide whether the exact magnitude of a represented binary64 quotient
+     * is within both tolerance bounds of a positive integer candidate.
+     * The caller validates finite operands, nonzero divisor and policy bounds.
+     */
+    public static function isWithinQuotientTolerance(
+        float $value,
+        float $divisor,
+        float $integer,
+        float $absoluteTolerance,
+        float $relativeTolerance,
+        float $maximumQuotient,
+    ): bool {
+        $a = self::decompose(abs($value));
+        $b = self::decompose(abs($divisor));
+        if (self::compareMagnitude($a, self::product($b, self::decompose($maximumQuotient))) > 0) {
+            return false;
+        }
+
+        // Multiply both inequalities by the positive divisor magnitude.
+        // No rounded division or rounded product determines acceptance.
+        $delta = self::sum([$a, self::negate(self::product($b, self::decompose($integer)))]);
+        $magnitude = [$delta[0] === 0 ? 0 : 1, $delta[1], $delta[2]];
+        if (self::compareMagnitude($magnitude, self::product($b, self::decompose($absoluteTolerance))) > 0) {
+            return false;
+        }
+
+        $scale = self::compareMagnitude($a, $b) >= 0 ? $a : $b;
+
+        return self::compareMagnitude($magnitude, self::product($scale, self::decompose($relativeTolerance))) <= 0;
+    }
+
+    /**
      * Round the exact product/quotient of three finite binary64 operands.
      * The caller supplies a nonzero divisor and validates the final range.
      */

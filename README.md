@@ -62,9 +62,11 @@ ASCII decimal digits, optional sign, optional decimal point and scientific notat
 | `isMultipleOf(mixed $value, int\|float\|string $divisor): bool` | Exact decimal divisibility; invalid or zero divisor throws. |
 | `Divisor::__construct(int\|float\|string $divisor)` | Validates and retains a nonzero decimal divisor for repeated checks. |
 | `Divisor::matches(mixed $value): bool` | Exact decimal divisibility. |
-| `Divisor::matchesApproximately(mixed $value): bool` | Explicit additional bounded float tolerance; never relaxes string/integer inputs. |
+| `Divisor::matchesApproximately(mixed $value): bool` | Exact decimal match first, then strictly bounded binary64 quotient tolerance; never relaxes string/integer inputs. |
 
 Comparisons and divisibility interpret finite floats using their shortest round-trip decimal representation. Integrality and parity of actual floats instead use the represented binary64 value, not its rounded decimal text. Decimal strings are compared without converting through floats, including very large exponents. Comparisons involving two finite native floats use their equivalent native ordering; all mixed-representation comparisons retain the decimal path. Consequently `0.3` and `'0.3'` compare equal, but the computed float `0.1 + 0.2` is not necessarily exactly equal to either. No ambient locale or PHP precision configuration is modified.
+
+Approximate divisibility is a separate, explicitly numerical predicate. After an unsuccessful exact decimal check, it accepts only a finite native float and a divisor whose shortest decimal representation survives conversion to float unchanged. Let `q` be the absolute exact quotient of those represented binary64 operands. Acceptance requires `0 < q <= 2^53`, a positive integer `n`, and `abs(q - n) <= min(1e-9, 8 * PHP_FLOAT_EPSILON * max(1, q))`. Constants are their represented binary64 values. Rounded division selects a candidate; exact bounded arithmetic makes the decision. A rounded integral quotient or equality with a rounded reconstructed product is not sufficient. This intentionally tightens the former Filter-style approximate shortcut at large magnitudes. `matches()` and `isMultipleOf()` retain their exact decimal semantics.
 
 ### IntegerMath
 
@@ -129,4 +131,4 @@ composer bench
 composer bench:standalone
 ```
 
-Independent numerical oracle checks are available with `python3 tools/verify_float_rounding.py`, `python3 tools/verify_affine.py`, `python3 tools/verify_percentage_boundaries.py`, `python3 tools/verify_tolerance.py`, `python3 tools/verify_distance.py`, and `python3 tools/verify_cbrt.py` (Python standard library only). Coverage and mutation commands are available when a suitable coverage driver is installed. See [audit notes](docs/AUDIT.md) for verification scope. The exact numeric algorithms and their original regression vectors originate from Componenta Filter; see [NOTICE](NOTICE.md).
+Independent numerical oracle checks are available with `python3 tools/verify_float_rounding.py`, `python3 tools/verify_affine.py`, `python3 tools/verify_percentage_boundaries.py`, `python3 tools/verify_tolerance.py`, `python3 tools/verify_distance.py`, `python3 tools/verify_cbrt.py`, and `python3 tools/verify_divisibility.py` (Python standard library only). Coverage and mutation commands are available when a suitable coverage driver is installed. See [audit notes](docs/AUDIT.md) for verification scope. The exact numeric algorithms and their original regression vectors originate from Componenta Filter; see [NOTICE](NOTICE.md).

@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace Componenta\Number;
 
 use Componenta\Number\Exception\InvalidNumberException;
+use Componenta\Number\Internal\Binary64Arithmetic;
 use Componenta\Number\Internal\NumericEncoding;
 use Componenta\Number\Internal\NumericValueComparator;
 
 /** Prepared immutable numeric constraint for repeated checks. */
 final class Divisor
 {
+    private const float MAXIMUM_QUOTIENT = 9_007_199_254_740_992.0;
+    private const float ABSOLUTE_TOLERANCE = 1.0e-9;
+    private const float RELATIVE_TOLERANCE = 8.0 * PHP_FLOAT_EPSILON;
+
     /** @var array{-1|0|1, string, array{-1|0|1, string}, array{-1|0|1, string}} */
     private readonly array $normalizedDivisor;
     /** @var array{int, int, string, array{-1|0|1, string}}|null */
@@ -44,7 +49,10 @@ final class Divisor
         return NumericValueComparator::isMultipleOfPrepared($normalized, $this->preparedDivisor);
     }
 
-    /** Exact first; only an actual finite float may use Filter's bounded tolerance. */
+    /**
+     * Exact decimal match first, then a strictly bounded binary64 quotient
+     * tolerance for an actual finite float and a round-trip-safe divisor.
+     */
     public function matchesApproximately(mixed $value): bool
     {
         return $this->matches($value) || (is_float($value) && is_finite($value) && $this->acceptFloat($value));
@@ -84,29 +92,26 @@ final class Divisor
             return false;
         }
 
-        $quotient = $value / $divisor;
-
-        if (!is_finite($quotient)) {
+        $quotient = abs($value / $divisor);
+        if (!is_finite($quotient) || $quotient > self::MAXIMUM_QUOTIENT) {
             return false;
         }
 
-        if (abs($quotient) > 9_007_199_254_740_992.0) {
+        // An already integral binary64 quotient must not pass through
+        // round(): the candidate is selected without a large-value offset.
+        $floor = floor($quotient);
+        $nearest = $quotient - $floor < 0.5 ? $floor : $floor + 1.0;
+        if ($nearest === 0.0) {
             return false;
         }
 
-        $nearestInteger = round($quotient);
-
-        if ($nearestInteger == 0.0) {
-            return false;
-        }
-
-        if (($nearestInteger * $divisor) === $value) {
-            return true;
-        }
-
-        $scaledTolerance = PHP_FLOAT_EPSILON * max(1.0, abs($quotient)) * 8;
-        $tolerance = min(1.0e-9, $scaledTolerance);
-
-        return abs($quotient - $nearestInteger) <= $tolerance;
+        return Binary64Arithmetic::isWithinQuotientTolerance(
+            $value,
+            $divisor,
+            $nearest,
+            self::ABSOLUTE_TOLERANCE,
+            self::RELATIVE_TOLERANCE,
+            self::MAXIMUM_QUOTIENT,
+        );
     }
 }
