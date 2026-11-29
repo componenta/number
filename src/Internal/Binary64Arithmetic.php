@@ -9,7 +9,7 @@ namespace Componenta\Number\Internal;
  *
  * Exact affine, distance and tolerance operations use input significands
  * of at most 53 bits (54 for a rounding midpoint) and bounded alignment.
- * Large integer powers additionally use directed significand intervals
+ * Sensitive integer and half-integer powers use directed significand intervals
  * with at most 1024 retained bits.
  * This is deliberately not a general-purpose arbitrary-precision API.
  *
@@ -32,12 +32,31 @@ final class Binary64Arithmetic
      */
     public static function integerPower(float $base, int|float $exponent): float
     {
+        return self::roundedPower($base, $exponent, 1);
+    }
+
+    /**
+     * The caller supplies a positive finite base and a nonintegral
+     * half-integer exponent. Doubling the represented exponent is exact.
+     * Bound the integral power before taking the root, without intermediate
+     * binary64 overflow or underflow.
+     */
+    public static function halfIntegerPower(float $base, float $exponent): float
+    {
+        return self::roundedPower($base, 2.0 * $exponent, 2);
+    }
+
+    /** @param 1|2 $root */
+    private static function roundedPower(float $base, int|float $exponent, int $root): float
+    {
         $one = [1, '1', 0];
         $factor = self::decompose($base);
         $reciprocal = $exponent < 0;
         // Negative magnitude is representable even for PHP_INT_MIN.
         $magnitude = $exponent > 0 ? -$exponent : $exponent;
         $lower = $upper = $one;
+        // Bound the final root, not the intermediate integral power.
+        $limit = 2048 * $root;
         for ($precision = 128; $precision <= 1024; $precision *= 2) {
             $lower = $upper = $one;
             $lowFactor = $highFactor = $factor;
@@ -56,15 +75,19 @@ final class Binary64Arithmetic
                 // Some remaining bit must be set. All positive powers
                 // move away from one in the same direction, so these
                 // conservative bounds also cover the eventual result.
-                if (strlen($lowFactor[1]) - 1 + $lowFactor[2] >= 2048) {
+                if (strlen($lowFactor[1]) - 1 + $lowFactor[2] >= $limit) {
                     return $reciprocal ? 0.0 : INF;
                 }
-                if (strlen($highFactor[1]) - 1 + $highFactor[2] <= -2048) {
+                if (strlen($highFactor[1]) - 1 + $highFactor[2] <= -$limit) {
                     return $reciprocal ? INF : 0.0;
                 }
             }
-            $lo = $reciprocal ? self::quotient($one, $upper) : self::quotient($lower, $one);
-            $hi = $reciprocal ? self::quotient($one, $lower) : self::quotient($upper, $one);
+            $lo = $reciprocal
+                ? self::roundPowerRatio($one, $upper, $root)
+                : self::roundPowerRatio($lower, $one, $root);
+            $hi = $reciprocal
+                ? self::roundPowerRatio($one, $lower, $root)
+                : self::roundPowerRatio($upper, $one, $root);
             if ($lo === $hi) {
                 return $lo;
             }
@@ -74,7 +97,21 @@ final class Binary64Arithmetic
         // boundary, round its midpoint rather than an arbitrary endpoint.
         $middle = self::sum([$lower, $upper]);
         --$middle[2];
-        return $reciprocal ? self::quotient($one, $middle) : self::quotient($middle, $one);
+        return $reciprocal
+            ? self::roundPowerRatio($one, $middle, $root)
+            : self::roundPowerRatio($middle, $one, $root);
+    }
+
+    /**
+     * @param Dyadic $numerator
+     * @param Dyadic $denominator
+     * @param 1|2 $root
+     */
+    private static function roundPowerRatio(array $numerator, array $denominator, int $root): float
+    {
+        return $root === 1
+            ? self::quotient($numerator, $denominator)
+            : self::squareRoot($numerator, $denominator);
     }
 
     /**
@@ -231,22 +268,37 @@ final class Binary64Arithmetic
     }
 
     /**
-     * Find the floor of the scaled square root, then compare the exact
-     * squared midpoint to round once to nearest, ties to even.
-     * The accumulator is bounded by the binary64 exponent range.
+     * Round the square root of an exact nonnegative dyadic ratio once,
+     * nearest-even. Compare squared candidates and midpoints after
+     * cross-multiplication, rather than rounding the ratio before sqrt.
+     * A unit denominator retains the original squared-distance fast path.
      *
-     * @param Dyadic $value Nonnegative squared distance.
+     * @param Dyadic $value Nonnegative numerator.
+     * @param Dyadic $denominator Positive denominator.
      */
-    private static function squareRoot(array $value): float
+    private static function squareRoot(array $value, array $denominator = [1, '1', 0]): float
     {
         if ($value[0] === 0) {
             return 0.0;
         }
 
-        $top = strlen($value[1]) - 1 + $value[2];
+        $unitDenominator = $denominator === [1, '1', 0];
+        if ($unitDenominator) {
+            $top = strlen($value[1]) - 1 + $value[2];
+        } else {
+            $top = strlen($value[1]) + $value[2] - strlen($denominator[1]) - $denominator[2];
+            $scaledDenominator = $denominator;
+            $scaledDenominator[2] += $top;
+            if (self::compareMagnitude($value, $scaledDenominator) < 0) {
+                --$top;
+            }
+        }
         $exponent = (int) floor($top / 2);
         if ($exponent > 1023) {
             return INF;
+        }
+        if ($exponent < -1075) {
+            return 0.0;
         }
         $scale = max(-1074, $exponent - 52);
 
@@ -257,7 +309,11 @@ final class Binary64Arithmetic
             $candidate = $q + 2.0 ** $bit;
             $dyadic = self::decompose($candidate);
             $dyadic[2] += $scale;
-            if (self::compareMagnitude(self::product($dyadic, $dyadic), $value) <= 0) {
+            $square = self::product($dyadic, $dyadic);
+            if (!$unitDenominator) {
+                $square = self::product($square, $denominator);
+            }
+            if (self::compareMagnitude($square, $value) <= 0) {
                 $q = $candidate;
             }
         }
@@ -269,7 +325,11 @@ final class Binary64Arithmetic
             self::trim($coefficient[1] . str_repeat('0', $coefficient[2]) . '1'),
             $scale - 1,
         ];
-        $comparison = self::compareMagnitude($value, self::product($midpoint, $midpoint));
+        $square = self::product($midpoint, $midpoint);
+        if (!$unitDenominator) {
+            $square = self::product($square, $denominator);
+        }
+        $comparison = self::compareMagnitude($value, $square);
         if ($comparison > 0 || ($comparison === 0 && fmod($q, 2.0) !== 0.0)) {
             $q += 1.0;
         }

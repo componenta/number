@@ -119,7 +119,15 @@ final class FloatMath
         }
 
         if (!is_int($exponent) && floor($exponent) !== $exponent) {
-            return self::finiteResult(pow($base, $exponent));
+            $magnitude = pow($base, $exponent);
+            // A half-integer power is the square root of an integral
+            // power. Recover its sensitive boundary without rounding
+            // or overflowing the intermediate integral power.
+            if ($base > 0.0 && self::needsExactPower($magnitude)
+                && floor(2.0 * $exponent) === 2.0 * $exponent) {
+                $magnitude = Binary64Arithmetic::halfIntegerPower($base, $exponent);
+            }
+            return self::finiteResult($magnitude);
         }
 
         $absolute = abs($base);
@@ -138,13 +146,17 @@ final class FloatMath
             // interpreting an infinite or zero result. Use the entire
             // highest binary exponent binade, rather than a narrow ULP
             // guard that depends on the platform's libm error.
-            if ($magnitude <= 2.0 * PHP_FLOAT_MIN
-                || $magnitude >= PHP_FLOAT_MAX * 0.5) {
+            if (self::needsExactPower($magnitude)) {
                 $magnitude = Binary64Arithmetic::integerPower($absolute, $exponent);
             }
         }
 
         return self::finiteResult($negative ? -$magnitude : $magnitude);
+    }
+
+    private static function needsExactPower(float $magnitude): bool
+    {
+        return $magnitude <= 2.0 * PHP_FLOAT_MIN || $magnitude >= PHP_FLOAT_MAX * 0.5;
     }
 
     /**
