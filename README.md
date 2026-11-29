@@ -1,0 +1,130 @@
+# Componenta Number
+
+A dependency-free numeric foundation for PHP 8.4 and later in the PHP 8 series. Exact decimal comparison, strict parsing, checked native integer arithmetic, and explicitly approximate floating-point operations.
+
+The package does not require BCMath or GMP. Exact comparison and divisibility of decimal strings are not limited to native integer or floating-point magnitudes. This is not a general-purpose arbitrary-precision arithmetic or money library.
+
+## Installation
+
+```sh
+composer require componenta/number
+```
+
+## Quick start
+
+```php
+use Componenta\Number\Number;
+use Componenta\Number\NumberParser;
+use Componenta\Number\NumericComparator;
+use Componenta\Number\IntegerMath;
+use Componenta\Number\NumericRange;
+use Componenta\Number\NumericSequence;
+use Componenta\Number\Divisor;
+use Componenta\Number\Percentage;
+
+NumberParser::parseInt('1.2500e2'); // 125
+NumberParser::tryParseInt('1.25'); // null
+NumericComparator::compare('9007199254740993', '9007199254740992'); // 1
+(new Divisor('0.125'))->matches('0.375'); // true
+IntegerMath::checkedMultiply(12, 3); // 36
+(new NumericRange('0.1', '0.3'))->contains('0.2'); // true
+iterator_to_array(NumericSequence::integers(1, 5, 2)); // [1, 3, 5]
+Number::from('12')->add(2)->multiply(3)->value; // 42
+Percentage::floorOf(1000, 2.9); // 29
+```
+
+## Public API
+
+All classes are in `Componenta\Number`. Use the scalar contracts when an object wrapper is unnecessary.
+
+### NumberParser
+
+| Method | Result and contract |
+|---|---|
+| `parse(mixed $value): int\|float` | Integers and integer lexemes produce native integers; finite floats and decimal/exponent lexemes produce floats. Integer overflow is not silently promoted. |
+| `parseInt(mixed $value): int` | Accepts mathematically integral decimal values and integral finite native floats, only within the native integer range. |
+| `parseFloat(mixed $value): float` | Explicit floating-point conversion; rejects infinity and nonzero strings that underflow to zero. |
+| `tryParse(mixed $value): int\|float\|null` | Returns null for a library-defined parse failure. |
+| `tryParseInt(mixed $value): ?int` | Non-throwing variant of parseInt. |
+| `tryParseFloat(mixed $value): ?float` | Non-throwing variant of parseFloat. |
+
+ASCII decimal digits, optional sign, optional decimal point and scientific notation are accepted, with surrounding ASCII numeric whitespace. Leading zeroes are decimal, not octal. Booleans, null, arrays, objects, grouping separators, numeric prefixes such as `0x`, partial parses, NaN and infinities are rejected.
+
+### NumericComparator and Divisor
+
+| Method | Contract |
+|---|---|
+| `compare(int\|float\|string $left, int\|float\|string $right): int` | Returns -1, 0 or 1; rejects invalid operands. |
+| `tryCompare(mixed $left, mixed $right): ?int` | Returns null for an invalid operand. |
+| `isNumeric(mixed $value): bool` | Valid finite decimal value, regardless of native representability. |
+| `isIntegral(mixed $value): bool` | Mathematical integer, regardless of native representability. |
+| `isEven(mixed $value): bool`, `isOdd(mixed $value): bool` | Integral parity; false for invalid or fractional values. |
+| `isMultipleOf(mixed $value, int\|float\|string $divisor): bool` | Exact decimal divisibility; invalid or zero divisor throws. |
+| `Divisor::__construct(int\|float\|string $divisor)` | Validates and retains a nonzero decimal divisor for repeated checks. |
+| `Divisor::matches(mixed $value): bool` | Exact decimal divisibility. |
+| `Divisor::matchesApproximately(mixed $value): bool` | Explicit additional bounded float tolerance; never relaxes string/integer inputs. |
+
+Comparisons, parity and divisibility interpret finite floats using their shortest round-trip decimal representation. Decimal strings are compared without converting through floats, including very large exponents. Consequently `0.3` and `'0.3'` compare equal, but the computed float `0.1 + 0.2` is not necessarily exactly equal to either. No ambient locale or PHP precision configuration is modified.
+
+### IntegerMath
+
+All operands and results are native signed integers.
+
+| Operations | Contract |
+|---|---|
+| `checkedAdd`, `checkedSubtract`, `checkedMultiply`, `checkedPower` | Exact integer result or overflow exception. Exponent must be non-negative. |
+| `saturatingAdd`, `saturatingSubtract`, `saturatingMultiply` | Saturate at PHP_INT_MIN or PHP_INT_MAX. |
+| `negate`, `abs` | Throw if the mathematical result is not representable. |
+| `divide`, `floorDiv`, `ceilDiv` | Quotient towards zero, negative infinity, or positive infinity, respectively. |
+| `remainder`, `modulo` | Signed remainder, or nonnegative Euclidean residue. |
+| `gcd`, `lcm` | Nonnegative greatest common divisor and least common multiple, with checked result. |
+| `factorial`, `fibonacci` | Nonnegative input; checked result. |
+| `round(int $value, int $precision = 0, RoundingMode $mode = RoundingMode::HalfAwayFromZero): int` | Exact decimal rounding with all eight native rounding modes; no float conversion. |
+
+Division by zero is distinct from overflow, including PHP_INT_MIN divided by -1. Intermediate integer arithmetic is never returned as a float.
+
+### FloatMath
+
+`add`, `subtract`, `multiply`, `divide`, `remainder`, `power`, `sqrt`, `cbrt`, `round`, `lerp`, `map`, `distance2D`, `distance3D`, and `isApproximatelyEqual` provide explicitly floating-point operations. Invalid domains and non-finite inputs/results are rejected; ordinary floating-point rounding remains possible. Approximate equality accepts explicit relative and absolute tolerances. Interpolation and mapping avoid avoidable overflow at extreme opposite-sign endpoints. `requireFinite` validates operands and `finiteResult` validates results.
+
+### Number
+
+An immutable native numeric value object with a public readonly `value` property. The constructor accepts int or finite float; `from(mixed $value): self` uses the strict parser. Arithmetic methods return new instances.
+
+- Arithmetic: `add`, `subtract`, `multiply`, `divide`, `integerDivide`, `remainder`, `modulo`, `power`, `negate`, `abs`, `sqrt`, `cbrt`.
+- Rounding: `round`, `floor`, `ceil`, `trunc`.
+- Comparison: `compareTo`, `equals`; predicates: `isInteger`, `isFloat`, `isIntegral`, `isEven`, `isOdd`, `isZero`, `isPositive`, `isNegative`, `sign`.
+- Conversion: `toInt`, `toFloat`, string and JSON serialization.
+
+Integer arithmetic uses IntegerMath; mixed arithmetic and ordinary division use FloatMath. Explicit conversions to float may lose precision. JSON serialization returns the native scalar, not an arbitrary-precision interchange format.
+
+### Ranges and sequences
+
+`NumericRange::__construct(int|float|string $minimum, int|float|string $maximum, bool $includeMinimum = true, bool $includeMaximum = true)` creates a non-empty interval. `contains(mixed $value): bool` uses exact decimal comparison. `clamp(int|float|string $value): int|float|string` is defined only for closed ranges.
+
+`NumericSequence::integers(int $start, int $end, int $step = 1): self` and `NumericSequence::floats(float $start, float $end, float $step = 1.0): self` provide repeatable, lazy ascending or descending iteration. The endpoint is included only when reached. Steps must be nonzero and directed toward the end. Overflow stops an exhausted native sequence; a float step that can no longer advance raises a domain exception rather than looping indefinitely. Floating-point sequences use native incremental addition, not exact decimal stepping.
+
+### BaseConverter and Percentage
+
+- `BaseConverter::parse(string $value, int $radix): int`, `format(int $value, int $radix): string`, `convert(string $value, int $fromRadix, int $toRadix): string`: exact signed integer conversion between bases 2 through 36 with overflow detection.
+- `Percentage::of(float $value, float $percentage): float` and `ratio(float $part, float $total): float`: floating-point percentages.
+- `Percentage::floorOf(int $count, float $percentage): int`: exact floor of the count times the canonical decimal percentage divided by 100. Requires a nonnegative count and a finite percentage between 0 and 100.
+
+### Exceptions and invariants
+
+Catch `Componenta\Number\Exception\NumberExceptionInterface` for library-defined failures. Concrete exceptions distinguish invalid numbers, overflow, invalid mathematical domains and division by zero. PHP's call-site scalar coercion rules still apply to typed arguments; use the mixed-input parser for strict validation of arbitrary external values and enable strict types in calling code.
+
+The Internal namespace is not public API. Input sizes and sequence length are deliberately not restricted by an application-specific maximum; callers handling untrusted inputs should impose their own resource limits.
+
+### Development
+
+```sh
+composer install
+composer test
+composer test:standalone
+composer analyse
+composer bench
+composer bench:standalone
+```
+
+Coverage and mutation commands are available when a suitable coverage driver is installed. See [audit notes](docs/AUDIT.md) for verification scope. The exact numeric algorithms and their original regression vectors originate from Componenta Filter; see [NOTICE](NOTICE.md).

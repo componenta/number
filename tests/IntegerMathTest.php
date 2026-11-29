@@ -85,3 +85,19 @@ it('handles huge precisions and overflow in integer rounding', function (): void
         ->and(fn () => M::round(PHP_INT_MAX,-1,RoundingMode::PositiveInfinity))->toThrow(NumberOverflowException::class)
         ->and(fn () => M::round(PHP_INT_MIN,-1,RoundingMode::NegativeInfinity))->toThrow(NumberOverflowException::class);
 });
+
+it('rounds to a representable power of ten larger than the operand', function (): void {
+    $places = strlen((string) PHP_INT_MAX) - 1;
+    $step = (int) ('1' . str_repeat('0', $places));
+    expect(M::round(42,-5,RoundingMode::AwayFromZero))->toBe(100000)
+        ->and(M::round(-42,-5,RoundingMode::AwayFromZero))->toBe(-100000)
+        ->and(M::round(42,-5,RoundingMode::PositiveInfinity))->toBe(100000)
+        ->and(M::round(-42,-5,RoundingMode::NegativeInfinity))->toBe(-100000)
+        ->and(M::round(42,-5,RoundingMode::NegativeInfinity))->toBe(0)
+        ->and(M::round(-42,-5,RoundingMode::PositiveInfinity))->toBe(0)
+        ->and(M::round(1,-$places,RoundingMode::AwayFromZero))->toBe($step)
+        ->and(M::round(-1,-$places,RoundingMode::AwayFromZero))->toBe(-$step)
+        ->and(M::round(1,-$places-1,RoundingMode::HalfEven))->toBe(0)
+        ->and(M::round(0,PHP_INT_MIN,RoundingMode::AwayFromZero))->toBe(0)
+        ->and(fn () => M::round(1,-$places-1,RoundingMode::AwayFromZero))->toThrow(NumberOverflowException::class);
+});

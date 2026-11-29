@@ -108,4 +108,12 @@ check(unserialize(serialize(new Number(1.25)))->value,1.25,'number serialization
 check(unserialize(serialize(new NumericRange(1,2)))->contains(2),true,'range serialization');
 check(unserialize(serialize(new Divisor('0.125')))->matches('0.375'),true,'divisor serialization');
 check(iterator_to_array(unserialize(serialize(NumericSequence::integers(1,3)))),[1,2,3],'sequence serialization');
+$places=strlen((string) PHP_INT_MAX)-1;
+$step=(int) ('1'.str_repeat('0',$places));
+check(I::round(-42,-5,RoundingMode::AwayFromZero),-100000,'round to larger negative step');
+check(I::round(42,-5,RoundingMode::PositiveInfinity),100000,'round to larger positive step');
+check(I::round(1,-$places,RoundingMode::AwayFromZero),$step,'largest representable step');
+check(I::round(-1,-$places,RoundingMode::AwayFromZero),-$step,'largest representable negative step');
+check(I::round(1,-$places-1,RoundingMode::HalfEven),0,'round beyond native range to zero');
+throws(fn()=>I::round(1,-$places-1,RoundingMode::AwayFromZero),NumberOverflowException::class,'unrepresentable step');
 printf("PHP %s: %d independent checks passed.\n",PHP_VERSION,$checks);

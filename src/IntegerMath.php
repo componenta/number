@@ -219,7 +219,7 @@ final class IntegerMath
         if ($quotient === 0) {
             return 0;
         }
-        if ($precision < -$length) {
+        if ($precision <= -strlen((string) PHP_INT_MAX)) {
             throw new NumberOverflowException('Rounded integer exceeds the native range.');
         }
         return NumberParser::parseInt(($negative ? '-' : '') . $quotient . str_repeat('0', -$precision));
