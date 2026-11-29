@@ -135,3 +135,10 @@ Targeted local PHP 8.4.24 testing against exact Python Fraction (147,000 operati
 Generalized the existing internal AffineFloat helper to Binary64Arithmetic and reused its bounded significand multiplication and correctly rounded quotient for percentage boundaries. Ordinary percentage operations retain their native arithmetic; exact work is dispatched only near the representable limits. No public API or consumer dependency was added. Reproducible signed boundary oracles and focused Pest regressions accompany this change. This is not a promise of correct rounding of every ordinary float operation.
 
 The previously completed mutation score was 80.31%; the e8b5ebf mutation job was still running when these defects were identified. The MSI gate remains 90%, without exclusions. Actual 32-bit runtime checks remain outstanding.
+
+
+## Fifth control audit: exact tolerance decisions
+
+An independently generated set of 20,083 exact rational comparison cases over represented binary64 inputs found 3,808 incorrect decisions in the prior FloatMath::isApproximatelyEqual implementation at deliberately selected tolerance boundaries. For example the exact distance between 1.0 and -5e-324 exceeds 1.0, although the rounded subtraction equals 1.0.
+
+The public predicate now compares the exact represented difference against max(absolute tolerance, maximum magnitude times relative tolerance). Distinct rounded thresholds can still be decided by native arithmetic because rounding is monotone. Equal rounded thresholds are resolved using the existing bounded binary64 arithmetic. This also replaces the separate subnormal relative-division workaround. The focused independent Fraction oracle passed all 20,083 cases after the fix, as did the previous 38,000 local numeric regression assertions. Added reproducible oracle commands and public regression tests. The last verified completed MSI remains below the 90% requirement.

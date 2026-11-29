@@ -169,21 +169,25 @@ final class FloatMath
             return true;
         }
         $difference = abs($a - $b);
-        if ($difference <= $absoluteTolerance) {
+        if ($difference < $absoluteTolerance) {
             return true;
         }
-        // With relative tolerance <= 1, overflowing differences cannot match.
-        if (!is_finite($difference) || $relativeTolerance === 0.0) {
+        if (!is_finite($difference)) {
             return false;
         }
-        $scale = max(abs($a), abs($b));
-        $allowed = $scale * $relativeTolerance;
 
-        // A rounded subnormal allowance can make a nonzero difference
-        // look acceptable even when the relative error exceeds the tolerance.
-        return $allowed < PHP_FLOAT_MIN
-            ? $difference / $scale <= $relativeTolerance
-            : $difference <= $allowed;
+        $allowed = max(abs($a), abs($b)) * $relativeTolerance;
+        if ($difference < $allowed) {
+            return true;
+        }
+        if ($difference !== $absoluteTolerance && $difference !== $allowed) {
+            return false;
+        }
+
+        // Nearest-even rounding is monotone. Distinct rounded values
+        // determine the exact ordering; equal rounded thresholds may hide
+        // either ordering and require comparison of the represented values.
+        return Binary64Arithmetic::isWithinTolerance($a, $b, $absoluteTolerance, $relativeTolerance);
     }
 
     /** Interpolation within [0, 1], with exact endpoint selection. */

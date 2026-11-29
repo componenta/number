@@ -44,6 +44,28 @@ final class Binary64Arithmetic
     }
 
     /**
+     * Compare the exact represented operands against nonnegative tolerances.
+     * All inputs are validated by the public caller.
+     */
+    public static function isWithinTolerance(float $a, float $b, float $absolute, float $relative): bool
+    {
+        $distance = self::sum([
+            self::decompose(max($a, $b)),
+            self::negate(self::decompose(min($a, $b))),
+        ]);
+        $negativeDistance = self::negate($distance);
+        if (self::sum([self::decompose($absolute), $negativeDistance])[0] >= 0) {
+            return true;
+        }
+        if ($relative === 0.0) {
+            return false;
+        }
+
+        $allowance = self::product(self::decompose(max(abs($a), abs($b))), self::decompose($relative));
+        return self::sum([$allowance, $negativeDistance])[0] >= 0;
+    }
+
+    /**
      * Round the exact product/quotient of three finite binary64 operands.
      * The caller supplies a nonzero divisor and validates the final range.
      */
