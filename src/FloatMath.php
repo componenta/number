@@ -120,12 +120,13 @@ final class FloatMath
 
         if (!is_int($exponent) && floor($exponent) !== $exponent) {
             $magnitude = pow($base, $exponent);
-            // A half-integer power is the square root of an integral
-            // power. Recover its sensitive boundary without rounding
-            // or overflowing the intermediate integral power.
-            if ($base > 0.0 && self::needsExactPower($magnitude)
-                && floor(2.0 * $exponent) === 2.0 * $exponent) {
-                $magnitude = Binary64Arithmetic::halfIntegerPower($base, $exponent);
+            // All finite binary64 exponents are exact dyadic numbers.
+            // Keep the specialized half-integer path; recover other
+            // fractional powers from outward-rounded root intervals.
+            if ($base > 0.0 && $base !== 1.0 && self::needsExactPower($magnitude)) {
+                $magnitude = floor(2.0 * $exponent) === 2.0 * $exponent
+                    ? Binary64Arithmetic::halfIntegerPower($base, $exponent)
+                    : Binary64Arithmetic::fractionalPower($base, $exponent);
             }
             return self::finiteResult($magnitude);
         }

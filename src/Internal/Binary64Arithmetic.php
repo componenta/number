@@ -9,7 +9,7 @@ namespace Componenta\Number\Internal;
  *
  * Exact affine, distance and tolerance operations use input significands
  * of at most 53 bits (54 for a rounding midpoint) and bounded alignment.
- * Sensitive integer and half-integer powers use directed significand intervals
+ * Sensitive powers use directed significand intervals
  * with at most 1024 retained bits.
  * This is deliberately not a general-purpose arbitrary-precision API.
  *
@@ -46,8 +46,23 @@ final class Binary64Arithmetic
         return self::roundedPower($base, 2.0 * $exponent, 2);
     }
 
+    /**
+     * Evaluate a positive finite base to a finite nonintegral binary64
+     * exponent other than a half-integer. Every represented exponent is
+     * an exact signed integer significand divided by a power of two.
+     * Bound the successive square roots before exponentiating, rather
+     * than rounding them to binary64 and amplifying their errors.
+     */
+    public static function fractionalPower(float $base, float $exponent): float
+    {
+        [$sign, $bits, $scale] = self::decompose($exponent);
+        // At most 53 bits, exactly representable even on 32-bit PHP.
+        $numerator = (float) bindec($bits);
+        return self::roundedPower($base, $sign < 0 ? -$numerator : $numerator, 1, -$scale);
+    }
+
     /** @param 1|2 $root */
-    private static function roundedPower(float $base, int|float $exponent, int $root): float
+    private static function roundedPower(float $base, int|float $exponent, int $root, int $rootSteps = 0): float
     {
         $one = [1, '1', 0];
         $factor = self::decompose($base);
@@ -60,6 +75,10 @@ final class Binary64Arithmetic
         for ($precision = 128; $precision <= 1024; $precision *= 2) {
             $lower = $upper = $one;
             $lowFactor = $highFactor = $factor;
+            for ($step = 0; $step < $rootSteps; ++$step) {
+                $lowFactor = self::rootBound($lowFactor, $precision, false);
+                $highFactor = self::rootBound($highFactor, $precision, true);
+            }
             $remaining = $magnitude;
             while ($remaining != 0) {
                 if (is_int($remaining) ? $remaining % 2 !== 0 : fmod($remaining, 2.0) !== 0.0) {
@@ -112,6 +131,50 @@ final class Binary64Arithmetic
         return $root === 1
             ? self::quotient($numerator, $denominator)
             : self::squareRoot($numerator, $denominator);
+    }
+
+    /**
+     * Directed square-root bound for a positive dyadic with a
+     * significand of at most $precision bits. Scale the radicand
+     * exactly, take its integer square root, and use the remainder
+     * to decide whether the upper bound must be incremented.
+     *
+     * @param Dyadic $value
+     * @return Dyadic
+     */
+    private static function rootBound(array $value, int $precision, bool $upward): array
+    {
+        [, $bits, $exponent] = $value;
+        $scale = (int) floor((strlen($bits) - 1 + $exponent) / 2) - $precision + 1;
+        // The input has at most $precision bits. The required
+        // radicand shift is nonnegative and introduces no rounding.
+        $bits .= str_repeat('0', $exponent - 2 * $scale);
+        if (strlen($bits) % 2 !== 0) {
+            $bits = '0' . $bits;
+        }
+
+        // Restoring integer square root, consuming two binary digits
+        // per iteration. If q is the partial root, the trial increment
+        // for the next root bit is (2q+1)^2 - (2q)^2 = 4q+1.
+        $remainder = $root = '0';
+        for ($i = 0, $length = strlen($bits); $i < $length; $i += 2) {
+            $remainder = self::trim($remainder . substr($bits, $i, 2));
+            $trial = self::trim($root . '01');
+            $root = self::trim($root . '0');
+            if (self::compare($remainder, $trial) >= 0) {
+                $remainder = self::subtract($remainder, $trial);
+                $root[strlen($root) - 1] = '1';
+            }
+        }
+
+        if ($upward && $remainder !== '0') {
+            $root = self::add($root, '1');
+        }
+        $trimmed = rtrim($root, '0');
+        if ($trimmed === '') {
+            throw new \LogicException('Expected a positive square-root significand.');
+        }
+        return [1, $trimmed, $scale + strlen($root) - strlen($trimmed)];
     }
 
     /**
