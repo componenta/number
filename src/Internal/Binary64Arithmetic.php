@@ -22,13 +22,15 @@ final class Binary64Arithmetic
 
     /**
      * Evaluate a positive, finite base other than zero or one without
-     * converting the native integer exponent to binary64.
+     * changing the represented integral exponent. An integral float can
+     * exceed the native integer range; repeated exact binary halving
+     * consumes its bits without narrowing it to a native integer.
      *
      * Directed interval exponentiation bounds the exact power. Agreement
      * of the rounded interval endpoints certifies nearest-even rounding.
      * The precision cap preserves the approximate public power contract.
      */
-    public static function integerPower(float $base, int $exponent): float
+    public static function integerPower(float $base, int|float $exponent): float
     {
         $one = [1, '1', 0];
         $factor = self::decompose($base);
@@ -40,13 +42,13 @@ final class Binary64Arithmetic
             $lower = $upper = $one;
             $lowFactor = $highFactor = $factor;
             $remaining = $magnitude;
-            while ($remaining !== 0) {
-                if ($remaining % 2 !== 0) {
+            while ($remaining != 0) {
+                if (is_int($remaining) ? $remaining % 2 !== 0 : fmod($remaining, 2.0) !== 0.0) {
                     $lower = self::powerBound($lower, $lowFactor, $precision, false);
                     $upper = self::powerBound($upper, $highFactor, $precision, true);
                 }
-                $remaining = intdiv($remaining, 2);
-                if ($remaining === 0) {
+                $remaining = is_int($remaining) ? intdiv($remaining, 2) : ceil($remaining * 0.5);
+                if ($remaining == 0) {
                     break;
                 }
                 $lowFactor = self::powerBound($lowFactor, $lowFactor, $precision, false);

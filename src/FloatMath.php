@@ -118,25 +118,31 @@ final class FloatMath
             throw new NumberDivisionByZeroException('Zero cannot have a negative exponent.');
         }
 
-        // Above 2^53, converting a native integer exponent to binary64
-        // may discard significant bits and even misclassify overflow or
-        // underflow. Keep its full magnitude as well as its parity.
-        if (is_int($exponent) && ($exponent > 9_007_199_254_740_992 || $exponent < -9_007_199_254_740_992)) {
-            $absolute = abs($base);
-            if ($absolute !== 0.0 && $absolute !== 1.0) {
-                $magnitude = self::finiteResult(Binary64Arithmetic::integerPower($absolute, $exponent));
-                return $base < 0.0 && $exponent % 2 !== 0 ? -$magnitude : $magnitude;
+        if (!is_int($exponent) && floor($exponent) !== $exponent) {
+            return self::finiteResult(pow($base, $exponent));
+        }
+
+        $absolute = abs($base);
+        $negative = ($base < 0.0 || ($base == 0.0 && fdiv(1.0, $base) < 0.0))
+            && (is_int($exponent) ? $exponent % 2 !== 0 : fmod($exponent, 2.0) !== 0.0);
+
+        if ($absolute === 0.0 || $absolute === 1.0) {
+            $magnitude = pow($absolute, $exponent);
+        } elseif (is_int($exponent) && ($exponent > 9_007_199_254_740_992 || $exponent < -9_007_199_254_740_992)) {
+            // Preserve all native integer exponent bits.
+            $magnitude = Binary64Arithmetic::integerPower($absolute, $exponent);
+        } else {
+            $magnitude = pow($absolute, $exponent);
+            // libm can round a nonzero subnormal to zero or misclassify
+            // overflow even for small integer exponents. Recover before
+            // interpreting an infinite or zero result.
+            if ($magnitude <= 2.0 * PHP_FLOAT_MIN
+                || $magnitude >= PHP_FLOAT_MAX * (1.0 - 8.0 * PHP_FLOAT_EPSILON)) {
+                $magnitude = Binary64Arithmetic::integerPower($absolute, $exponent);
             }
         }
 
-        // Preserve the exact parity for negative bases and signed zero.
-        if (is_int($exponent)
-            && ($base < 0.0 || ($base == 0.0 && fdiv(1.0, $base) < 0.0))) {
-            $magnitude = self::finiteResult(pow(abs($base), $exponent));
-            return $exponent % 2 !== 0 ? -$magnitude : $magnitude;
-        }
-
-        return self::finiteResult(pow($base, $exponent));
+        return self::finiteResult($negative ? -$magnitude : $magnitude);
     }
 
     /**
