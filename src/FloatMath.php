@@ -240,7 +240,7 @@ final class FloatMath
         return Binary64Arithmetic::isWithinTolerance($a, $b, $absoluteTolerance, $relativeTolerance);
     }
 
-    /** Interpolation within [0, 1], with exact endpoint selection.
+    /** Interpolation within [0, 1], rounded once to nearest-even.
      * @throws InvalidNumberException|NumberDomainException
      */
     public static function lerp(float $start, float $end, float $position): float
@@ -251,11 +251,6 @@ final class FloatMath
         if ($position < 0.0 || $position > 1.0) {
             throw new NumberDomainException('Interpolation position must be in [0, 1].');
         }
-        return self::interpolate($start, $end, $position, true);
-    }
-
-    private static function interpolate(float $start, float $end, float $position, bool $recover): float
-    {
         if ($position === 0.0) {
             return $start;
         }
@@ -265,28 +260,8 @@ final class FloatMath
         if ($start === $end) {
             return $start;
         }
-        if ($start === -$end) {
-            if ($position === 0.5) {
-                return 0.0;
-            }
-            $result = $end * (2.0 * $position - 1.0);
-            return $recover && abs($result) <= 2.0 * PHP_FLOAT_MIN
-                ? Binary64Arithmetic::lerp($start, $end, $position) : $result;
-        }
-        if (($start < 0.0) !== ($end < 0.0)) {
-            $result = self::finiteResult((1.0 - $position) * $start + $position * $end);
-            return $recover && self::needsExactAffine($start, $end, $result)
-                ? Binary64Arithmetic::lerp($start, $end, $position) : $result;
-        }
 
-        // Evaluate from the nearer endpoint to avoid cancellation when the
-        // endpoints have very different magnitudes.
-        $interpolated = $position <= 0.5
-            ? $start + ($end - $start) * $position
-            : $end + ($start - $end) * (1.0 - $position);
-        $result = min(max($start, $end), max(min($start, $end), $interpolated));
-        return $recover && abs($result) <= 2.0 * PHP_FLOAT_MIN
-            ? Binary64Arithmetic::lerp($start, $end, $position) : $result;
+        return Binary64Arithmetic::lerp($start, $end, $position);
     }
 
     /** Maps an inclusive, strictly increasing source interval to either target direction.
@@ -309,100 +284,15 @@ final class FloatMath
         if ($fromMin === $toMin && $fromMax === $toMax) {
             return $value;
         }
-
-        // For centered intervals the affine offset is exactly zero.
-        // Computing an endpoint fraction first can erase the entire value
-        // near the center, even when the result is exactly representable.
-        if ($fromMin === -$fromMax && $toMin === -$toMax && $toMax != 0.0) {
-            if ($value == 0.0) {
-                return 0.0;
-            }
-            $result = self::scaledProduct($value, $toMax, $fromMax);
-            if (abs($result) <= 2.0 * PHP_FLOAT_MIN) {
-                return Binary64Arithmetic::map($value, $fromMin, $fromMax, $toMin, $toMax);
-            }
-            return min(max($toMin, $toMax), max(min($toMin, $toMax), $result));
+        if ($toMin === $toMax) {
+            // Retain the selected endpoint's sign when both targets are zero.
+            return $value - $fromMin <= $fromMax - $value ? $toMin : $toMax;
         }
 
-        $width = $fromMax - $fromMin;
-        if (is_finite($width)) {
-            $left = $value - $fromMin;
-            $right = $fromMax - $value;
-        } else {
-            // All three distances use the same scale, so the fraction
-            // remains unchanged even when the full source span overflows.
-            $width = $fromMax * 0.5 - $fromMin * 0.5;
-            $left = $value * 0.5 - $fromMin * 0.5;
-            $right = $fromMax * 0.5 - $value * 0.5;
-        }
-
-        // Keep the small distance to the nearer endpoint instead of
-        // recovering it by subtracting a rounded fraction from one.
-        $result = $left <= $right
-            ? self::interpolateDistance($toMin, $toMax, $left, $width)
-            : self::interpolateDistance($toMax, $toMin, $right, $width);
-
-        return self::needsExactAffine($toMin, $toMax, $result)
-            ? Binary64Arithmetic::map($value, $fromMin, $fromMax, $toMin, $toMax) : $result;
-    }
-
-    /**
-     * Recover near the normal/subnormal boundary to avoid double rounding,
-     * including when a rounded intermediate lands on the normal side, and nonconstant
-     * opposite-sign results within 2^-20 of the larger endpoint to
-     * recover significant digits lost to cancellation.
-     */
-    private static function needsExactAffine(float $start, float $end, float $result): bool
-    {
-        if ($start === $end) {
-            return false;
-        }
-        if (abs($result) <= 2.0 * PHP_FLOAT_MIN) {
-            return true;
-        }
-        return (($start < 0.0 && $end > 0.0) || ($start > 0.0 && $end < 0.0))
-            && abs($result) <= max(abs($start), abs($end)) * 9.5367431640625e-7;
-    }
-
-    private static function interpolateDistance(float $start, float $end, float $distance, float $width): float
-    {
-        $fraction = $distance / $width;
-        if ($fraction >= PHP_FLOAT_MIN || $distance === 0.0) {
-            return self::interpolate($start, $end, $fraction, false);
-        }
-
-        // A subnormal (or zero) fraction may become significant when
-        // multiplied by a large target span. Change the evaluation order
-        // to avoid losing a representable result to intermediate underflow.
-        $span = $end - $start;
-        if (!is_finite($span)) {
-            // Opposite-sign endpoints with overflowing span are so large
-            // that a subnormal fraction cannot change the nearer endpoint.
-            return $start;
-        }
-        $offset = self::scaledProduct($distance, $span, $width);
-
-        return min(max($start, $end), max(min($start, $end), $start + $offset));
-    }
-
-    /**
-     * Compute a*b/c for finite operands with |a| <= c and c > 0.
-     * Prefer a normal ratio. If neither ratio is normal, multiplying first
-     * is safe from overflow and avoids unnecessary intermediate underflow.
-     */
-    private static function scaledProduct(float $a, float $b, float $c): float
-    {
-        $scale = $b / $c;
-        if (is_finite($scale) && abs($scale) >= PHP_FLOAT_MIN) {
-            return $a * $scale;
-        }
-
-        $ratio = $a / $c;
-        if (abs($ratio) >= PHP_FLOAT_MIN) {
-            return $ratio * $b;
-        }
-
-        return ($a * $b) / $c;
+        // Evaluating the exact represented affine expression avoids both
+        // catastrophic cancellation and double rounding in ordinary ranges.
+        // A convex combination of finite endpoints cannot overflow.
+        return Binary64Arithmetic::map($value, $fromMin, $fromMax, $toMin, $toMax);
     }
 
     /** Euclidean distance; exact boundary recovery avoids false overflow.

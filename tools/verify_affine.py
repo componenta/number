@@ -36,6 +36,19 @@ def vectors(samples):
             if 0.0 < t < 1.0:
                 append('lerp', (start, end, t), c+(d-c)*Fraction(t))
 
+    # Cover the full ordinary domain, not just results that trigger a
+    # cancellation or subnormal recovery path. Use an exact rational oracle.
+    ordinary = random.Random(137209)
+    for _ in range(samples):
+        a = math.ldexp(ordinary.uniform(-1, 1), ordinary.randint(-1020, 1023))
+        b = math.ldexp(ordinary.uniform(-1, 1), ordinary.randint(-1020, 1023))
+        t = ordinary.random()
+        if 0 < t < 1 and a != b:
+            append('lerp', (a, b, t), Fraction(a) + (Fraction(b)-Fraction(a))*Fraction(t))
+        lo, x, hi = sorted(math.ldexp(ordinary.uniform(-1, 1), ordinary.randint(-1020, 1023)) for _ in range(3))
+        if lo < x < hi and a != b and (lo, hi) != (a, b):
+            append('map', (x, lo, hi, a, b), Fraction(a) + (Fraction(b)-Fraction(a))*(Fraction(x)-Fraction(lo))/(Fraction(hi)-Fraction(lo)))
+
     # Independently solve for the normal/subnormal rounding midpoint.
     # A rounded native result may already be normal even when the exact
     # rational result should round to the largest subnormal.
