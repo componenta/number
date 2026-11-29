@@ -124,3 +124,27 @@ it('uses all eight rounding modes on exact decimal ties', function (RoundingMode
     [RoundingMode::NegativeInfinity,1.2,-1.3],
     [RoundingMode::PositiveInfinity,1.3,-1.2],
 ]);
+
+
+it('maps near the closer endpoint without rounding away its distance', function (): void {
+    $sourceMaximum = 1e300;
+    $value = $sourceMaximum - 1e284;
+    $expected = $sourceMaximum - $value;
+    expect(F::isApproximatelyEqual(F::map($value,0,$sourceMaximum,$sourceMaximum,1.0),$expected,0,1e-15))->toBeTrue()
+        ->and(F::map(0.0,-PHP_FLOAT_MAX,PHP_FLOAT_MAX,-1,1))->toBe(0.0)
+        ->and(F::map(0,0,10,20,30))->toBe(20.0)
+        ->and(F::map(10,0,10,20,30))->toBe(30.0)
+        ->and(fdiv(1.0,F::lerp(0.0,-0.0,1.0)))->toBe(-INF)
+        ->and(fdiv(1.0,F::lerp(-0.0,0.0,1.0)))->toBe(INF);
+});
+
+it('rescales subnormal interpolation fractions before they lose a representable result', function (): void {
+    // All magnitudes are powers of two; these expected results are exact.
+    expect(F::map(2.0 ** -200,0,2.0 ** 900,0,2.0 ** 800))->toBe(2.0 ** -300)
+        ->and(F::map(5e-324,0,2.0 ** -50,0,0.5))->toBe(2.0 ** -1025)
+        ->and(F::map(5e-324,0,2.0 ** -50,0,2.0 ** 1000))->toBe(2.0 ** -24)
+        ->and(F::map(1.5,0,2.0 ** 1023,0,2.0 ** -52))->toBe(5e-324)
+        ->and(F::map(1e-100,0,1e300,0,1e300))->toBe(1e-100)
+        ->and(F::map(2.0 ** -200,0,2.0 ** 900,0,-2.0 ** 800))->toBe(-(2.0 ** -300))
+        ->and(F::map(2.0 ** -200,0,2.0 ** 900,PHP_FLOAT_MAX,-PHP_FLOAT_MAX))->toBe(PHP_FLOAT_MAX);
+});

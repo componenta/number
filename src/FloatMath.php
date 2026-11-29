@@ -187,11 +187,14 @@ final class FloatMath
         if ($position < 0.0 || $position > 1.0) {
             throw new NumberDomainException('Interpolation position must be in [0, 1].');
         }
-        if ($position === 0.0 || $start === $end) {
+        if ($position === 0.0) {
             return $start;
         }
         if ($position === 1.0) {
             return $end;
+        }
+        if ($start === $end) {
+            return $start;
         }
         if (($start < 0.0) !== ($end < 0.0)) {
             return self::finiteResult((1.0 - $position) * $start + $position * $end);
@@ -221,10 +224,46 @@ final class FloatMath
             return $toMax;
         }
         $width = $fromMax - $fromMin;
-        $position = is_finite($width)
-            ? ($value - $fromMin) / $width
-            : ($value * 0.5 - $fromMin * 0.5) / ($fromMax * 0.5 - $fromMin * 0.5);
-        return self::lerp($toMin, $toMax, $position);
+        if (is_finite($width)) {
+            $left = $value - $fromMin;
+            $right = $fromMax - $value;
+        } else {
+            // All three distances use the same scale, so the fraction
+            // remains unchanged even when the full source span overflows.
+            $width = $fromMax * 0.5 - $fromMin * 0.5;
+            $left = $value * 0.5 - $fromMin * 0.5;
+            $right = $fromMax * 0.5 - $value * 0.5;
+        }
+
+        // Keep the small distance to the nearer endpoint instead of
+        // recovering it by subtracting a rounded fraction from one.
+        return $left <= $right
+            ? self::interpolateDistance($toMin, $toMax, $left, $width)
+            : self::interpolateDistance($toMax, $toMin, $right, $width);
+    }
+
+    private static function interpolateDistance(float $start, float $end, float $distance, float $width): float
+    {
+        $fraction = $distance / $width;
+        if ($fraction >= PHP_FLOAT_MIN || $distance === 0.0) {
+            return self::lerp($start, $end, $fraction);
+        }
+
+        // A subnormal (or zero) fraction may become significant when
+        // multiplied by a large target span. Change the evaluation order
+        // to avoid losing a representable result to intermediate underflow.
+        $span = $end - $start;
+        if (!is_finite($span)) {
+            // Opposite-sign endpoints with overflowing span are so large
+            // that a subnormal fraction cannot change the nearer endpoint.
+            return $start;
+        }
+        $scale = $span / $width;
+        $offset = is_finite($scale) && $scale != 0.0
+            ? $distance * $scale
+            : ($distance * $span) / $width;
+
+        return min(max($start, $end), max(min($start, $end), $start + $offset));
     }
 
     public static function distance2D(float $x1, float $y1, float $x2, float $y2): float
