@@ -7,8 +7,8 @@ namespace Componenta\Number\Internal;
 /**
  * Exact, bounded binary64 arithmetic for sensitive floating-point boundaries.
  *
- * Each operand contributes at most 53 significant bits and each product at
- * most 106. Aligning their powers of two needs at most about 4,300 bits.
+ * Each input contributes at most 53 significant bits; an exact rounding
+ * midpoint may contain 54 bits, so a product contains at most 108 bits. Aligning their powers of two needs at most about 4,300 bits.
  * This is deliberately not a general-purpose arbitrary-precision API.
  *
  * @internal
@@ -83,6 +83,107 @@ final class Binary64Arithmetic
         return self::quotient($numerator, self::decompose(abs($divisor)));
     }
 
+    /**
+     * Exact Euclidean distance for finite binary64 coordinate pairs.
+     * Square the represented differences without intermediate rounding.
+     *
+     * @param non-empty-list<array{float, float}> $coordinates
+     */
+    public static function distance(array $coordinates): float
+    {
+        $terms = [];
+        foreach ($coordinates as [$from, $to]) {
+            if ($from === $to) {
+                continue;
+            }
+            $a = self::decompose($from);
+            $b = self::decompose($to);
+            $cross = self::product($a, $b);
+
+            // a^2 + b^2 - 2ab, without rounding the coordinate difference.
+            $terms[] = self::product($a, $a);
+            $terms[] = self::product($b, $b);
+            $terms[] = [-$cross[0], $cross[1], $cross[2] + 1];
+        }
+
+        if ($terms === []) {
+            return 0.0;
+        }
+
+        return self::squareRoot(self::sum($terms));
+    }
+
+    /**
+     * Find the floor of the scaled square root, then compare the exact
+     * squared midpoint to round once to nearest, ties to even.
+     * The accumulator is bounded by the binary64 exponent range.
+     *
+     * @param Dyadic $value Nonnegative squared distance.
+     */
+    private static function squareRoot(array $value): float
+    {
+        if ($value[0] === 0) {
+            return 0.0;
+        }
+
+        $top = strlen($value[1]) - 1 + $value[2];
+        $exponent = (int) floor($top / 2);
+        if ($exponent > 1023) {
+            return INF;
+        }
+        $scale = max(-1074, $exponent - 52);
+
+        // The integer significand has at most 53 bits, all exactly
+        // representable as binary64 even on 32-bit PHP.
+        $q = 0.0;
+        for ($bit = 52; $bit >= 0; --$bit) {
+            $candidate = $q + 2.0 ** $bit;
+            $dyadic = self::decompose($candidate);
+            $dyadic[2] += $scale;
+            if (self::compareMagnitude(self::product($dyadic, $dyadic), $value) <= 0) {
+                $q = $candidate;
+            }
+        }
+
+        $coefficient = self::decompose($q);
+        // The exact midpoint contains 2q+1, potentially 54 bits.
+        $midpoint = [
+            1,
+            self::trim($coefficient[1] . str_repeat('0', $coefficient[2]) . '1'),
+            $scale - 1,
+        ];
+        $comparison = self::compareMagnitude($value, self::product($midpoint, $midpoint));
+        if ($comparison > 0 || ($comparison === 0 && fmod($q, 2.0) !== 0.0)) {
+            $q += 1.0;
+        }
+
+        return $q * 2.0 ** $scale;
+    }
+
+    /**
+     * Compare nonnegative dyadic magnitudes without aligning exponents
+     * unless their binary orders match.
+     *
+     * @param Dyadic $a
+     * @param Dyadic $b
+     * @return -1|0|1
+     */
+    private static function compareMagnitude(array $a, array $b): int
+    {
+        if ($a[0] === 0 || $b[0] === 0) {
+            return $a[0] <=> $b[0];
+        }
+        $lengthA = strlen($a[1]);
+        $lengthB = strlen($b[1]);
+        $order = ($lengthA + $a[2]) <=> ($lengthB + $b[2]);
+        if ($order !== 0) {
+            return $order;
+        }
+        $length = max($lengthA, $lengthB);
+
+        return strcmp(str_pad($a[1], $length, '0'), str_pad($b[1], $length, '0')) <=> 0;
+    }
+
     /** @return Dyadic */
     private static function decompose(float $value): array
     {
@@ -123,7 +224,7 @@ final class Binary64Arithmetic
         if ($a[0] === 0 || $b[0] === 0) {
             return [0, '0', 0];
         }
-        // Each significand has <= 53 bits. Four 15-bit limbs suffice;
+        // Each significand has <= 54 bits. Four 15-bit limbs suffice;
         // multiply-accumulate intermediates also fit a signed 32-bit int.
         $left = self::limbs($a[1]);
         $right = self::limbs($b[1]);

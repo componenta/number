@@ -350,13 +350,42 @@ final class FloatMath
         return ($a * $b) / $c;
     }
 
+    /** Euclidean distance; exact boundary recovery avoids false overflow. */
     public static function distance2D(float $x1, float $y1, float $x2, float $y2): float
     {
-        return self::finiteResult(hypot(self::subtract($x2, $x1), self::subtract($y2, $y1)));
+        self::requireFinite($x1);
+        self::requireFinite($y1);
+        self::requireFinite($x2);
+        self::requireFinite($y2);
+        $result = hypot($x2 - $x1, $y2 - $y1);
+
+        return self::needsExactDistance($result)
+            ? self::finiteResult(Binary64Arithmetic::distance([[$x1, $x2], [$y1, $y2]]))
+            : self::finiteResult($result);
     }
 
+    /** Euclidean distance in three dimensions; rounds only once at sensitive boundaries. */
     public static function distance3D(float $x1, float $y1, float $z1, float $x2, float $y2, float $z2): float
     {
-        return self::finiteResult(hypot(self::distance2D($x1, $y1, $x2, $y2), self::subtract($z2, $z1)));
+        // Validate every input before a coordinate operation can overflow.
+        self::requireFinite($x1);
+        self::requireFinite($y1);
+        self::requireFinite($z1);
+        self::requireFinite($x2);
+        self::requireFinite($y2);
+        self::requireFinite($z2);
+        $result = hypot(hypot($x2 - $x1, $y2 - $y1), $z2 - $z1);
+
+        return self::needsExactDistance($result)
+            ? self::finiteResult(Binary64Arithmetic::distance([[$x1, $x2], [$y1, $y2], [$z1, $z2]]))
+            : self::finiteResult($result);
+    }
+
+    private static function needsExactDistance(float $result): bool
+    {
+        // Coordinate differences, hypot and (in 3D) the second hypot can
+        // each round. Conservatively recover near the two finite limits.
+        return $result >= PHP_FLOAT_MAX * (1.0 - 8.0 * PHP_FLOAT_EPSILON)
+            || ($result > 0.0 && $result <= 2.0 * PHP_FLOAT_MIN);
     }
 }

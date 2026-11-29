@@ -145,7 +145,13 @@ final readonly class Number implements \Stringable, \JsonSerializable
 
     public function __toString(): string
     {
-        return is_int($this->value) ? (string) $this->value : FloatDecimalString::from($this->value);
+        if (is_int($this->value)) {
+            return (string) $this->value;
+        }
+
+        $decimal = FloatDecimalString::from($this->value);
+        // Keep the native type when the strict parser reads our text back.
+        return strpbrk($decimal, '.eE') === false ? $decimal . '.0' : $decimal;
     }
 
     public function __serialize(): array { return [NumericEncoding::encode($this->value)]; }
