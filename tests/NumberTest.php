@@ -69,3 +69,58 @@ it('serializes a finite numeric scalar and restores a valid object', function ()
         ->and((float)(string)$n)->toBe(1.25)
         ->and(unserialize(serialize($n))->value)->toBe(1.25);
 });
+
+
+it('retains integer exponent parity in floating point power', function (): void {
+    expect(F::power(-2.0,3))->toBe(-8.0)
+        ->and(F::power(-2.0,-3))->toBe(-0.125)
+        ->and(F::power(-2.0,4))->toBe(16.0)
+        ->and(fdiv(1.0,F::power(-0.0,3)))->toBe(-INF)
+        ->and(fdiv(1.0,F::power(-0.0,4)))->toBe(INF)
+        ->and(F::power(-1.0,PHP_INT_MAX))->toBe(-1.0)
+        ->and(F::power(-1.0,PHP_INT_MIN))->toBe(1.0)
+        ->and((new Number(-1))->power(-PHP_INT_MAX)->value)->toBe(-1.0)
+        ->and((new Number(-1.0))->power(PHP_INT_MAX)->value)->toBe(-1.0)
+        ->and(fn () => F::power(0.0,-1))->toThrow(NumberDivisionByZeroException::class);
+});
+
+it('avoids cancellation near either interpolation endpoint', function (): void {
+    $position = 1.0 - PHP_FLOAT_EPSILON / 2.0;
+    // The expected magnitude is independently known: 10^300 * 2^-53.
+    $expected = 1.1102230246251566e284;
+    expect(F::isApproximatelyEqual(F::lerp(1e300,1.0,$position),$expected,0.0,1e-15))->toBeTrue()
+        ->and(F::isApproximatelyEqual(F::lerp(1.0,1e300,PHP_FLOAT_EPSILON/2),$expected,0.0,1e-15))->toBeTrue()
+        ->and(F::isApproximatelyEqual(F::lerp(-1e300,-1.0,$position),-$expected,0.0,1e-15))->toBeTrue()
+        ->and(F::lerp(PHP_FLOAT_MAX,PHP_FLOAT_MAX,0.9))->toBe(PHP_FLOAT_MAX)
+        ->and(F::lerp(1e300,1.0,1.0))->toBe(1.0);
+});
+
+it('rounds the canonical decimal and handles subnormal and extreme precisions', function (): void {
+    expect(F::round(0.1+0.2,1,RoundingMode::PositiveInfinity))->toBe(0.4)
+        ->and(F::round(0.1+0.2,1,RoundingMode::HalfEven))->toBe(0.3)
+        ->and(F::round(1e-310,309))->toBe(0.0)
+        ->and(F::round(1e-310,309,RoundingMode::AwayFromZero))->toBe(1e-309)
+        ->and(F::round(5e-324,323,RoundingMode::HalfEven))->toBe(0.0)
+        ->and(F::round(5e-324,323,RoundingMode::HalfAwayFromZero))->toBe(1e-323)
+        ->and(F::round(1.0,PHP_INT_MIN,RoundingMode::TowardsZero))->toBe(0.0)
+        ->and(F::round(1.25,PHP_INT_MAX))->toBe(1.25)
+        ->and(F::round(-1.0,-309,RoundingMode::PositiveInfinity))->toBe(-0.0)
+        ->and(fdiv(1.0,F::round(-0.1,0)))->toBe(-INF)
+        ->and(fn () => F::round(1.0,-309,RoundingMode::AwayFromZero))->toThrow(NumberOverflowException::class)
+        ->and(fn () => F::round(-1.0,PHP_INT_MIN,RoundingMode::NegativeInfinity))->toThrow(NumberOverflowException::class)
+        ->and(fn () => F::round(PHP_FLOAT_MAX,-308))->toThrow(NumberOverflowException::class);
+});
+
+it('uses all eight rounding modes on exact decimal ties', function (RoundingMode $mode, float $positive, float $negative): void {
+    expect(F::round(1.25,1,$mode))->toBe($positive)
+        ->and(F::round(-1.25,1,$mode))->toBe($negative);
+})->with([
+    [RoundingMode::HalfAwayFromZero,1.3,-1.3],
+    [RoundingMode::HalfTowardsZero,1.2,-1.2],
+    [RoundingMode::HalfEven,1.2,-1.2],
+    [RoundingMode::HalfOdd,1.3,-1.3],
+    [RoundingMode::TowardsZero,1.2,-1.2],
+    [RoundingMode::AwayFromZero,1.3,-1.3],
+    [RoundingMode::NegativeInfinity,1.2,-1.3],
+    [RoundingMode::PositiveInfinity,1.3,-1.2],
+]);

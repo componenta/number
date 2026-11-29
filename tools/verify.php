@@ -116,4 +116,17 @@ check(I::round(1,-$places,RoundingMode::AwayFromZero),$step,'largest representab
 check(I::round(-1,-$places,RoundingMode::AwayFromZero),-$step,'largest representable negative step');
 check(I::round(1,-$places-1,RoundingMode::HalfEven),0,'round beyond native range to zero');
 throws(fn()=>I::round(1,-$places-1,RoundingMode::AwayFromZero),NumberOverflowException::class,'unrepresentable step');
+check(F::power(-1.0,PHP_INT_MAX),-1.0,'odd exponent parity');
+check(F::power(-1.0,PHP_INT_MIN),1.0,'even exponent parity');
+check((new Number(-1))->power(-PHP_INT_MAX)->value,-1.0,'negative integer exponent');
+check(fdiv(1.0,F::power(-0.0,3)),-INF,'signed zero power');
+check(F::isApproximatelyEqual(F::lerp(1e300,1.0,1.0-PHP_FLOAT_EPSILON/2),1.1102230246251566e284,0,1e-15),true,'near-end interpolation');
+check(F::round(0.1+0.2,1,RoundingMode::PositiveInfinity),0.4,'canonical decimal upward rounding');
+check(F::round(1e-310,309),0.0,'subnormal rounding');
+check(F::round(1e-310,309,RoundingMode::AwayFromZero),1e-309,'subnormal directed rounding');
+check(F::round(5e-324,323,RoundingMode::HalfEven),0.0,'minimum subnormal half-even');
+check(F::round(5e-324,323,RoundingMode::HalfAwayFromZero),1e-323,'minimum subnormal half-away');
+check(F::round(1.25,PHP_INT_MAX),1.25,'extreme fine precision');
+throws(fn()=>F::round(1.0,-309,RoundingMode::AwayFromZero),NumberOverflowException::class,'float rounding overflow');
+throws(fn()=>F::round(PHP_FLOAT_MAX,-308),NumberOverflowException::class,'max float rounds outside range');
 printf("PHP %s: %d independent checks passed.\n",PHP_VERSION,$checks);

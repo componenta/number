@@ -64,7 +64,7 @@ ASCII decimal digits, optional sign, optional decimal point and scientific notat
 | `Divisor::matches(mixed $value): bool` | Exact decimal divisibility. |
 | `Divisor::matchesApproximately(mixed $value): bool` | Explicit additional bounded float tolerance; never relaxes string/integer inputs. |
 
-Comparisons, parity and divisibility interpret finite floats using their shortest round-trip decimal representation. Decimal strings are compared without converting through floats, including very large exponents. Consequently `0.3` and `'0.3'` compare equal, but the computed float `0.1 + 0.2` is not necessarily exactly equal to either. No ambient locale or PHP precision configuration is modified.
+Comparisons and divisibility interpret finite floats using their shortest round-trip decimal representation. Integrality and parity of actual floats instead use the represented binary64 value, not its rounded decimal text. Decimal strings are compared without converting through floats, including very large exponents. Consequently `0.3` and `'0.3'` compare equal, but the computed float `0.1 + 0.2` is not necessarily exactly equal to either. No ambient locale or PHP precision configuration is modified.
 
 ### IntegerMath
 
@@ -85,7 +85,7 @@ Division by zero is distinct from overflow, including PHP_INT_MIN divided by -1.
 
 ### FloatMath
 
-`add`, `subtract`, `multiply`, `divide`, `remainder`, `power`, `sqrt`, `cbrt`, `round`, `lerp`, `map`, `distance2D`, `distance3D`, and `isApproximatelyEqual` provide explicitly floating-point operations. Invalid domains and non-finite inputs/results are rejected; ordinary floating-point rounding remains possible. Approximate equality accepts explicit relative and absolute tolerances. Interpolation and mapping avoid avoidable overflow at extreme opposite-sign endpoints. `requireFinite` validates operands and `finiteResult` validates results.
+`add`, `subtract`, `multiply`, `divide`, `remainder`, `power`, `sqrt`, `cbrt`, `round`, `lerp`, `map`, `distance2D`, `distance3D`, and `isApproximatelyEqual` provide explicitly floating-point operations. Invalid domains and non-finite inputs/results are rejected; ordinary floating-point rounding remains possible. `power(float $base, int|float $exponent): float` preserves the exact parity of an integer exponent, including above 2^53. `round(float $value, int $precision = 0, RoundingMode $mode = RoundingMode::HalfAwayFromZero): float` rounds the shortest round-trip decimal representation with all eight rounding modes before returning a binary64 value; it rejects overflow, works for subnormals, and may differ from native PHP `round()` (for example upward rounding of `0.1 + 0.2` to one decimal place). Approximate equality accepts explicit relative and absolute tolerances. Interpolation and mapping avoid avoidable overflow at extreme opposite-sign endpoints. `requireFinite` validates operands and `finiteResult` validates results.
 
 ### Number
 

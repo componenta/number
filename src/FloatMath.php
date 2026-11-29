@@ -8,6 +8,8 @@ use Componenta\Number\Exception\InvalidNumberException;
 use Componenta\Number\Exception\NumberDivisionByZeroException;
 use Componenta\Number\Exception\NumberDomainException;
 use Componenta\Number\Exception\NumberOverflowException;
+use Componenta\Number\Internal\DecimalRounding;
+use Componenta\Number\Internal\NumericValueComparator;
 
 /** Approximate, finite binary64 arithmetic. Underflow and ordinary rounding are permitted. */
 final class FloatMath
@@ -89,19 +91,60 @@ final class FloatMath
         return $value < 0.0 ? -$magnitude : $magnitude;
     }
 
-    public static function power(float $base, float $exponent): float
+    public static function power(float $base, int|float $exponent): float
     {
         self::requireFinite($base);
-        self::requireFinite($exponent);
-        if ($base == 0.0 && $exponent < 0.0) {
+        if (is_float($exponent)) {
+            self::requireFinite($exponent);
+        }
+        if ($base == 0.0 && $exponent < 0) {
             throw new NumberDivisionByZeroException('Zero cannot have a negative exponent.');
         }
+
+        // A native integer exponent retains its exact parity even when
+        // libm converts its magnitude to binary64 for the power operation.
+        if (is_int($exponent)
+            && ($base < 0.0 || ($base == 0.0 && fdiv(1.0, $base) < 0.0))) {
+            $magnitude = self::finiteResult(pow(abs($base), $exponent));
+            return $exponent % 2 !== 0 ? -$magnitude : $magnitude;
+        }
+
         return self::finiteResult(pow($base, $exponent));
     }
 
+    /**
+     * Round the shortest round-trip decimal representation of a finite float,
+     * then convert the result back to binary64. This supports subnormal values
+     * and detects decimal rounding overflow instead of silently returning zero
+     * or the unrounded input at extreme precisions.
+     */
     public static function round(float $value, int $precision = 0, \RoundingMode $mode = \RoundingMode::HalfAwayFromZero): float
     {
-        return self::finiteResult(round(self::requireFinite($value), $precision, $mode));
+        self::requireFinite($value);
+        if ($value == 0.0) {
+            return $value;
+        }
+
+        $normalized = NumericValueComparator::normalize($value)
+            ?? throw new \LogicException('Unable to normalize a finite float.');
+        [$sign, $digits, , [$scaleSign, $scaleMagnitude]] = $normalized;
+        // Finite binary64 values have a bounded decimal exponent.
+        $scale = $scaleSign * (int) $scaleMagnitude;
+        if ($precision >= -$scale) {
+            return $value;
+        }
+
+        $length = strlen($digits);
+        $discard = $precision < -$scale - $length ? $length + 1 : -$scale - $precision;
+        $quotient = DecimalRounding::coefficient($digits, $discard, $sign < 0, $mode);
+        if ($quotient === '0') {
+            return $sign < 0 ? -0.0 : 0.0;
+        }
+        if ($precision < -308) {
+            throw new NumberOverflowException('Rounded float exceeds the finite range.');
+        }
+
+        return self::finiteResult((float) (($sign < 0 ? '-' : '') . $quotient . 'e' . (-$precision)));
     }
 
     /** Absolute tolerance >= 0; relative tolerance in [0, 1]. */
@@ -150,7 +193,13 @@ final class FloatMath
         if (($start < 0.0) !== ($end < 0.0)) {
             return self::finiteResult((1.0 - $position) * $start + $position * $end);
         }
-        return min(max($start, $end), max(min($start, $end), $start + ($end - $start) * $position));
+        // Evaluate from the nearer endpoint to avoid cancellation when the
+        // endpoints have very different magnitudes.
+        $interpolated = $position <= 0.5
+            ? $start + ($end - $start) * $position
+            : $end + ($start - $end) * (1.0 - $position);
+
+        return min(max($start, $end), max(min($start, $end), $interpolated));
     }
 
     /** Maps an inclusive, strictly increasing source interval to either target direction. */

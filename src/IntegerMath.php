@@ -7,6 +7,7 @@ namespace Componenta\Number;
 use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\Exception\NumberDomainException;
 use Componenta\Number\Exception\NumberDivisionByZeroException;
+use Componenta\Number\Internal\DecimalRounding;
 
 /** Arithmetic on native signed integers. Never silently promotes results to float. */
 final class IntegerMath
@@ -185,38 +186,10 @@ final class IntegerMath
         $negative = $value < 0;
         $digits = ltrim((string) $value, '-');
         $length = strlen($digits);
-        if ($precision < -$length) {
-            // Also handles PHP_INT_MIN precision without negating it.
-            $quotient = 0;
-            $half = -1;
-        } else {
-            $places = -$precision;
-            $split = $length - $places;
-            $quotient = (int) substr($digits, 0, $split);
-            $tail = substr($digits, $split);
-            if (strspn($tail, '0') === $places) {
-                return $value;
-            }
-            $half = $tail[0] <=> '5';
-            if ($half === 0 && strspn($tail, '0', 1) !== $places - 1) {
-                $half = 1;
-            }
-        }
-
-        $increment = match ($mode) {
-            \RoundingMode::TowardsZero => false,
-            \RoundingMode::AwayFromZero => true,
-            \RoundingMode::NegativeInfinity => $negative,
-            \RoundingMode::PositiveInfinity => !$negative,
-            \RoundingMode::HalfAwayFromZero => $half >= 0,
-            \RoundingMode::HalfTowardsZero => $half > 0,
-            \RoundingMode::HalfEven => $half > 0 || ($half === 0 && $quotient % 2 === 1),
-            \RoundingMode::HalfOdd => $half > 0 || ($half === 0 && $quotient % 2 === 0),
-        };
-        if ($increment) {
-            ++$quotient;
-        }
-        if ($quotient === 0) {
+        // Cap the discard count before negating a potentially minimal int.
+        $discard = $precision < -$length ? $length + 1 : -$precision;
+        $quotient = DecimalRounding::coefficient($digits, $discard, $negative, $mode);
+        if ($quotient === '0') {
             return 0;
         }
         if ($precision <= -strlen((string) PHP_INT_MAX)) {
