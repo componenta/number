@@ -29,7 +29,7 @@
         "bench": "@php vendor/bin/phpbench run --report=aggregate",
         "bench:standalone": "@php tools/benchmark.php",
         "coverage": "@php vendor/bin/pest --coverage",
-        "mutate": "@php vendor/bin/pest --mutate --everything --min=90"
+        "mutate": "@php vendor/bin/pest --mutate --everything --parallel --min=90"
     },
     "extra": {
         "branch-alias": {

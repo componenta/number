@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: number-quality-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -26,6 +30,7 @@ jobs:
       - run: php tools/verify.php
       - run: php -d serialize_precision=3 tools/verify.php
       - run: php -d disable_functions=ini_get,ini_set tools/verify.php
+      - run: python3 tools/verify_float_rounding.py --samples 2000
       - run: composer validate --strict
       - run: composer install --no-interaction --prefer-dist
       - run: composer test
@@ -57,6 +62,17 @@ jobs:
       - run: composer coverage
         env:
           XDEBUG_MODE: coverage
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: xdebug
+      - run: composer install --no-interaction --prefer-dist
       - run: composer mutate
         env:
           XDEBUG_MODE: coverage

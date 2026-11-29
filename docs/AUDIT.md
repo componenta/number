@@ -45,3 +45,27 @@ Native integer fast paths are distinct from arbitrary-magnitude decimal paths. D
 ## Remaining verification
 
 Run the full PHPStan maximum-level analysis, coverage, mutation testing, and actual 32-bit runtime tests before asserting the corresponding quality targets. No consumers are changed and no version tag is published in this implementation.
+
+
+## Follow-up correctness and performance audit
+
+The follow-up audited the mathematical contracts and isolated precision-sensitive behavior, including native integer exponent parity, signed zero, directed rounding on subnormal binary64 values, overflowing decimal rounding, interpolation cancellation, and premature underflow of mapping fractions. Rounding of actual floats now explicitly uses their shortest round-trip decimal representation; this is a documented contract decision rather than a claim of exact equivalence with PHP's native round().
+
+Confirmed fixes:
+- Preserve integer exponent parity independently of float magnitude conversion.
+- Share decimal rounding rules between checked integer and finite-float rounding, including all native rounding modes.
+- Evaluate interpolation and mapping from the nearer endpoint and rescale subnormal mapping fractions.
+- Reuse normalized range bounds during clamp and skip factorization when no factors of two or five are required.
+- Make serialization and internal numerical invariants explicit to PHPStan, without suppressions.
+- Add public-contract regressions for invalid serialization, signed values, parsing, range endpoints, approximate divisibility and native percentage boundaries.
+
+Verified CI on commit 45a5f3b1fbb8a46a25050b65830e2e833547ff76:
+https://github.com/componenta/number/actions/runs/46296111028
+
+- PHP 8.4.28 and 8.5.13 tests passed; PHP 8.4 log reports 109 Pest tests and 4,028 assertions, plus 3,530 standalone checks in each of three precision configurations.
+- PHPStan maximum level completed without errors.
+- Local PHP 8.4.24: 38,000 independent oracle assertions and 15,992 independent decimal float-rounding vectors per precision configuration (normal, altered, restricted), with bitwise result comparison. The float rounding oracle is now reproducible with python3 tools/verify_float_rounding.py.
+- Local focused warm benchmark: same runtime and subject inputs, 30,000 iterations, seven samples. Median clamp (decimal strings, prepared bounds) 7,193.6 to 3,517.0 ns/op; prepared divisibility 5,300.3 to 4,348.3 ns/op; coprime prepared divisibility 4,368.4 to 2,653.8 ns/op. These are local sequential before/after measurements, not environment-independent performance guarantees. No behavior change was observed by the independent regression checks.
+- Additional benchmark subjects cover clamp, integer and float rounding, and finite interval mapping.
+
+Coverage and mutation jobs have been configured as independent checks. Do not claim a coverage percentage or MSI >= 90 until the corresponding job reports a result. No consumer migrations or release tags are included.
