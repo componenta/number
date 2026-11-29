@@ -155,4 +155,45 @@ foreach ($extended['rounding'][PHP_INT_SIZE*8] as [$value,$precision,$mode,$expe
 foreach ($extended['percentage'][PHP_INT_SIZE*8] as [$count,$percentage,$expected]) {
     check(Percentage::floorOf((int)$count,(float)$percentage),(int)$expected,'extended percentage floor');
 }
+// Independent expected digit strings and checked mathematical results.
+$nativeContracts = $fixture('native-contract-oracle')[PHP_INT_SIZE * 8];
+foreach ($nativeContracts['radix'] as [$radix,$target,$number,$canonical,$input,$converted,$expected]) {
+    if ($expected === null) {
+        throws(fn()=>B::parse($input,$radix),NumberOverflowException::class,'native radix overflow');
+        throws(fn()=>B::convert($input,$radix,$target),NumberOverflowException::class,'native radix conversion overflow');
+        continue;
+    }
+    check(B::format((int)$number,$radix),$canonical,'native radix formatting');
+    check(B::parse($canonical,$radix),(int)$number,'native canonical radix parsing');
+    check(B::parse($input,$radix),(int)$number,'native alternate radix parsing');
+    check(B::convert($input,$radix,$target),$converted,'native radix conversion');
+}
+foreach ($nativeContracts['arithmetic'] as [$a,$b,$gcd,$lcm]) {
+    foreach (['gcd'=>$gcd,'lcm'=>$lcm] as $method=>$expected) {
+        $operation = static fn()=>I::$method((int)$a,(int)$b);
+        if ($expected === null) {
+            throws($operation,NumberOverflowException::class,'native arithmetic overflow');
+        } else {
+            check($operation(),(int)$expected,'native arithmetic result');
+        }
+    }
+}
+foreach ($nativeContracts['powers'] as [$value,$exponent,$expected]) {
+    $operation=static fn()=>I::checkedPower((int)$value,$exponent);
+    if ($expected === null) {
+        throws($operation,NumberOverflowException::class,'native power overflow');
+    } else {
+        check($operation(),(int)$expected,'native power result');
+    }
+}
+foreach ($nativeContracts['sequences'] as [$index,$factorial,$fibonacci]) {
+    foreach (['factorial'=>$factorial,'fibonacci'=>$fibonacci] as $method=>$expected) {
+        $operation=static fn()=>I::$method($index);
+        if ($expected === null) {
+            throws($operation,NumberOverflowException::class,'native sequence overflow');
+        } else {
+            check($operation(),(int)$expected,'native sequence result');
+        }
+    }
+}
 printf("PHP %s (%d-bit): %d independent checks passed.\n",PHP_VERSION,PHP_INT_SIZE*8,$checks);
