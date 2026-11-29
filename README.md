@@ -107,7 +107,7 @@ Integer arithmetic uses IntegerMath; mixed arithmetic and ordinary division use 
 ### BaseConverter and Percentage
 
 - `BaseConverter::parse(string $value, int $radix): int`, `format(int $value, int $radix): string`, `convert(string $value, int $fromRadix, int $toRadix): string`: exact signed integer conversion between bases 2 through 36 with overflow detection.
-- `Percentage::of(float $value, float $percentage): float` and `ratio(float $part, float $total): float`: floating-point percentages.
+- `Percentage::of(float $value, float $percentage): float` and `ratio(float $part, float $total): float`: floating-point percentages. The internal binary64 arithmetic fallback resolves rounding near overflow and underflow, avoiding false overflow or a saturated finite result when the exact calculation rounds to infinity. Ordinary results remain approximate.
 - `Percentage::floorOf(int $count, float $percentage): int`: exact floor of the count times the canonical decimal percentage divided by 100. Requires a nonnegative count and a finite percentage between 0 and 100.
 
 ### Exceptions and invariants
@@ -129,4 +129,4 @@ composer bench
 composer bench:standalone
 ```
 
-Independent numerical oracle checks are also available with python3 tools/verify_float_rounding.py and python3 tools/verify_affine.py (Python standard library only). Coverage and mutation commands are available when a suitable coverage driver is installed. See [audit notes](docs/AUDIT.md) for verification scope. The exact numeric algorithms and their original regression vectors originate from Componenta Filter; see [NOTICE](NOTICE.md).
+Independent numerical oracle checks are also available with python3 tools/verify_float_rounding.py and python3 tools/verify_affine.py, and python3 tools/verify_percentage_boundaries.py (Python standard library only). Coverage and mutation commands are available when a suitable coverage driver is installed. See [audit notes](docs/AUDIT.md) for verification scope. The exact numeric algorithms and their original regression vectors originate from Componenta Filter; see [NOTICE](NOTICE.md).

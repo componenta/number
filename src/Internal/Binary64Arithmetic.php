@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Number\Internal;
 
 /**
- * Exact, bounded binary64 affine fallback for cancellation and subnormal rounding.
+ * Exact, bounded binary64 arithmetic for sensitive floating-point boundaries.
  *
  * Each operand contributes at most 53 significant bits and each product at
  * most 106. Aligning their powers of two needs at most about 4,300 bits.
@@ -14,7 +14,7 @@ namespace Componenta\Number\Internal;
  * @internal
  * @phpstan-type Dyadic array{-1|0|1, non-empty-string, int}
  */
-final class AffineFloat
+final class Binary64Arithmetic
 {
     private function __construct() {}
 
@@ -41,6 +41,24 @@ final class AffineFloat
         ]);
         $denominator = self::sum([$b, self::negate($a)]);
         return self::quotient($numerator, $denominator);
+    }
+
+    /**
+     * Round the exact product/quotient of three finite binary64 operands.
+     * The caller supplies a nonzero divisor and validates the final range.
+     */
+    public static function multiplyDivide(float $a, float $b, float $divisor): float
+    {
+        if ($a == 0.0 || $b == 0.0) {
+            return ($a * $b) / $divisor;
+        }
+
+        $numerator = self::product(self::decompose($a), self::decompose($b));
+        if ($divisor < 0.0) {
+            $numerator = self::negate($numerator);
+        }
+
+        return self::quotient($numerator, self::decompose(abs($divisor)));
     }
 
     /** @return Dyadic */
@@ -158,6 +176,9 @@ final class AffineFloat
             ? self::compare($n, $d . str_repeat('0', $relative))
             : self::compare($n . str_repeat('0', -$relative), $d);
         $exponent = $relative - ($comparison < 0 ? 1 : 0) + $nScale - $dScale;
+        if ($exponent > 1023) {
+            return $sign < 0 ? -INF : INF;
+        }
         if ($exponent < -1075) {
             return $sign < 0 ? -0.0 : 0.0;
         }

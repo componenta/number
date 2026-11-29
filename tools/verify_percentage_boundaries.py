@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Independent binary64 percentage overflow/underflow boundary oracle."""
+import argparse
+from fractions import Fraction
+import json
+import math
+from pathlib import Path
+import random
+import struct
+import subprocess
+
+
+def vectors(samples):
+    rng = random.Random(29021)
+    maximum = float.fromhex('0x1.fffffffffffffp1023')
+    minimum = float.fromhex('0x1.0000000000000p-1022')
+    unit = math.ulp(0.0)
+    rows = []
+
+    def neighbors(value):
+        if not math.isfinite(value):
+            return
+        yield value
+        for direction in (-math.inf, math.inf):
+            adjacent = value
+            for _ in range(3):
+                adjacent = math.nextafter(adjacent, direction)
+                yield adjacent
+
+    for i in range(samples):
+        b = math.ldexp(rng.uniform(1, 2), rng.randint(-1022, 1023))
+        for operation in ('of', 'ratio'):
+            for boundary in (maximum, unit, 2*unit, minimum):
+                target = (Fraction(boundary)*100/Fraction(b)
+                          if operation == 'of' else Fraction(boundary)*Fraction(b)/100)
+                try:
+                    a = float(target)
+                except OverflowError:
+                    continue
+                for x in neighbors(a):
+                    if not math.isfinite(x) or x == 0.0:
+                        continue
+                    # Include both signs, including negative exact underflow.
+                    lhs = -x if i % 2 else x
+                    rhs = -b if i % 4 >= 2 else b
+                    exact = (Fraction(lhs)*Fraction(rhs)/100 if operation == 'of'
+                             else Fraction(lhs)*100/Fraction(rhs))
+                    try:
+                        expected = float(exact)
+                    except OverflowError:
+                        expected = math.inf
+                    # Only exact boundary classifications and rounded results
+                    # are promised; normal interior results remain approximate.
+                    if (math.isfinite(expected)
+                            and 1.99*minimum < abs(expected) < maximum*(1-6*math.ulp(1.0))):
+                        continue
+                    rows.append([operation, repr(lhs), repr(rhs),
+                                 struct.pack('>d', expected).hex() if math.isfinite(expected) else None])
+    return rows
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--samples', type=int, default=200)
+    args = parser.parse_args()
+    if not 1 <= args.samples <= 3000:
+        parser.error('--samples must be in [1,3000]')
+    subprocess.run(['php', str(Path(__file__).with_suffix('.php'))],
+                   input=json.dumps(vectors(args.samples)), text=True, check=True)
+
+
+if __name__ == '__main__':
+    main()

@@ -126,3 +126,12 @@ Focused local benchmark (PHP 8.4.24, 64-bit, median seven samples, varying input
 | Wide-exponent cancellation map | 643.8 ns | 220,243.3 ns |
 
 The old cancellation results were not correctness-equivalent. The exact branch is deliberately more expensive. These are sequential environment-specific measurements, not throughput guarantees. No 32-bit execution or consumer migration has been performed. New full mutation results remain to be verified on the final revision.
+
+
+## Fourth control audit: floating-point percentage boundaries
+
+Targeted local PHP 8.4.24 testing against exact Python Fraction (147,000 operations near PHP_FLOAT_MAX, the smallest positive subnormals and PHP_FLOAT_MIN) found 672 classification errors in the prior percentage arithmetic: 228 false overflows in ratio(), 215 false overflows in of(), and 229 missed overflows in of(). After the fix all 147,000 classification checks passed. Another 9,492 sampled signed boundary cases matched the independently rounded binary64 result bit-for-bit (or the expected overflow).
+
+Generalized the existing internal AffineFloat helper to Binary64Arithmetic and reused its bounded significand multiplication and correctly rounded quotient for percentage boundaries. Ordinary percentage operations retain their native arithmetic; exact work is dispatched only near the representable limits. No public API or consumer dependency was added. Reproducible signed boundary oracles and focused Pest regressions accompany this change. This is not a promise of correct rounding of every ordinary float operation.
+
+The previously completed mutation score was 80.31%; the e8b5ebf mutation job was still running when these defects were identified. The MSI gate remains 90%, without exclusions. Actual 32-bit runtime checks remain outstanding.

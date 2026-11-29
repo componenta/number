@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Componenta\Number;
 
 use Componenta\Number\Exception\InvalidNumberException;
+use Componenta\Number\Exception\NumberDivisionByZeroException;
+use Componenta\Number\Internal\Binary64Arithmetic;
 use Componenta\Number\Internal\FloatDecimalString;
 
 final class Percentage
@@ -22,8 +24,9 @@ final class Percentage
         if ($percentage === -100.0) {
             return -$value;
         }
-        return FloatMath::finiteResult(abs($value) >= abs($percentage)
-            ? ($value / 100.0) * $percentage : $value * ($percentage / 100.0));
+        $result = abs($value) >= abs($percentage)
+            ? ($value / 100.0) * $percentage : $value * ($percentage / 100.0);
+        return self::recoverBoundary($result, $value, $percentage, 100.0);
     }
 
     /** Approximate part as a percentage of total. */
@@ -32,10 +35,27 @@ final class Percentage
         FloatMath::requireFinite($part);
         FloatMath::requireFinite($total);
         if ($total == 0.0) {
-            throw new \Componenta\Number\Exception\NumberDivisionByZeroException('Division by zero.');
+            throw new NumberDivisionByZeroException('Division by zero.');
         }
-        return FloatMath::finiteResult(abs($part) <= PHP_FLOAT_MAX / 100.0
-            ? ($part * 100.0) / $total : ($part / $total) * 100.0);
+        $result = abs($part) <= PHP_FLOAT_MAX / 100.0
+            ? ($part * 100.0) / $total : ($part / $total) * 100.0;
+        return self::recoverBoundary($result, $part, 100.0, $total);
+    }
+
+    /**
+     * Ordinary paths have two rounded binary64 operations. Near overflow,
+     * the intermediate error can change whether the result is representable.
+     * Near underflow, it can change the final subnormal rounding.
+     */
+    private static function recoverBoundary(float $result, float $a, float $b, float $divisor): float
+    {
+        $magnitude = abs($result);
+        if ($magnitude >= PHP_FLOAT_MAX * (1.0 - 8.0 * PHP_FLOAT_EPSILON)
+            || ($magnitude <= 2.0 * PHP_FLOAT_MIN && $a != 0.0 && $b != 0.0)) {
+            $result = Binary64Arithmetic::multiplyDivide($a, $b, $divisor);
+        }
+
+        return FloatMath::finiteResult($result);
     }
 
     /**

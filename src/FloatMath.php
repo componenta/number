@@ -9,7 +9,7 @@ use Componenta\Number\Exception\NumberDivisionByZeroException;
 use Componenta\Number\Exception\NumberDomainException;
 use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\Internal\DecimalRounding;
-use Componenta\Number\Internal\AffineFloat;
+use Componenta\Number\Internal\Binary64Arithmetic;
 use Componenta\Number\Internal\NumericValueComparator;
 
 /** Approximate, finite binary64 arithmetic. Underflow and ordinary rounding are permitted. */
@@ -215,12 +215,12 @@ final class FloatMath
             }
             $result = $end * (2.0 * $position - 1.0);
             return $recover && abs($result) < PHP_FLOAT_MIN
-                ? AffineFloat::lerp($start, $end, $position) : $result;
+                ? Binary64Arithmetic::lerp($start, $end, $position) : $result;
         }
         if (($start < 0.0) !== ($end < 0.0)) {
             $result = self::finiteResult((1.0 - $position) * $start + $position * $end);
             return $recover && self::needsExactAffine($start, $end, $result)
-                ? AffineFloat::lerp($start, $end, $position) : $result;
+                ? Binary64Arithmetic::lerp($start, $end, $position) : $result;
         }
 
         // Evaluate from the nearer endpoint to avoid cancellation when the
@@ -230,7 +230,7 @@ final class FloatMath
             : $end + ($start - $end) * (1.0 - $position);
         $result = min(max($start, $end), max(min($start, $end), $interpolated));
         return $recover && abs($result) < PHP_FLOAT_MIN
-            ? AffineFloat::lerp($start, $end, $position) : $result;
+            ? Binary64Arithmetic::lerp($start, $end, $position) : $result;
     }
 
     /** Maps an inclusive, strictly increasing source interval to either target direction. */
@@ -261,7 +261,7 @@ final class FloatMath
             }
             $result = self::scaledProduct($value, $toMax, $fromMax);
             if (abs($result) < PHP_FLOAT_MIN) {
-                return AffineFloat::map($value, $fromMin, $fromMax, $toMin, $toMax);
+                return Binary64Arithmetic::map($value, $fromMin, $fromMax, $toMin, $toMax);
             }
             return min(max($toMin, $toMax), max(min($toMin, $toMax), $result));
         }
@@ -285,7 +285,7 @@ final class FloatMath
             : self::interpolateDistance($toMax, $toMin, $right, $width);
 
         return self::needsExactAffine($toMin, $toMax, $result)
-            ? AffineFloat::map($value, $fromMin, $fromMax, $toMin, $toMax) : $result;
+            ? Binary64Arithmetic::map($value, $fromMin, $fromMax, $toMin, $toMax) : $result;
     }
 
     /**
