@@ -7,8 +7,9 @@
         "php": "^8.4"
     },
     "require-dev": {
-        "pestphp/pest": "^3.8 || ^4.0",
-        "phpbench/phpbench": "^1.4"
+        "pestphp/pest": "^4.0",
+        "phpbench/phpbench": "^1.7",
+        "phpstan/phpstan": "^2.1"
     },
     "autoload": {
         "psr-4": {
@@ -22,7 +23,18 @@
         "sort-packages": true
     },
     "scripts": {
-        "test": "pest",
-        "bench": "phpbench run --report=aggregate"
-    }
+        "test": "@php vendor/bin/pest",
+        "test:standalone": "@php tools/verify.php",
+        "analyse": "@php vendor/bin/phpstan analyse src --level=max --no-progress",
+        "bench": "@php vendor/bin/phpbench run --report=aggregate",
+        "bench:standalone": "@php tools/benchmark.php",
+        "coverage": "@php vendor/bin/pest --coverage",
+        "mutate": "@php vendor/bin/pest --mutate --everything --min=90"
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "1.0.x-dev"
+        }
+    },
+    "minimum-stability": "stable"
 }

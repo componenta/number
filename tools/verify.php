@@ -1,0 +1,111 @@
+<?php
+declare(strict_types=1);
+
+require __DIR__.'/bootstrap.php';
+
+use Componenta\Number\IntegerMath as I;
+use Componenta\Number\NumericComparator as N;
+use Componenta\Number\Divisor;
+use Componenta\Number\NumberParser as P;
+use Componenta\Number\NumericRange;
+use Componenta\Number\NumericSequence;
+use Componenta\Number\Number;
+use Componenta\Number\BaseConverter as B;
+use Componenta\Number\FloatMath as F;
+use Componenta\Number\Percentage;
+use Componenta\Number\Exception\NumberOverflowException;
+use Componenta\Number\Exception\NumberDivisionByZeroException;
+use Componenta\Number\Exception\NumberDomainException;
+
+set_error_handler(static function (int $severity,string $message,string $file,int $line): never {
+    throw new ErrorException($message,0,$severity,$file,$line);
+});
+$checks=0;
+function check(mixed $actual,mixed $expected,string $context): void {
+    global $checks;
+    if ($actual !== $expected) {
+        throw new RuntimeException($context.': expected '.var_export($expected,true).', got '.var_export($actual,true));
+    }
+    ++$checks;
+}
+function throws(callable $action,string $exception,string $context): void {
+    try { $action(); } catch (Throwable $error) {
+        check(get_class($error),$exception,$context);
+        return;
+    }
+    throw new RuntimeException($context.': expected '.$exception);
+}
+$fixture=static fn (string $name): array => json_decode(file_get_contents(__DIR__.'/../tests/Fixtures/'.$name.'.json'),true,flags:JSON_THROW_ON_ERROR);
+$decimal=$fixture('exact-numeric-vectors');
+foreach ($decimal['compare'] as [$a,$b,$expected]) {
+    check(N::compare($a,$b),$expected,"compare $a $b");
+    check(N::compare($b,$a),-$expected,"reverse compare $a $b");
+}
+foreach ($decimal['multiple'] as [$a,$b,$expected]) {
+    $d=new Divisor($b);
+    check($d->matches($a),$expected,"divisor $a $b");
+    check($d->matches($a),$expected,"prepared divisor $a $b");
+}
+foreach ($decimal['parity'] as [$a,$even,$odd]) {
+    check(N::isEven($a),$even,"even $a");
+    check(N::isOdd($a),$odd,"odd $a");
+    check(N::isIntegral($a),$even||$odd,"integral $a");
+}
+$integer=$fixture('integer-oracle');
+foreach ($integer['widths'][(string)(PHP_INT_SIZE*8)] as $row) {
+    [$a,$b]=[(int)$row[0],(int)$row[1]];
+    foreach (['checkedAdd'=>2,'checkedSubtract'=>3,'checkedMultiply'=>4,'saturatingAdd'=>5,'saturatingSubtract'=>6,'saturatingMultiply'=>7,'divide'=>8,'floorDiv'=>9,'ceilDiv'=>10,'remainder'=>11,'modulo'=>12] as $method=>$index) {
+        $op=static fn () => I::$method($a,$b);
+        $context="$method($a,$b)";
+        if ($row[$index]===null) {
+            throws($op,$b===0&&$index>=8?NumberDivisionByZeroException::class:NumberOverflowException::class,$context);
+        } else {
+            check($op(),(int)$row[$index],$context);
+        }
+    }
+}
+foreach (range(2,36) as $base) {
+    foreach ([PHP_INT_MIN,PHP_INT_MAX,-129,-1,0,1,129] as $value) {
+        check(B::parse(B::format($value,$base),$base),$value,"radix $base: $value");
+    }
+}
+foreach ([['0755',755],['-0009',-9],['1e2',100.0],['1.5',1.5],['0e-999999999',0.0]] as [$input,$value]) {
+    check(P::parse($input),$value,"parse $input");
+}
+foreach ([null,true,false,[],NAN,INF,-INF,'','42x','0x10',"42\0",'1e','1e999999999','1e-999999999'] as $bad) {
+    check(P::tryParse($bad),null,'invalid parse');
+}
+foreach ([[PHP_INT_MAX,(string)PHP_INT_MAX.'.0'],[PHP_INT_MIN,(string)PHP_INT_MIN.'0e-1'],[125,'1.2500e2'],[0,'-0e999999999999999999999']] as [$value,$input]) {
+    check(P::parseInt($input),$value,"parseInt $input");
+}
+check(P::tryParseInt('1e-99999999999999999'),null,'nonintegral exponent');
+check(P::tryParseInt('1e99999999999999999'),null,'integral exponent overflow');
+check(P::tryParseInt((float)PHP_INT_MAX+1.0),null,'upper float boundary');
+check(I::checkedPower(-2,PHP_INT_SIZE*8-1),PHP_INT_MIN,'integer power minimum');
+throws(fn()=>I::checkedPower(2,PHP_INT_SIZE*8-1),NumberOverflowException::class,'power overflow');
+check(I::round(25,-1,RoundingMode::HalfEven),20,'half even');
+check(I::round(-15,-1,RoundingMode::HalfTowardsZero),-10,'half toward zero');
+check(I::round(50,-2,RoundingMode::HalfOdd),100,'half odd zero');
+check(I::round(1,PHP_INT_MIN),0,'huge precision');
+throws(fn()=>I::round(PHP_INT_MAX,-1,RoundingMode::PositiveInfinity),NumberOverflowException::class,'round overflow');
+check((new Number(12))->add(2)->multiply(3)->subtract(4)->value,38,'number arithmetic');
+check((new Number(5.5))->remainder(2)->value,1.5,'fraction remainder');
+check(F::cbrt(-8),-2.0,'negative cube root');
+check(F::lerp(-PHP_FLOAT_MAX,PHP_FLOAT_MAX,0.5),0.0,'bounded lerp');
+check(F::map(0,-PHP_FLOAT_MAX,PHP_FLOAT_MAX,0,100),50.0,'bounded map');
+check(F::isApproximatelyEqual(F::distance2D(0,0,3e200,4e200),5e200),true,'stable distance');
+check(Percentage::floorOf(1000,2.9),29,'percentage exact');
+check(Percentage::floorOf(1000,2.8999999999999995),28,'percentage lower neighbor');
+check(Percentage::floorOf(PHP_INT_MAX,100),PHP_INT_MAX,'percentage max');
+check(Percentage::of(PHP_FLOAT_MAX,100),PHP_FLOAT_MAX,'percentage finite max');
+check((new NumericRange('9007199254740992','9007199254740994',false))->contains('9007199254740993'),true,'exact interval');
+check(iterator_to_array(NumericSequence::integers(PHP_INT_MAX-1,PHP_INT_MAX,2)),[PHP_INT_MAX-1],'sequence overflow');
+check(iterator_to_array(NumericSequence::floats(0,1,0.25)),[0.0,0.25,0.5,0.75,1.0],'float sequence');
+$s=NumericSequence::floats(1e20,2e20,1)->getIterator();
+check($s->current(),1e20,'float initial');
+throws(fn()=>$s->next(),NumberDomainException::class,'stagnating step');
+check(unserialize(serialize(new Number(1.25)))->value,1.25,'number serialization');
+check(unserialize(serialize(new NumericRange(1,2)))->contains(2),true,'range serialization');
+check(unserialize(serialize(new Divisor('0.125')))->matches('0.375'),true,'divisor serialization');
+check(iterator_to_array(unserialize(serialize(NumericSequence::integers(1,3)))),[1,2,3],'sequence serialization');
+printf("PHP %s: %d independent checks passed.\n",PHP_VERSION,$checks);
