@@ -61,6 +61,16 @@ def vectors(samples):
         append([[rng.randint(-10,10)*scale,rng.randint(-10,10)*scale] for _ in range(3)])
         a = rng.random()*MAXIMUM
         append([[-a,MAXIMUM-a],[0.,0.],[0.,0.]])
+    # Independent full-domain vectors, including nonzero origins,
+    # cancellation in coordinate differences and ordinary interior norms.
+    ordinary = random.Random(76421)
+    for _ in range(samples * 2):
+        for dimensions in (2, 3):
+            append([[ordinary.uniform(-100, 100), ordinary.uniform(-100, 100)]
+                    for _ in range(dimensions)])
+            append([[math.ldexp(ordinary.uniform(-1, 1), ordinary.randint(-1020, 1023)),
+                     math.ldexp(ordinary.uniform(-1, 1), ordinary.randint(-1020, 1023))]
+                    for _ in range(dimensions)])
     return rows
 
 
