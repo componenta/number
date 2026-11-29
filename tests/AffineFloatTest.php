@@ -53,3 +53,43 @@ it('matches independently rounded rational results near an affine zero crossing'
     ['map',['6.136742632656198e-259','2.926754178651418e-259','8.780262535954255e-259','-4.795047560890954e-277','3.9488626972043147e-277'],'835aaaaaaaaaaaab'],
     ['map',['6.1367426326562e-259','2.926754178651418e-259','8.780262535954255e-259','-4.795047560890954e-277','3.9488626972043147e-277'],'035c71c71c71c71c'],
 ]);
+
+
+it('rounds subnormal affine results once to nearest-even', function (): void {
+    $unit = 5e-324;
+    // All operands are exact multiples of the smallest positive binary64.
+    // Independent integer quotient/remainder gives the nearest-even unit,
+    // including the sign of a rounded nonzero value that becomes zero.
+    foreach (range(-5,5) as $a) {
+        foreach (range(-5,5) as $b) {
+            foreach (range(1,7) as $eighths) {
+                $numerator = $a*(8-$eighths)+$b*$eighths;
+                $magnitude = abs($numerator);
+                $whole = intdiv($magnitude,8);
+                $remainder = $magnitude % 8;
+                if ($remainder > 4 || ($remainder === 4 && $whole % 2 === 1)) {
+                    ++$whole;
+                }
+                $expected = $numerator < 0 ? -($whole*$unit) : $whole*$unit;
+                $start = $a*$unit;
+                $end = $b*$unit;
+                $position = $eighths/8.0;
+                $bits = pack('E',$expected);
+                expect(pack('E',F::lerp($start,$end,$position)))->toBe($bits)
+                    ->and(pack('E',F::map($position,0,1,$start,$end)))->toBe($bits);
+            }
+        }
+    }
+});
+
+it('preserves direct endpoint and constant selection even at subnormal scales', function (): void {
+    $unit = 5e-324;
+    expect(pack('E',F::lerp(-0.0,$unit,0.0)))->toBe(pack('E',-0.0))
+        ->and(pack('E',F::lerp($unit,-0.0,1.0)))->toBe(pack('E',-0.0))
+        ->and(pack('E',F::lerp(-0.0,-0.0,0.25)))->toBe(pack('E',-0.0))
+        ->and(F::lerp($unit,$unit,0.5))->toBe($unit)
+        ->and(F::map(0.5,0,1,$unit,$unit))->toBe($unit)
+        ->and(F::map(0.75,-1,1,-2*$unit,2*$unit))->toBe(2*$unit)
+        ->and(F::map(0.25,-1,1,-2*$unit,2*$unit))->toBe(0.0)
+        ->and(F::map(-0.25,-1,1,-2*$unit,2*$unit))->toBe(-0.0);
+});

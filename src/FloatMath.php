@@ -195,10 +195,15 @@ final class FloatMath
         if ($position < 0.0 || $position > 1.0) {
             throw new NumberDomainException('Interpolation position must be in [0, 1].');
         }
-        return self::interpolate($start, $end, $position, true);
+        $result = self::interpolate($start, $end, $position);
+        if ($position === 0.0 || $position === 1.0 || ($start === -$end && $position === 0.5)) {
+            return $result;
+        }
+        return self::needsExactAffine($start, $end, $result)
+            ? AffineFloat::lerp($start, $end, $position) : $result;
     }
 
-    private static function interpolate(float $start, float $end, float $position, bool $recoverCancellation): float
+    private static function interpolate(float $start, float $end, float $position): float
     {
         if ($position === 0.0) {
             return $start;
@@ -213,9 +218,7 @@ final class FloatMath
             return $position === 0.5 ? 0.0 : $end * (2.0 * $position - 1.0);
         }
         if (($start < 0.0) !== ($end < 0.0)) {
-            $result = self::finiteResult((1.0 - $position) * $start + $position * $end);
-            return $recoverCancellation && self::cancellationRisk($start, $end, $result)
-                ? AffineFloat::lerp($start, $end, $position) : $result;
+            return self::finiteResult((1.0 - $position) * $start + $position * $end);
         }
         // Evaluate from the nearer endpoint to avoid cancellation when the
         // endpoints have very different magnitudes.
@@ -249,7 +252,13 @@ final class FloatMath
         // Computing an endpoint fraction first can erase the entire value
         // near the center, even when the result is exactly representable.
         if ($fromMin === -$fromMax && $toMin === -$toMax && $toMax != 0.0) {
-            $result = $value == 0.0 ? 0.0 : self::scaledProduct($value, $toMax, $fromMax);
+            if ($value == 0.0) {
+                return 0.0;
+            }
+            $result = self::scaledProduct($value, $toMax, $fromMax);
+            if (abs($result) < PHP_FLOAT_MIN) {
+                return AffineFloat::map($value, $fromMin, $fromMax, $toMin, $toMax);
+            }
             return min(max($toMin, $toMax), max(min($toMin, $toMax), $result));
         }
 
@@ -271,26 +280,32 @@ final class FloatMath
             ? self::interpolateDistance($toMin, $toMax, $left, $width)
             : self::interpolateDistance($toMax, $toMin, $right, $width);
 
-        return self::cancellationRisk($toMin, $toMax, $result)
+        return self::needsExactAffine($toMin, $toMax, $result)
             ? AffineFloat::map($value, $fromMin, $fromMax, $toMin, $toMax) : $result;
     }
 
     /**
-     * Only opposite-sign endpoints can lose significant digits by
-     * cancellation. Recover when the result is within 2^-20 of the
-     * larger endpoint, or when the result is subnormal.
+     * Recover subnormal results to avoid double rounding, and nonconstant
+     * opposite-sign results within 2^-20 of the larger endpoint to
+     * recover significant digits lost to cancellation.
      */
-    private static function cancellationRisk(float $start, float $end, float $result): bool
+    private static function needsExactAffine(float $start, float $end, float $result): bool
     {
+        if ($start === $end) {
+            return false;
+        }
+        if (abs($result) < PHP_FLOAT_MIN) {
+            return true;
+        }
         return (($start < 0.0 && $end > 0.0) || ($start > 0.0 && $end < 0.0))
-            && abs($result) <= max(PHP_FLOAT_MIN, max(abs($start), abs($end)) * 9.5367431640625e-7);
+            && abs($result) <= max(abs($start), abs($end)) * 9.5367431640625e-7;
     }
 
     private static function interpolateDistance(float $start, float $end, float $distance, float $width): float
     {
         $fraction = $distance / $width;
         if ($fraction >= PHP_FLOAT_MIN || $distance === 0.0) {
-            return self::interpolate($start, $end, $fraction, false);
+            return self::interpolate($start, $end, $fraction);
         }
 
         // A subnormal (or zero) fraction may become significant when

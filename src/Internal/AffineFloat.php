@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Number\Internal;
 
 /**
- * Exact, bounded binary64 affine fallback for cancellation near zero.
+ * Exact, bounded binary64 affine fallback for cancellation and subnormal rounding.
  *
  * Each operand contributes at most 53 significant bits and each product at
  * most 106. Aligning their powers of two needs at most about 4,300 bits.
