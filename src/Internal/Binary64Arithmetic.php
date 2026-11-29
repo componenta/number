@@ -145,6 +145,14 @@ final class Binary64Arithmetic
      */
     public static function fractionalPower(int|float $base, float $exponent): float
     {
+        // Every finite positive binary64 or native integer base satisfies
+        // |ln(base)| < 745. For |exponent| <= 2^-65 the resulting exp
+        // differs from one by less than 2^-54, its smaller half-ULP.
+        // This also bounds the number of directed root steps for very
+        // small represented exponents without changing the rounded result.
+        if (abs($exponent) <= 2.0 ** -65) {
+            return 1.0;
+        }
         [$sign, $bits, $scale] = self::decompose($exponent);
         // At most 53 bits, exactly representable even on 32-bit PHP.
         $numerator = (float) bindec($bits);

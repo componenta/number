@@ -105,17 +105,32 @@ final class FloatMath
         if ($base == 0.0 && $exponent < 0) {
             throw new NumberDivisionByZeroException('Zero cannot have a negative exponent.');
         }
+        if ($exponent == 0) {
+            return 1.0;
+        }
+        if ($exponent == 1) {
+            return $base;
+        }
 
-        if (!is_int($exponent) && floor($exponent) !== $exponent) {
-            $magnitude = pow($base, $exponent);
-            // All finite binary64 exponents are exact dyadic numbers.
-            // Keep the specialized half-integer path; recover other
-            // fractional powers from outward-rounded root intervals.
-            if ($base > 0.0 && $base !== 1.0 && self::needsExactPower($magnitude)) {
-                $magnitude = floor(2.0 * $exponent) === 2.0 * $exponent
-                    ? Binary64Arithmetic::halfIntegerPower($base, $exponent)
-                    : Binary64Arithmetic::fractionalPower($base, $exponent);
+        if (is_float($exponent) && floor($exponent) !== $exponent) {
+            if ($base < 0.0) {
+                throw new NumberDomainException('Fractional power of a negative base.');
             }
+            if ($base == 0.0) {
+                return 0.0;
+            }
+            if ($base === 1.0) {
+                return 1.0;
+            }
+            // sqrt is a single binary64 operation; unlike pow it does
+            // not amplify a rounded logarithm/exponent.
+            if ($exponent === 0.5) {
+                return sqrt($base);
+            }
+            $magnitude = floor(2.0 * $exponent) === 2.0 * $exponent
+                ? Binary64Arithmetic::halfIntegerPower($base, $exponent)
+                : Binary64Arithmetic::fractionalPower($base, $exponent);
+
             return self::finiteResult($magnitude);
         }
 
@@ -124,28 +139,15 @@ final class FloatMath
             && (is_int($exponent) ? $exponent % 2 !== 0 : fmod($exponent, 2.0) !== 0.0);
 
         if ($absolute === 0.0 || $absolute === 1.0) {
-            $magnitude = pow($absolute, $exponent);
-        } elseif (is_int($exponent) && ($exponent > 9_007_199_254_740_992 || $exponent < -9_007_199_254_740_992)) {
-            // Preserve all native integer exponent bits.
-            $magnitude = Binary64Arithmetic::integerPower($absolute, $exponent);
+            $magnitude = $absolute;
         } else {
-            $magnitude = pow($absolute, $exponent);
-            // libm can round a nonzero subnormal to zero or misclassify
-            // overflow even for small integer exponents. Recover before
-            // interpreting an infinite or zero result. Use the entire
-            // highest binary exponent binade, rather than a narrow ULP
-            // guard that depends on the platform's libm error.
-            if (self::needsExactPower($magnitude)) {
-                $magnitude = Binary64Arithmetic::integerPower($absolute, $exponent);
-            }
+            // libm pow can differ by hundreds of ULPs on 32-bit PHP even
+            // for interior normal results. Bound the represented power
+            // independently of the platform's logarithm implementation.
+            $magnitude = Binary64Arithmetic::integerPower($absolute, $exponent);
         }
 
         return self::finiteResult($negative ? -$magnitude : $magnitude);
-    }
-
-    private static function needsExactPower(float $magnitude): bool
-    {
-        return $magnitude <= 2.0 * PHP_FLOAT_MIN || $magnitude >= PHP_FLOAT_MAX * 0.5;
     }
 
     /**

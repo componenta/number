@@ -26,13 +26,7 @@ def vectors():
         value = struct.unpack('>d', bytes.fromhex(expected))[0]
         if not 0.0 < value < math.inf:
             raise AssertionError('Expected ordinary positive result')
-        # A two-ULP target is checked on the selected deterministic sample,
-        # not asserted as a universal bound for all native libm variants.
-        lower, upper = value, value
-        for _ in range(2):
-            lower = math.nextafter(lower, -math.inf)
-            upper = math.nextafter(upper, math.inf)
-        rows.append([bits(base), bits(exponent), expected, bits(lower), bits(upper)])
+        rows.append([bits(base), bits(exponent), expected])
     return rows
 
 
