@@ -251,6 +251,9 @@ final class FloatMath
             return $start;
         }
 
+        if ($position === 0.5 && $start === -$end) {
+            return 0.0;
+        }
         return Binary64Arithmetic::lerp($start, $end, $position);
     }
 

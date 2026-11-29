@@ -60,6 +60,10 @@ final class NumberBench
         FloatMath::map(1.0,-(2.0**900),2.0**901,-(2.0**800),2.0**801);
     }
     public function benchPercentage(): void { Percentage::floorOf(PHP_INT_MAX,29.5); }
+    public function benchPercentageRatio(): void { Percentage::ratio(17.0,31.0); }
+    public function benchIntegralPower(): void { FloatMath::power(1.25,17); }
+    #[Bench\Revs(10)]
+    public function benchFractionalPower(): void { FloatMath::power(1.25,0.123456789); }
     public function benchObjectArithmetic(): void { (new Number(123))->add(456); }
     public function benchIntegerSequence(): void
     {

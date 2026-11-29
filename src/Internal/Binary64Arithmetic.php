@@ -695,6 +695,23 @@ final class Binary64Arithmetic
         if ($sign === 0) {
             return 0.0;
         }
+        // Canonicalize powers of two before division. A dyadic result
+        // can be rounded directly from its significand and sticky bits.
+        $denominatorBits = rtrim($d, '0');
+        $dScale += strlen($d) - strlen($denominatorBits);
+        if ($denominatorBits === '1') {
+            return self::roundDyadic($sign, $n, $nScale - $dScale);
+        }
+        $numeratorBits = rtrim($n, '0');
+        $nScale += strlen($n) - strlen($numeratorBits);
+        if ($numeratorBits === $denominatorBits) {
+            return self::roundDyadic($sign, '1', $nScale - $dScale);
+        }
+        if ($numeratorBits === '' || $denominatorBits === '') {
+            throw new \LogicException('Expected nonzero ratio coefficients.');
+        }
+        $n = $numeratorBits;
+        $d = $denominatorBits;
         $relative = strlen($n) - strlen($d);
         $comparison = $relative >= 0
             ? self::compare($n, $d . str_repeat('0', $relative))
@@ -713,20 +730,62 @@ final class Binary64Arithmetic
         } else {
             $d .= str_repeat('0', -$shift);
         }
-        // At most 53 quotient bits; accumulate exactly in binary64 even on
-        // 32-bit PHP. Round the exact remainder to nearest, ties to even.
-        $q = 0.0;
-        for ($i = strlen($n) - strlen($d); $i >= 0; --$i) {
-            $q *= 2.0;
-            $candidate = $d . str_repeat('0', $i);
-            if (self::compare($n, $candidate) >= 0) {
-                $n = self::subtract($n, $candidate);
-                $q += 1.0;
+        // When aligned coefficients fit native positive integers, exact
+        // division and remainder avoid the binary-string long division.
+        // Otherwise the bounded significand still has at most 53 bits.
+        if (strlen($n) < PHP_INT_SIZE * 8 && strlen($d) < PHP_INT_SIZE * 8) {
+            $ni = (int) bindec($n);
+            $di = (int) bindec($d);
+            $q = (float) intdiv($ni, $di);
+            $remainder = $ni % $di;
+            // Compare r with d-r instead of doubling a native integer.
+            $half = $remainder <=> ($di - $remainder);
+        } else {
+            $q = 0.0;
+            for ($i = strlen($n) - strlen($d); $i >= 0; --$i) {
+                $q *= 2.0;
+                $candidate = $d . str_repeat('0', $i);
+                if (self::compare($n, $candidate) >= 0) {
+                    $n = self::subtract($n, $candidate);
+                    $q += 1.0;
+                }
             }
+            $half = $n === '0' ? -1 : self::compare($n . '0', $d);
         }
-        $half = $n === '0' ? -1 : self::compare($n . '0', $d);
         if ($half > 0 || ($half === 0 && fmod($q, 2.0) !== 0.0)) {
             $q += 1.0;
+        }
+        $value = $q * (2.0 ** $scale);
+        return $sign < 0 ? -$value : $value;
+    }
+
+    /**
+     * Round an exact nonzero dyadic to nearest-even without division.
+     * @param non-empty-string $bits
+     */
+    private static function roundDyadic(int $sign, string $bits, int $exponent): float
+    {
+        $length = strlen($bits);
+        $top = $length - 1 + $exponent;
+        if ($top > 1023) {
+            return $sign < 0 ? -INF : INF;
+        }
+        if ($top < -1075) {
+            return $sign < 0 ? -0.0 : 0.0;
+        }
+        $scale = max(-1074, $top - 52);
+        $discard = $scale - $exponent;
+        if ($discard <= 0) {
+            $q = (float) bindec($bits . str_repeat('0', -$discard));
+        } else {
+            $keep = $length - $discard;
+            $q = $keep === 0 ? 0.0 : (float) bindec(substr($bits, 0, $keep));
+            // The first discarded bit identifies the halfway point;
+            // remaining nonzero bits distinguish above-half from a tie.
+            if ($bits[$keep] === '1'
+                && (strspn($bits, '0', $keep + 1) !== $discard - 1 || fmod($q, 2.0) !== 0.0)) {
+                $q += 1.0;
+            }
         }
         $value = $q * (2.0 ** $scale);
         return $sign < 0 ? -$value : $value;
