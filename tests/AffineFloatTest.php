@@ -93,3 +93,19 @@ it('preserves direct endpoint and constant selection even at subnormal scales', 
         ->and(F::map(0.25,-1,1,-2*$unit,2*$unit))->toBe(0.0)
         ->and(F::map(-0.25,-1,1,-2*$unit,2*$unit))->toBe(-0.0);
 });
+
+it('recovers exact affine rounding on both sides of the normal-subnormal boundary', function (string $operation, array $operands, string $expected): void {
+    // Independent Fraction oracle: these rounded intermediates were normal
+    // although the correctly rounded results were the largest subnormals.
+    $result = F::$operation(...array_map('floatval', $operands));
+    expect(bin2hex(pack('E', $result)))->toBe($expected);
+})->with([
+    ['map', ['7.657673597247725e-308', '-1.801611691787795', '1.801611691787795', '-0.5234904606039548', '0.5234904606039548'], '000fffffffffffff'],
+    ['map', ['7.657673597247725e-308', '-1.801611691787795', '1.801611691787795', '0.5234904606039548', '-0.5234904606039548'], '800fffffffffffff'],
+    ['lerp', ['-1.0261671746481435e-308', '3.453566168814738e-308', '0.7257666436552004'], '000fffffffffffff'],
+    ['lerp', ['1.0261671746481435e-308', '-3.453566168814738e-308', '0.7257666436552004'], '800fffffffffffff'],
+    ['map', ['1.309225701598896', '0.0', '1.9167312344067107', '-7.35375260981753e-309', '3.5987783446696347e-308'], '000fffffffffffff'],
+    ['map', ['1.309225701598896', '0.0', '1.9167312344067107', '7.35375260981753e-309', '-3.5987783446696347e-308'], '800fffffffffffff'],
+    ['lerp', ['1.141757827844791e-308', '5.921871064479804e-308', '0.22662978407285944'], '000fffffffffffff'],
+    ['lerp', ['-1.141757827844791e-308', '-5.921871064479804e-308', '0.22662978407285944'], '800fffffffffffff'],
+]);

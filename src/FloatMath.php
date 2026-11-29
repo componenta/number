@@ -239,7 +239,7 @@ final class FloatMath
                 return 0.0;
             }
             $result = $end * (2.0 * $position - 1.0);
-            return $recover && abs($result) < PHP_FLOAT_MIN
+            return $recover && abs($result) <= 2.0 * PHP_FLOAT_MIN
                 ? Binary64Arithmetic::lerp($start, $end, $position) : $result;
         }
         if (($start < 0.0) !== ($end < 0.0)) {
@@ -254,7 +254,7 @@ final class FloatMath
             ? $start + ($end - $start) * $position
             : $end + ($start - $end) * (1.0 - $position);
         $result = min(max($start, $end), max(min($start, $end), $interpolated));
-        return $recover && abs($result) < PHP_FLOAT_MIN
+        return $recover && abs($result) <= 2.0 * PHP_FLOAT_MIN
             ? Binary64Arithmetic::lerp($start, $end, $position) : $result;
     }
 
@@ -287,7 +287,7 @@ final class FloatMath
                 return 0.0;
             }
             $result = self::scaledProduct($value, $toMax, $fromMax);
-            if (abs($result) < PHP_FLOAT_MIN) {
+            if (abs($result) <= 2.0 * PHP_FLOAT_MIN) {
                 return Binary64Arithmetic::map($value, $fromMin, $fromMax, $toMin, $toMax);
             }
             return min(max($toMin, $toMax), max(min($toMin, $toMax), $result));
@@ -316,7 +316,8 @@ final class FloatMath
     }
 
     /**
-     * Recover subnormal results to avoid double rounding, and nonconstant
+     * Recover near the normal/subnormal boundary to avoid double rounding,
+     * including when a rounded intermediate lands on the normal side, and nonconstant
      * opposite-sign results within 2^-20 of the larger endpoint to
      * recover significant digits lost to cancellation.
      */
@@ -325,7 +326,7 @@ final class FloatMath
         if ($start === $end) {
             return false;
         }
-        if (abs($result) < PHP_FLOAT_MIN) {
+        if (abs($result) <= 2.0 * PHP_FLOAT_MIN) {
             return true;
         }
         return (($start < 0.0 && $end > 0.0) || ($start > 0.0 && $end < 0.0))

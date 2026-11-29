@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify binary64 affine cancellation against exact rational arithmetic."""
+"""Verify binary64 affine cancellation and underflow boundaries against exact rational arithmetic."""
 import argparse
 from fractions import Fraction
 import json
@@ -35,6 +35,36 @@ def vectors(samples):
         for t in (position, math.nextafter(position, 0.0), math.nextafter(position, 1.0)):
             if 0.0 < t < 1.0:
                 append('lerp', (start, end, t), c+(d-c)*Fraction(t))
+
+    # Independently solve for the normal/subnormal rounding midpoint.
+    # A rounded native result may already be normal even when the exact
+    # rational result should round to the largest subnormal.
+    boundary_rng = random.Random(872)
+    normal = 2.0 ** -1022
+    unit = 2.0 ** -1074
+    midpoint = Fraction(normal) - Fraction(unit) / 2
+    for _ in range(samples):
+        target = boundary_rng.uniform(.5, 2)
+        source = boundary_rng.uniform(.5, 2)
+        centered_value = float(midpoint * Fraction(source) / Fraction(target))
+        low = -boundary_rng.uniform(.1, .5) * normal
+        high = boundary_rng.uniform(1.1, 1.9) * normal
+        position = float((midpoint - Fraction(low)) / (Fraction(high) - Fraction(low)))
+        width = boundary_rng.uniform(1, 2)
+        mapped_value = float(Fraction(position) * Fraction(width))
+        for sign in (-1.0, 1.0):
+            for value in (centered_value, math.nextafter(centered_value, 0.0),
+                          math.nextafter(centered_value, math.inf)):
+                append('map', (value, -source, source, -sign*target, sign*target),
+                       Fraction(sign) * Fraction(value) * Fraction(target) / Fraction(source))
+            for t in (position, math.nextafter(position, 0.0), math.nextafter(position, 1.0)):
+                a, b = map(Fraction, (sign*low, sign*high))
+                append('lerp', (sign*low, sign*high, t), a+(b-a)*Fraction(t))
+            for value in (mapped_value, math.nextafter(mapped_value, 0.0),
+                          math.nextafter(mapped_value, math.inf)):
+                a, b = map(Fraction, (sign*low, sign*high))
+                append('map', (value, 0.0, width, sign*low, sign*high),
+                       a+(b-a)*Fraction(value)/Fraction(width))
     return rows
 
 
