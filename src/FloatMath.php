@@ -88,7 +88,15 @@ final class FloatMath
         if ($value == 0.0) {
             return $value;
         }
-        $magnitude = pow(abs($value), 1.0 / 3.0);
+        // Raising an extreme magnitude directly to the rounded exponent
+        // 1/3 amplifies its exponent error. Scale by an exact power of two
+        // first so the magnitude passed to pow() is close to one.
+        // The clamps keep 2^(3k) finite and nonzero for every binary64.
+        $absolute = abs($value);
+        $k = max(-358, min(341, (int) floor(log($absolute, 2.0) / 3.0)));
+        $scaled = $absolute / (2.0 ** (3 * $k));
+        $magnitude = pow($scaled, 1.0 / 3.0) * (2.0 ** $k);
+
         return $value < 0.0 ? -$magnitude : $magnitude;
     }
 

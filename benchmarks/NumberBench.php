@@ -45,6 +45,7 @@ final class NumberBench
     public function benchFloatRound(): void { FloatMath::round(1.255,2); }
     public function benchIntegerRound(): void { IntegerMath::round(1255,-2); }
     public function benchMap(): void { FloatMath::map(2.5,0,10,0,1); }
+    public function benchCubeRoot(): void { FloatMath::cbrt(1e300); }
     public function benchDistance2D(): void { FloatMath::distance2D(1.0,2.0,4.0,6.0); }
     public function benchDistance3D(): void { FloatMath::distance3D(1.0,2.0,3.0,3.0,5.0,9.0); }
     #[Bench\Revs(100)]

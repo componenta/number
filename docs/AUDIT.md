@@ -153,3 +153,12 @@ The bounded binary64 arithmetic now calculates the exact squared distance from c
 Also fixed the Number string representation: integral floats rendered in reduced-precision fallback mode previously could be parsed back as int (or fail integer-range validation), contrary to a type-preserving round trip. The text now always has a float lexical marker for actual floats, preserves signed zero, and guarantees numeric type and represented value rather than identical text spelling across PHP settings. Corrected the immutable return contract to allow reuse of an unchanged object.
 
 No consumer migrations. No reduction in the mutation gate or changes to decimal comparison, native integer arithmetic or approximate interior float semantics. The last fully completed mutation run is tracked separately from current test and coverage results.
+
+
+## Cube-root accuracy
+
+The native pow(abs(x),1/3) expression amplifies the representational error in the exponent for extreme magnitudes. A local PHP 8.4.24 comparison of 11,292 finite positive binary64 values (all nonzero powers of two and their immediate neighbors, plus independently generated finite random values) against a correctly rounded integer/rational cube-root oracle measured a worst observed error of 123 ULPs before scaling and 1 ULP after scaling. The scaled version matched the correctly rounded result in 9,837 cases rather than 70. Six individual cases that previously happened to round exactly became one ULP away; this remains within the documented approximate arithmetic contract. The improvement is not a universal correct-rounding guarantee for all libm implementations.
+
+The implementation now normalizes the magnitude using a bounded exact power of two before pow and rescales its result. All 700 representable powers of eight produced the exact root in the local check. Regression tests cover both signs, signed zero and invalid arguments; the independent oracle runs in CI with a two-ULP acceptance limit on its deterministic sample.
+
+Completed mutation run on e667b6698aa3a8fc68a2451052ef24c822d6db82: 80.79% (2,599 tested, 619 untested, 16 uncovered, 71 timeouts), below 90%. https://github.com/componenta/number/actions/runs/46300757646 . No exclusion or lowered gate is introduced.
