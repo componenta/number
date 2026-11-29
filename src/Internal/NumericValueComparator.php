@@ -252,6 +252,9 @@ final class NumericValueComparator
      */
     private static function factorOut(string $value, int $factor, ?int $limit = null): array
     {
+        if ($limit === 0) {
+            return [0, $value];
+        }
         $count = 0;
         $blockPower = 1;
         $blockDivisor = $factor;

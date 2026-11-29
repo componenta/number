@@ -5,6 +5,7 @@ require __DIR__.'/bootstrap.php';
 
 use Componenta\Number\Divisor;
 use Componenta\Number\IntegerMath;
+use Componenta\Number\FloatMath;
 use Componenta\Number\Number;
 use Componenta\Number\NumberParser;
 use Componenta\Number\NumericComparator;
@@ -30,6 +31,10 @@ $subjects = [
     'compare float and decimal string' => static fn () => NumericComparator::compare(0.1,'0.10000000000000001'),
     'prepared decimal divisibility' => static fn () => $divisor->matches('0.000375'),
     'prepared decimal range' => static fn () => $range->contains('9007199254740993'),
+    'prepared exact decimal clamp' => static fn () => $range->clamp('9007199254740993'),
+    'canonical decimal float rounding' => static fn () => FloatMath::round(1.255,2),
+    'integer decimal rounding' => static fn () => IntegerMath::round(1255,-2),
+    'map finite interval' => static fn () => FloatMath::map(2.5,0,10,0,1),
     'floor percentage at native maximum' => static fn () => Percentage::floorOf(PHP_INT_MAX,29.5),
     'value-object arithmetic' => static fn (int $i) => (new Number($i))->add(456)->value,
     'iterate 100 integers' => static function (): int {

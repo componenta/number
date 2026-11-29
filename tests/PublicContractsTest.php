@@ -214,3 +214,15 @@ it('computes percentage floors at native boundaries with exact decimal expectati
         ->and(fn () => Percentage::floorOf(10,-1))->toThrow(InvalidNumberException::class)
         ->and(fn () => Percentage::floorOf(10,INF))->toThrow(InvalidNumberException::class);
 });
+
+
+it('clamps native integers at both limits and mixed decimal bounds without changing representations', function (): void {
+    $native = new R(-3,3);
+    expect($native->clamp(-4))->toBe(-3)
+        ->and($native->clamp(4))->toBe(3)
+        ->and($native->clamp(2))->toBe(2)
+        ->and($native->clamp('2.0'))->toBe('2.0')
+        ->and($native->clamp('4.0'))->toBe(3)
+        ->and((new R('0.1000000000000000000001','0.1000000000000000000003'))->clamp('0.1000000000000000000002'))->toBe('0.1000000000000000000002')
+        ->and((new R('1e999','2e999'))->clamp('3e999'))->toBe('2e999');
+});

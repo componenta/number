@@ -60,13 +60,17 @@ final readonly class NumericRange
         if (!$this->includeMinimum || !$this->includeMaximum) {
             throw new InvalidNumberException('Clamping requires a closed range.');
         }
-        if (!NumericComparator::isNumeric($value)) {
+        if (is_int($value) && is_int($this->minimum) && is_int($this->maximum)) {
+            return $value < $this->minimum ? $this->minimum : ($value > $this->maximum ? $this->maximum : $value);
+        }
+        $normalized = NumericValueComparator::normalize($value);
+        if ($normalized === null) {
             throw new InvalidNumberException('Expected a finite decimal value.');
         }
-        if (NumericComparator::compare($value, $this->minimum) < 0) {
+        if (NumericValueComparator::compareNormalized($normalized, $this->lower) < 0) {
             return $this->minimum;
         }
-        if (NumericComparator::compare($value, $this->maximum) > 0) {
+        if (NumericValueComparator::compareNormalized($normalized, $this->upper) > 0) {
             return $this->maximum;
         }
         return $value;

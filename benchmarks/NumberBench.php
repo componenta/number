@@ -5,6 +5,7 @@ namespace Componenta\Number\Benchmarks;
 
 use Componenta\Number\Divisor;
 use Componenta\Number\IntegerMath;
+use Componenta\Number\FloatMath;
 use Componenta\Number\Number;
 use Componenta\Number\NumberParser;
 use Componenta\Number\NumericComparator;
@@ -35,6 +36,10 @@ final class NumberBench
     public function benchFloatCompare(): void { NumericComparator::compare(0.1,'0.10000000000000001'); }
     public function benchPreparedDivisor(): void { $this->divisor->matches('0.000375'); }
     public function benchPreparedRange(): void { $this->range->contains('9007199254740993'); }
+    public function benchPreparedClamp(): void { $this->range->clamp('9007199254740993'); }
+    public function benchFloatRound(): void { FloatMath::round(1.255,2); }
+    public function benchIntegerRound(): void { IntegerMath::round(1255,-2); }
+    public function benchMap(): void { FloatMath::map(2.5,0,10,0,1); }
     public function benchPercentage(): void { Percentage::floorOf(PHP_INT_MAX,29.5); }
     public function benchObjectArithmetic(): void { (new Number(123))->add(456); }
     public function benchIntegerSequence(): void
