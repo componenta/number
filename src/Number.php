@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Componenta\Number;
 
 use Componenta\Number\Exception\InvalidNumberException;
+use Componenta\Number\Exception\NumberDivisionByZeroException;
+use Componenta\Number\Exception\NumberDomainException;
+use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\Internal\NumericEncoding;
 use Componenta\Number\Internal\FloatDecimalString;
 
@@ -14,6 +17,7 @@ use Componenta\Number\Internal\FloatDecimalString;
  */
 final readonly class Number implements \Stringable, \JsonSerializable
 {
+    /** @throws InvalidNumberException */
     public function __construct(public int|float $value)
     {
         if (is_float($value)) {
@@ -21,11 +25,13 @@ final readonly class Number implements \Stringable, \JsonSerializable
         }
     }
 
+    /** @throws InvalidNumberException|NumberOverflowException */
     public static function from(mixed $value): self
     {
         return $value instanceof self ? $value : new self(NumberParser::parse($value));
     }
 
+    /** @throws InvalidNumberException|NumberOverflowException */
     public function add(int|float|self $other): self
     {
         $b = self::unwrap($other);
@@ -33,6 +39,7 @@ final readonly class Number implements \Stringable, \JsonSerializable
             ? IntegerMath::checkedAdd($this->value, $b) : FloatMath::add($this->value, $b));
     }
 
+    /** @throws InvalidNumberException|NumberOverflowException */
     public function subtract(int|float|self $other): self
     {
         $b = self::unwrap($other);
@@ -40,6 +47,7 @@ final readonly class Number implements \Stringable, \JsonSerializable
             ? IntegerMath::checkedSubtract($this->value, $b) : FloatMath::subtract($this->value, $b));
     }
 
+    /** @throws InvalidNumberException|NumberOverflowException */
     public function multiply(int|float|self $other): self
     {
         $b = self::unwrap($other);
@@ -47,16 +55,19 @@ final readonly class Number implements \Stringable, \JsonSerializable
             ? IntegerMath::checkedMultiply($this->value, $b) : FloatMath::multiply($this->value, $b));
     }
 
+    /** @throws InvalidNumberException|NumberDivisionByZeroException|NumberOverflowException */
     public function divide(int|float|self $other): self
     {
         return new self(FloatMath::divide($this->value, self::unwrap($other)));
     }
 
+    /** @throws InvalidNumberException|NumberDivisionByZeroException|NumberOverflowException */
     public function integerDivide(int|float|self $other): self
     {
         return new self(IntegerMath::divide($this->toInt(), NumberParser::parseInt(self::unwrap($other))));
     }
 
+    /** @throws InvalidNumberException|NumberDivisionByZeroException */
     public function remainder(int|float|self $other): self
     {
         $b = self::unwrap($other);
@@ -64,11 +75,13 @@ final readonly class Number implements \Stringable, \JsonSerializable
             ? IntegerMath::remainder($this->value, $b) : FloatMath::remainder($this->value, $b));
     }
 
+    /** @throws InvalidNumberException|NumberDivisionByZeroException|NumberOverflowException */
     public function modulo(int|float|self $other): self
     {
         return new self(IntegerMath::modulo($this->toInt(), NumberParser::parseInt(self::unwrap($other))));
     }
 
+    /** @throws InvalidNumberException|NumberDomainException|NumberDivisionByZeroException|NumberOverflowException */
     public function power(int|float|self $exponent): self
     {
         $b = self::unwrap($exponent);
@@ -76,16 +89,19 @@ final readonly class Number implements \Stringable, \JsonSerializable
             ? IntegerMath::checkedPower($this->value, $b) : FloatMath::power($this->value, $b));
     }
 
+    /** @throws NumberOverflowException */
     public function negate(): self
     {
         return new self(is_int($this->value) ? IntegerMath::negate($this->value) : -$this->value);
     }
 
+    /** @throws NumberOverflowException */
     public function abs(): self
     {
         return new self(is_int($this->value) ? IntegerMath::abs($this->value) : abs($this->value));
     }
 
+    /** @throws NumberDomainException */
     public function sqrt(): self
     {
         return new self(FloatMath::sqrt($this->value));
@@ -96,6 +112,7 @@ final readonly class Number implements \Stringable, \JsonSerializable
         return new self(FloatMath::cbrt($this->value));
     }
 
+    /** @throws NumberOverflowException */
     public function round(int $precision = 0, \RoundingMode $mode = \RoundingMode::HalfAwayFromZero): self
     {
         return new self(is_int($this->value)
@@ -119,11 +136,14 @@ final readonly class Number implements \Stringable, \JsonSerializable
         return $this->value < 0 ? $this->ceil() : $this->floor();
     }
 
+    /** @return -1|0|1
+     * @throws InvalidNumberException */
     public function compareTo(int|float|self $other): int
     {
         return NumericComparator::compare($this->value, self::unwrap($other));
     }
 
+    /** @throws InvalidNumberException */
     public function equals(int|float|self $other): bool
     {
         return $this->compareTo($other) === 0;
@@ -139,6 +159,7 @@ final readonly class Number implements \Stringable, \JsonSerializable
     public function isNegative(): bool { return $this->value < 0; }
     public function sign(): int { return $this->value <=> 0; }
 
+    /** @throws InvalidNumberException|NumberOverflowException */
     public function toInt(): int { return NumberParser::parseInt($this->value); }
     public function toFloat(): float { return (float) $this->value; }
     public function jsonSerialize(): int|float { return $this->value; }
@@ -156,7 +177,9 @@ final readonly class Number implements \Stringable, \JsonSerializable
 
     public function __serialize(): array { return [NumericEncoding::encode($this->value)]; }
 
-    /** @param array<array-key, mixed> $data */
+    /** @param array<array-key, mixed> $data
+     * @throws InvalidNumberException
+     */
     public function __unserialize(array $data): void
     {
         if (!array_is_list($data) || count($data) !== 1) {

@@ -7,7 +7,7 @@ namespace Componenta\Number;
 use Componenta\Number\Exception\InvalidNumberException;
 use Componenta\Number\Exception\NumberOverflowException;
 
-/** Signed native integer conversion with explicit radix (2–36), no implicit prefixes. */
+/** Signed native integer conversion with explicit radix (2–36), no prefix interpretation. */
 final class BaseConverter
 {
     private const string DIGITS = '0123456789abcdefghijklmnopqrstuvwxyz';

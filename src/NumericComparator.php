@@ -52,6 +52,7 @@ final class NumericComparator
         return IntegerParity::of($value) === 1;
     }
 
+    /** @throws InvalidNumberException */
     public static function isMultipleOf(mixed $value, int|float|string $divisor): bool
     {
         return (new Divisor($divisor))->matches($value);

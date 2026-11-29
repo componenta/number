@@ -15,7 +15,7 @@ final class NumberParser
     private function __construct() {}
 
     /** Integer lexical forms remain integers; decimal/exponent forms are approximate floats.
-     * @throws NumberExceptionInterface
+     * @throws InvalidNumberException|NumberOverflowException
      */
     public static function parse(mixed $value): int|float
     {
@@ -41,7 +41,7 @@ final class NumberParser
     }
 
     /** Exact conversion of integral decimal values or represented integral floats.
-     * @throws NumberExceptionInterface
+     * @throws InvalidNumberException|NumberOverflowException
      */
     public static function parseInt(mixed $value): int
     {
@@ -130,7 +130,7 @@ final class NumberParser
     }
 
     /** Explicit approximate conversion to binary64; rejects overflow and nonzero underflow to zero.
-     * @throws NumberExceptionInterface
+     * @throws InvalidNumberException|NumberOverflowException
      */
     public static function parseFloat(mixed $value): float
     {

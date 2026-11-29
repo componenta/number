@@ -6,6 +6,7 @@ namespace Componenta\Number;
 
 use Componenta\Number\Exception\InvalidNumberException;
 use Componenta\Number\Exception\NumberDivisionByZeroException;
+use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\Internal\Binary64Arithmetic;
 use Componenta\Number\Internal\FloatDecimalString;
 
@@ -13,7 +14,9 @@ final class Percentage
 {
     private function __construct() {}
 
-    /** Approximate signed percentage of a finite number. */
+    /** Approximate signed percentage of a finite number.
+     * @throws InvalidNumberException|NumberOverflowException
+     */
     public static function of(float $value, float $percentage): float
     {
         FloatMath::requireFinite($value);
@@ -29,7 +32,9 @@ final class Percentage
         return self::recoverBoundary($result, $value, $percentage, 100.0);
     }
 
-    /** Approximate part as a percentage of total. */
+    /** Approximate part as a percentage of total.
+     * @throws InvalidNumberException|NumberDivisionByZeroException|NumberOverflowException
+     */
     public static function ratio(float $part, float $total): float
     {
         FloatMath::requireFinite($part);
@@ -62,6 +67,7 @@ final class Percentage
      * Floors count * percentage / 100 using the shortest decimal representation
      * of the finite float, without rounding a near-boundary value up or down.
      * Requires 0 <= percentage <= 100 and a non-negative count.
+     * @throws InvalidNumberException
      */
     public static function floorOf(int $count, float $percentage): int
     {

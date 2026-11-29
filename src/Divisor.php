@@ -55,7 +55,9 @@ final class Divisor
         return [NumericEncoding::encode($this->divisor)];
     }
 
-    /** @param array<array-key, mixed> $data */
+    /** @param array<array-key, mixed> $data
+     * @throws InvalidNumberException
+     */
     public function __unserialize(array $data): void
     {
         if (!array_is_list($data) || count($data) !== 1) {

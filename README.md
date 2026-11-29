@@ -81,7 +81,7 @@ All operands and results are native signed integers.
 | `factorial`, `fibonacci` | Nonnegative input; checked result. |
 | `round(int $value, int $precision = 0, RoundingMode $mode = RoundingMode::HalfAwayFromZero): int` | Exact decimal rounding with all eight native rounding modes; no float conversion. |
 
-Division by zero is distinct from overflow, including PHP_INT_MIN divided by -1. Intermediate integer arithmetic is never returned as a float.
+A zero divisor raises NumberDivisionByZeroException; PHP_INT_MIN divided by -1 raises NumberOverflowException. Integer remainder and modulo by -1 are valid even for PHP_INT_MIN. Intermediate integer arithmetic is never returned as a float.
 
 ### FloatMath
 
@@ -89,14 +89,14 @@ Division by zero is distinct from overflow, including PHP_INT_MIN divided by -1.
 
 ### Number
 
-An immutable native numeric value object with a public readonly `value` property. The constructor accepts int or finite float; `from(mixed $value): self` uses the strict parser. Arithmetic methods return immutable values; unchanged values may reuse the same instance.
+An immutable native numeric value object with a public readonly `value` property. The constructor accepts int or finite float; `from(mixed $value): self` returns an existing Number unchanged or uses the strict parser for native inputs. Binary operations accept another Number or a native scalar; they do not parse strings. Arithmetic methods return immutable values; unchanged values may reuse the same instance.
 
 - Arithmetic: `add`, `subtract`, `multiply`, `divide`, `integerDivide`, `remainder`, `modulo`, `power`, `negate`, `abs`, `sqrt`, `cbrt`.
 - Rounding: `round`, `floor`, `ceil`, `trunc`.
 - Comparison: `compareTo`, `equals`; predicates: `isInteger`, `isFloat`, `isIntegral`, `isEven`, `isOdd`, `isZero`, `isPositive`, `isNegative`, `sign`.
 - Conversion: `toInt`, `toFloat`, string and JSON serialization.
 
-Integer arithmetic uses IntegerMath; mixed arithmetic and ordinary division use FloatMath. Explicit conversions to float may lose precision. String conversion round-trips both the native numeric type and finite value through NumberParser::parse, including signed zero, independently of PHP precision settings. The exact spelling of equivalent decimal representations is not guaranteed. JSON serialization returns the native scalar and therefore follows the caller's JSON encoder settings, not an arbitrary-precision interchange format.
+Integer arithmetic uses IntegerMath; mixed arithmetic and ordinary division use FloatMath. Explicit conversions to float may lose precision. `toInt()` and integer-only division/modulo use the represented integer value, not the shortest decimal string used by `compareTo()` and `equals()`. For example, on 64-bit PHP the float `1000000000000000100.0` compares equal to the decimal integer `1000000000000000100`, but represents the exact integer `1000000000000000128`. Decimal equality is not a guarantee of identical integer conversion or identical arithmetic. String conversion round-trips both the native numeric type and finite value through NumberParser::parse, including signed zero, independently of PHP precision settings. The exact spelling of equivalent decimal representations is not guaranteed. JSON serialization returns the native scalar and therefore follows the caller's JSON encoder settings, not an arbitrary-precision interchange format.
 
 ### Ranges and sequences
 
@@ -106,13 +106,13 @@ Integer arithmetic uses IntegerMath; mixed arithmetic and ordinary division use 
 
 ### BaseConverter and Percentage
 
-- `BaseConverter::parse(string $value, int $radix): int`, `format(int $value, int $radix): string`, `convert(string $value, int $fromRadix, int $toRadix): string`: exact signed integer conversion between bases 2 through 36 with overflow detection.
+- `BaseConverter::parse(string $value, int $radix): int`, `format(int $value, int $radix): string`, `convert(string $value, int $fromRadix, int $toRadix): string`: exact signed integer conversion between bases 2 through 36 with overflow detection. The explicit radix determines the entire permitted digit alphabet. No whitespace or radix prefix is interpreted; for example `0xFF` is invalid in base 16 but consists of valid digits in base 36.
 - `Percentage::of(float $value, float $percentage): float` and `ratio(float $part, float $total): float`: floating-point percentages. The internal binary64 arithmetic fallback resolves rounding near overflow and underflow, avoiding false overflow or a saturated finite result when the exact calculation rounds to infinity. Ordinary results remain approximate.
 - `Percentage::floorOf(int $count, float $percentage): int`: exact floor of the count times the canonical decimal percentage divided by 100. Requires a nonnegative count and a finite percentage between 0 and 100.
 
 ### Exceptions and invariants
 
-Catch `Componenta\Number\Exception\NumberExceptionInterface` for library-defined failures. Concrete exceptions distinguish invalid numbers, overflow, invalid mathematical domains and division by zero. PHP's call-site scalar coercion rules still apply to typed arguments; use the mixed-input parser for strict validation of arbitrary external values and enable strict types in calling code.
+Catch `Componenta\Number\Exception\NumberExceptionInterface` for library-defined failures. Concrete exceptions distinguish invalid numbers (`InvalidNumberException`), overflow or strict-parser nonzero underflow (`NumberOverflowException`), invalid mathematical domains (`NumberDomainException`) and division by zero (`NumberDivisionByZeroException`). Invalid inputs are distinct from nonrepresentable results. Each throwing public method documents its library exceptions. For `tryParse*` and `tryCompare`, invalid input produces null as documented; predicates on mixed inputs produce false on invalid values. `Divisor` construction rejects a zero or invalid divisor before any value is checked. NumericSequence may report a domain exception during lazy iteration rather than construction when a finite float step stops advancing. PHP's call-site scalar coercion rules still apply to typed arguments; use the mixed-input parser for strict validation of arbitrary external values and enable strict types in calling code.
 
 PHP object serialization of Number, Divisor, NumericRange and NumericSequence preserves the exact binary64 representation of floating-point fields, even when serialize_precision is reduced; native integers and strings retain their types. The serialized layout is internal, and earlier native-scalar payloads are still accepted. Constructors revalidate restored values and cached arithmetic state is never trusted. Do not deserialize untrusted PHP objects.
 

@@ -38,21 +38,25 @@ final class FloatMath
         return $value;
     }
 
+    /** @throws InvalidNumberException|NumberOverflowException */
     public static function add(float $a, float $b): float
     {
         return self::finiteResult(self::requireFinite($a) + self::requireFinite($b));
     }
 
+    /** @throws InvalidNumberException|NumberOverflowException */
     public static function subtract(float $a, float $b): float
     {
         return self::finiteResult(self::requireFinite($a) - self::requireFinite($b));
     }
 
+    /** @throws InvalidNumberException|NumberOverflowException */
     public static function multiply(float $a, float $b): float
     {
         return self::finiteResult(self::requireFinite($a) * self::requireFinite($b));
     }
 
+    /** @throws InvalidNumberException|NumberDivisionByZeroException|NumberOverflowException */
     public static function divide(float $a, float $b): float
     {
         self::requireFinite($a);
@@ -63,6 +67,7 @@ final class FloatMath
         return self::finiteResult($a / $b);
     }
 
+    /** @throws InvalidNumberException|NumberDivisionByZeroException */
     public static function remainder(float $a, float $b): float
     {
         self::requireFinite($a);
@@ -73,6 +78,7 @@ final class FloatMath
         return fmod($a, $b);
     }
 
+    /** @throws InvalidNumberException|NumberDomainException */
     public static function sqrt(float $value): float
     {
         self::requireFinite($value);
@@ -82,6 +88,7 @@ final class FloatMath
         return sqrt($value);
     }
 
+    /** @throws InvalidNumberException */
     public static function cbrt(float $value): float
     {
         self::requireFinite($value);
@@ -100,6 +107,7 @@ final class FloatMath
         return $value < 0.0 ? -$magnitude : $magnitude;
     }
 
+    /** @throws InvalidNumberException|NumberDomainException|NumberDivisionByZeroException|NumberOverflowException */
     public static function power(float $base, int|float $exponent): float
     {
         self::requireFinite($base);
@@ -126,6 +134,7 @@ final class FloatMath
      * then convert the result back to binary64. This supports subnormal values
      * and detects decimal rounding overflow instead of silently returning zero
      * or the unrounded input at extreme precisions.
+     * @throws InvalidNumberException|NumberOverflowException
      */
     public static function round(float $value, int $precision = 0, \RoundingMode $mode = \RoundingMode::HalfAwayFromZero): float
     {
@@ -159,7 +168,9 @@ final class FloatMath
         return self::finiteResult((float) (($sign < 0 ? '-' : '') . $quotient . 'e' . (-$precision)));
     }
 
-    /** Absolute tolerance >= 0; relative tolerance in [0, 1]. */
+    /** Absolute tolerance >= 0; relative tolerance in [0, 1].
+     * @throws InvalidNumberException
+     */
     public static function isApproximatelyEqual(
         float $a,
         float $b,
@@ -198,7 +209,9 @@ final class FloatMath
         return Binary64Arithmetic::isWithinTolerance($a, $b, $absoluteTolerance, $relativeTolerance);
     }
 
-    /** Interpolation within [0, 1], with exact endpoint selection. */
+    /** Interpolation within [0, 1], with exact endpoint selection.
+     * @throws InvalidNumberException|NumberDomainException
+     */
     public static function lerp(float $start, float $end, float $position): float
     {
         self::requireFinite($start);
@@ -245,7 +258,9 @@ final class FloatMath
             ? Binary64Arithmetic::lerp($start, $end, $position) : $result;
     }
 
-    /** Maps an inclusive, strictly increasing source interval to either target direction. */
+    /** Maps an inclusive, strictly increasing source interval to either target direction.
+     * @throws InvalidNumberException|NumberDomainException
+     */
     public static function map(float $value, float $fromMin, float $fromMax, float $toMin, float $toMax): float
     {
         foreach ([$value, $fromMin, $fromMax, $toMin, $toMax] as $number) {
@@ -358,7 +373,9 @@ final class FloatMath
         return ($a * $b) / $c;
     }
 
-    /** Euclidean distance; exact boundary recovery avoids false overflow. */
+    /** Euclidean distance; exact boundary recovery avoids false overflow.
+     * @throws InvalidNumberException|NumberOverflowException
+     */
     public static function distance2D(float $x1, float $y1, float $x2, float $y2): float
     {
         self::requireFinite($x1);
@@ -372,7 +389,9 @@ final class FloatMath
             : self::finiteResult($result);
     }
 
-    /** Euclidean distance in three dimensions; rounds only once at sensitive boundaries. */
+    /** Euclidean distance in three dimensions; rounds only once at sensitive boundaries.
+     * @throws InvalidNumberException|NumberOverflowException
+     */
     public static function distance3D(float $x1, float $y1, float $z1, float $x2, float $y2, float $z2): float
     {
         // Validate every input before a coordinate operation can overflow.

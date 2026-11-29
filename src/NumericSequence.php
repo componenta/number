@@ -27,16 +27,20 @@ final readonly class NumericSequence implements \IteratorAggregate
         }
     }
 
+    /** @throws InvalidNumberException */
     public static function integers(int $start, int $end, int $step = 1): self
     {
         return new self($start, $end, $step);
     }
 
+    /** @throws InvalidNumberException */
     public static function floats(float $start, float $end, float $step = 1.0): self
     {
         return new self($start, $end, $step);
     }
 
+    /** @return \Generator<int, int|float>
+     * @throws NumberDomainException If a floating-point step ceases to advance before the endpoint. */
     public function getIterator(): \Generator
     {
         $value = $this->start;
@@ -75,7 +79,9 @@ final readonly class NumericSequence implements \IteratorAggregate
         ];
     }
 
-    /** @param array<array-key, mixed> $data */
+    /** @param array<array-key, mixed> $data
+     * @throws InvalidNumberException
+     */
     public function __unserialize(array $data): void
     {
         if (!array_is_list($data) || count($data) !== 3) {
