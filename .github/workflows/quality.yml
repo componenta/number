@@ -30,6 +30,7 @@ jobs:
       - run: php -d serialize_precision=3 tools/verify.php
       - run: php -d disable_functions=ini_get,ini_set tools/verify.php
       - run: php tools/verify_precision.php 2000
+      - run: python3 tools/verify_long_decimals.py --samples 100
       - run: python3 tools/verify_float_rounding.py --samples 2000
       - run: python3 tools/verify_affine.py --samples 500
       - run: python3 tools/verify_percentage_boundaries.py --samples 100
@@ -122,6 +123,7 @@ jobs:
           php -d serialize_precision=3 tools/verify.php
           php -d disable_functions=ini_get,ini_set tools/verify.php
           php tools/verify_precision.php 2000
+          python3 tools/verify_long_decimals.py --samples 100
           python3 tools/verify_float_rounding.py --samples 2000
           python3 tools/verify_affine.py --samples 500
           python3 tools/verify_percentage_boundaries.py --samples 100

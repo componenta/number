@@ -76,9 +76,11 @@ final class Divisor
 
     private function acceptFloat(float $value): bool
     {
-        $divisor = (float) $this->divisor;
+        // The strict parser also handles large decimal coefficients
+        // whose exponents compensate them before binary64 conversion.
+        $divisor = NumberParser::tryParseFloat($this->divisor);
 
-        if (!is_finite($divisor) || $divisor == 0.0) {
+        if ($divisor === null || $divisor == 0.0) {
             return false;
         }
 

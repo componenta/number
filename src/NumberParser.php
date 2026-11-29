@@ -12,6 +12,11 @@ use Componenta\Number\Internal\NumericValueComparator;
 /** Decimal parser; never interprets a leading zero as octal. */
 final class NumberParser
 {
+    // Binary64 rounding midpoints have fewer than 800 significant decimal
+    // digits, including the zero/subnormal and finite/infinite boundaries.
+    private const int ROUNDING_SIGNIFICANT_DIGITS = 800;
+    private const int LONG_FLOAT_INPUT_LENGTH = 1024;
+
     private function __construct() {}
 
     /** Integer lexical forms remain integers; decimal/exponent forms are approximate floats.
@@ -134,6 +139,10 @@ final class NumberParser
      */
     public static function parseFloat(mixed $value): float
     {
+        if (is_string($value) && strlen($value) > self::LONG_FLOAT_INPUT_LENGTH) {
+            return self::parseLongFloat($value);
+        }
+
         if (!NumericComparator::isNumeric($value)) {
             throw new InvalidNumberException('Expected a finite decimal number.');
         }
@@ -142,6 +151,58 @@ final class NumberParser
             throw new NumberOverflowException('Value exceeds the finite float range.');
         }
         if ($result == 0.0 && is_string($value) && NumericComparator::compare($value, 0) !== 0) {
+            throw new NumberOverflowException('Nonzero decimal underflows to zero.');
+        }
+        return $result;
+    }
+
+    /**
+     * Normalize before native conversion so a large coefficient or fraction
+     * cannot cancel against a clamped native decimal exponent.
+     *
+     * @throws InvalidNumberException|NumberOverflowException
+     */
+    private static function parseLongFloat(string $value): float
+    {
+        $normalized = NumericValueComparator::normalize($value);
+        if ($normalized === null) {
+            throw new InvalidNumberException('Expected a finite decimal number.');
+        }
+        [$sign, $digits, [$orderSign, $orderMagnitude]] = $normalized;
+
+        if ($sign === 0) {
+            return str_starts_with(ltrim($value, " \t\n\r\v\f"), '-') ? -0.0 : 0.0;
+        }
+
+        // A nonzero normalized decimal with order above 309 overflows;
+        // order below -323 is below half of the smallest subnormal.
+        // Compare magnitudes before narrowing an arbitrary decimal exponent.
+        if ($orderSign > 0 && self::compareMagnitude($orderMagnitude, '309') > 0) {
+            throw new NumberOverflowException('Value exceeds the finite float range.');
+        }
+        if ($orderSign < 0 && self::compareMagnitude($orderMagnitude, '323') > 0) {
+            throw new NumberOverflowException('Nonzero decimal underflows to zero.');
+        }
+        $order = $orderSign * (int) $orderMagnitude;
+
+        // Every exact binary64 rounding midpoint is a dyadic with at most
+        // 54 significant binary bits and denominator at most 2^1075
+        // (or is an integer of at most 309 decimal digits).
+        // Thus no midpoint has 800 significant decimal digits. Retain
+        // a sticky nonzero digit after that prefix to stay on the same
+        // side of every rounding boundary, including a distant tail
+        // just above an exact midpoint.
+        $limit = self::ROUNDING_SIGNIFICANT_DIGITS;
+        if (strlen($digits) > $limit) {
+            $sticky = strspn($digits, '0', $limit) !== strlen($digits) - $limit;
+            $digits = substr($digits, 0, $limit) . ($sticky ? '1' : '');
+        }
+
+        $result = (float) (($sign < 0 ? '-' : '') . $digits[0] . '.' . substr($digits, 1) . 'e' . ($order - 1));
+        if (!is_finite($result)) {
+            throw new NumberOverflowException('Value exceeds the finite float range.');
+        }
+        if ($result == 0.0) {
             throw new NumberOverflowException('Nonzero decimal underflows to zero.');
         }
         return $result;
