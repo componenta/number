@@ -129,4 +129,30 @@ check(F::round(5e-324,323,RoundingMode::HalfAwayFromZero),1e-323,'minimum subnor
 check(F::round(1.25,PHP_INT_MAX),1.25,'extreme fine precision');
 throws(fn()=>F::round(1.0,-309,RoundingMode::AwayFromZero),NumberOverflowException::class,'float rounding overflow');
 throws(fn()=>F::round(PHP_FLOAT_MAX,-308),NumberOverflowException::class,'max float rounds outside range');
-printf("PHP %s: %d independent checks passed.\n",PHP_VERSION,$checks);
+// Run the extended independent decimal and native-width oracles without
+// Composer as well. This is the same committed data consumed by Pest.
+$extended = $fixture('extended-numeric-oracle');
+foreach ($extended['decimal'] as [$a,$b,$order,$divisible,$parity,$int32,$int64]) {
+    $expected = PHP_INT_SIZE === 8 ? $int64 : $int32;
+    $divisor = new Divisor($b);
+    check(N::compare($a,$b),$order,'extended decimal ordering');
+    check(N::compare($b,$a),-$order,'extended reverse decimal ordering');
+    check($divisor->matches($a),$divisible,'extended divisibility');
+    check($divisor->matches($a),$divisible,'extended prepared divisibility');
+    check(N::isIntegral($a),$parity !== null,'extended integrality');
+    check(N::isEven($a),$parity === 0,'extended parity even');
+    check(N::isOdd($a),$parity === 1,'extended parity odd');
+    check(P::tryParseInt($a),$expected === null ? null : (int)$expected,'extended integer parsing');
+}
+foreach ($extended['rounding'][PHP_INT_SIZE*8] as [$value,$precision,$mode,$expected]) {
+    $operation = static fn () => I::round((int)$value,$precision,constant('RoundingMode::'.$mode));
+    if ($expected === null) {
+        throws($operation,NumberOverflowException::class,'extended integer rounding overflow');
+    } else {
+        check($operation(),(int)$expected,'extended integer rounding');
+    }
+}
+foreach ($extended['percentage'][PHP_INT_SIZE*8] as [$count,$percentage,$expected]) {
+    check(Percentage::floorOf((int)$count,(float)$percentage),(int)$expected,'extended percentage floor');
+}
+printf("PHP %s (%d-bit): %d independent checks passed.\n",PHP_VERSION,PHP_INT_SIZE*8,$checks);

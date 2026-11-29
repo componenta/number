@@ -8,13 +8,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: number-quality-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   tests:
     runs-on: ubuntu-latest
+    concurrency:
+      group: number-tests-${{ github.ref }}-${{ matrix.php }}
+      cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:
@@ -30,6 +29,7 @@ jobs:
       - run: php tools/verify.php
       - run: php -d serialize_precision=3 tools/verify.php
       - run: php -d disable_functions=ini_get,ini_set tools/verify.php
+      - run: php tools/verify_precision.php 2000
       - run: python3 tools/verify_float_rounding.py --samples 2000
       - run: python3 tools/verify_affine.py --samples 500
       - run: python3 tools/verify_percentage_boundaries.py --samples 100
@@ -46,6 +46,9 @@ jobs:
 
   analysis:
     runs-on: ubuntu-latest
+    concurrency:
+      group: number-analysis-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -58,6 +61,9 @@ jobs:
 
   coverage:
     runs-on: ubuntu-latest
+    concurrency:
+      group: number-coverage-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -71,6 +77,9 @@ jobs:
           XDEBUG_MODE: coverage
   mutation:
     runs-on: ubuntu-latest
+    concurrency:
+      group: number-mutation-${{ github.ref }}
+      cancel-in-progress: false
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -83,3 +92,38 @@ jobs:
       - run: composer mutate
         env:
           XDEBUG_MODE: coverage
+
+  native-32-bit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: number-native-32-bit-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pull official 32-bit PHP CLI
+        run: docker pull --platform linux/386 php:8.4.28-cli-trixie
+      - name: Execute independent contracts on actual 32-bit PHP
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/php32-bin"
+          cat > "$RUNNER_TEMP/php32-bin/php" <<'SH'
+          #!/usr/bin/env bash
+          exec docker run --rm --platform linux/386 --network none -i \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" \
+            -w "$GITHUB_WORKSPACE" php:8.4.28-cli-trixie php "$@"
+          SH
+          chmod +x "$RUNNER_TEMP/php32-bin/php"
+          export PATH="$RUNNER_TEMP/php32-bin:$PATH"
+          php -r 'if (PHP_INT_SIZE !== 4) { throw new RuntimeException("Expected actual 32-bit PHP"); } echo PHP_VERSION," (",PHP_INT_SIZE*8,"-bit)",PHP_EOL;'
+          php tools/verify.php
+          php -d serialize_precision=3 tools/verify.php
+          php -d disable_functions=ini_get,ini_set tools/verify.php
+          php tools/verify_precision.php 2000
+          python3 tools/verify_float_rounding.py --samples 2000
+          python3 tools/verify_affine.py --samples 500
+          python3 tools/verify_percentage_boundaries.py --samples 100
+          python3 tools/verify_tolerance.py --samples 500
+          python3 tools/verify_distance.py --samples 100
+          python3 tools/verify_cbrt.py --samples 1000
+          python3 tools/verify_divisibility.py --samples 2000
