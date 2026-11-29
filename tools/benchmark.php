@@ -39,6 +39,9 @@ $subjects = [
     'canonical decimal float rounding' => static fn () => FloatMath::round(1.255,2),
     'integer decimal rounding' => static fn () => IntegerMath::round(1255,-2),
     'map finite interval' => static fn () => FloatMath::map(2.5,0,10,0,1),
+    'lerp normal' => static fn () => FloatMath::lerp(10.0,30.0,0.25),
+    'lerp centered midpoint' => static fn () => FloatMath::lerp(-1.0,1.0,0.5),
+    'lerp cancellation fallback' => static fn () => FloatMath::lerp(-1.0,2.0,1/3),
     'floor percentage at native maximum' => static fn () => Percentage::floorOf(PHP_INT_MAX,29.5),
     'value-object arithmetic' => static fn (int $i) => (new Number($i))->add(456)->value,
     'iterate 100 integers' => static function (): int {

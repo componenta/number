@@ -195,15 +195,10 @@ final class FloatMath
         if ($position < 0.0 || $position > 1.0) {
             throw new NumberDomainException('Interpolation position must be in [0, 1].');
         }
-        $result = self::interpolate($start, $end, $position);
-        if ($position === 0.0 || $position === 1.0 || ($start === -$end && $position === 0.5)) {
-            return $result;
-        }
-        return self::needsExactAffine($start, $end, $result)
-            ? AffineFloat::lerp($start, $end, $position) : $result;
+        return self::interpolate($start, $end, $position, true);
     }
 
-    private static function interpolate(float $start, float $end, float $position): float
+    private static function interpolate(float $start, float $end, float $position, bool $recover): float
     {
         if ($position === 0.0) {
             return $start;
@@ -215,18 +210,27 @@ final class FloatMath
             return $start;
         }
         if ($start === -$end) {
-            return $position === 0.5 ? 0.0 : $end * (2.0 * $position - 1.0);
+            if ($position === 0.5) {
+                return 0.0;
+            }
+            $result = $end * (2.0 * $position - 1.0);
+            return $recover && abs($result) < PHP_FLOAT_MIN
+                ? AffineFloat::lerp($start, $end, $position) : $result;
         }
         if (($start < 0.0) !== ($end < 0.0)) {
-            return self::finiteResult((1.0 - $position) * $start + $position * $end);
+            $result = self::finiteResult((1.0 - $position) * $start + $position * $end);
+            return $recover && self::needsExactAffine($start, $end, $result)
+                ? AffineFloat::lerp($start, $end, $position) : $result;
         }
+
         // Evaluate from the nearer endpoint to avoid cancellation when the
         // endpoints have very different magnitudes.
         $interpolated = $position <= 0.5
             ? $start + ($end - $start) * $position
             : $end + ($start - $end) * (1.0 - $position);
-
-        return min(max($start, $end), max(min($start, $end), $interpolated));
+        $result = min(max($start, $end), max(min($start, $end), $interpolated));
+        return $recover && abs($result) < PHP_FLOAT_MIN
+            ? AffineFloat::lerp($start, $end, $position) : $result;
     }
 
     /** Maps an inclusive, strictly increasing source interval to either target direction. */
@@ -305,7 +309,7 @@ final class FloatMath
     {
         $fraction = $distance / $width;
         if ($fraction >= PHP_FLOAT_MIN || $distance === 0.0) {
-            return self::interpolate($start, $end, $fraction);
+            return self::interpolate($start, $end, $fraction, false);
         }
 
         // A subnormal (or zero) fraction may become significant when

@@ -45,6 +45,15 @@ final class NumberBench
     public function benchFloatRound(): void { FloatMath::round(1.255,2); }
     public function benchIntegerRound(): void { IntegerMath::round(1255,-2); }
     public function benchMap(): void { FloatMath::map(2.5,0,10,0,1); }
+    public function benchLerp(): void { FloatMath::lerp(10.0,30.0,0.25); }
+    public function benchCenteredMidpoint(): void { FloatMath::lerp(-1.0,1.0,0.5); }
+    #[Bench\Revs(100)]
+    public function benchLerpCancellation(): void { FloatMath::lerp(-1.0,2.0,1/3); }
+    #[Bench\Revs(100)]
+    public function benchMapCancellation(): void
+    {
+        FloatMath::map(1.0,-(2.0**900),2.0**901,-(2.0**800),2.0**801);
+    }
     public function benchPercentage(): void { Percentage::floorOf(PHP_INT_MAX,29.5); }
     public function benchObjectArithmetic(): void { (new Number(123))->add(456); }
     public function benchIntegerSequence(): void
