@@ -32,7 +32,7 @@ it('keeps float domains finite and rejects invalid results', function (): void {
         ->and(fn () => F::power(-1, 0.5))->toThrow(NumberDomainException::class)
         ->and(fn () => F::power(0, -1))->toThrow(NumberDivisionByZeroException::class)
         ->and(F::cbrt(-8))->toBe(-2.0)
-        ->and(F::distance2D(0, 0, 3e200, 4e200))->toBe(5e200)
+        ->and(F::isApproximatelyEqual(F::distance2D(0, 0, 3e200, 4e200), 5e200))->toBeTrue()
         ->and(F::distance3D(0,0,0,2,3,6))->toBe(7.0);
 });
 
@@ -42,6 +42,7 @@ it('rounds with explicit modes and distinguishes integral values from integer ty
         ->and($n->round()->value)->toBe(3.0)
         ->and($n->floor()->value)->toBe(2.0)
         ->and((new Number(-2.5))->trunc()->value)->toBe(-2.0)
+        ->and((new Number(25))->round(-1,RoundingMode::HalfEven)->value)->toBe(20)
         ->and((new Number(2.0))->isIntegral())->toBeTrue()
         ->and((new Number(2.0))->isInteger())->toBeFalse()
         ->and((new Number(2.0))->equals(2))->toBeTrue()

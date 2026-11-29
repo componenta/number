@@ -29,7 +29,7 @@ it('rejects unsupported values without coercion', function (mixed $value): void 
         ->and(N::tryCompare($value, 0))->toBeNull()
         ->and(N::isIntegral($value))->toBeFalse()
         ->and((new Divisor(1))->matches($value))->toBeFalse();
-})->with([null, true, false, [], NAN, INF, -INF, '', '0x10', '42abc', "42\0", '1e', '.']);
+})->with([[null], [true], [false], [[]], [NAN], [INF], [-INF], [''], ['0x10'], ['42abc'], ["42\0"], ['1e'], ['.']]);
 
 it('distinguishes exact and approximate divisibility', function (): void {
     $d = new Divisor('0.1');
@@ -62,4 +62,21 @@ it('rejects invalid percentage arguments', function (): void {
     expect(fn () => Percentage::floorOf(-1, 20))->toThrow(InvalidNumberException::class)
         ->and(fn () => Percentage::floorOf(10, NAN))->toThrow(InvalidNumberException::class)
         ->and(fn () => Percentage::floorOf(10, 101))->toThrow(InvalidNumberException::class);
+});
+
+it('restores prepared divisors without trusting cached arithmetic', function (): void {
+    $d = new Divisor('0.125');
+    expect($d->matches('0.375'))->toBeTrue();
+    $copy = unserialize(serialize($d));
+    expect($copy->divisor)->toBe('0.125')
+        ->and($copy->matches('0.375'))->toBeTrue()
+        ->and($copy->matches('0.376'))->toBeFalse();
+});
+
+it('calculates approximate percentages without avoidable intermediate overflow', function (): void {
+    expect(Percentage::of(PHP_FLOAT_MAX,100.0))->toBe(PHP_FLOAT_MAX)
+        ->and(Percentage::of(-200,25))->toBe(-50.0)
+        ->and(Percentage::ratio(PHP_FLOAT_MAX,PHP_FLOAT_MAX))->toBe(100.0)
+        ->and(Percentage::ratio(1,4))->toBe(25.0)
+        ->and(fn () => Percentage::ratio(1,0))->toThrow(\Componenta\Number\Exception\NumberDivisionByZeroException::class);
 });

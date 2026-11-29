@@ -13,7 +13,7 @@ it('parses decimal syntax without legacy octal or coercion', function (mixed $in
 it('rejects malformed input', function (mixed $input): void {
     expect(P::tryParse($input))->toBeNull()
         ->and(fn () => P::parse($input))->toThrow(InvalidNumberException::class);
-})->with([null,true,false,[],new stdClass(),'','1x','0xFF','1_000','1,2',"42\0",NAN,INF]);
+})->with([[null],[true],[false],[[]],[new stdClass()],[''],['1x'],['0xFF'],['1_000'],['1,2'],["42\0"],[NAN],[INF]]);
 
 it('keeps exact integral string conversions', function (): void {
     expect(P::parseInt('1.2500e2'))->toBe(125)
@@ -48,4 +48,14 @@ it('round trips every radix and both signed integer limits', function (): void {
         ->and(fn () => B::parse('0xFF',16))->toThrow(InvalidNumberException::class)
         ->and(fn () => B::parse('1',37))->toThrow(InvalidNumberException::class)
         ->and(fn () => B::parse((string)PHP_INT_MAX.'0',10))->toThrow(NumberOverflowException::class);
+});
+
+it('parses exact exponent and fraction forms at native limits', function (): void {
+    expect(P::parseInt((string)PHP_INT_MAX.'.000e0'))->toBe(PHP_INT_MAX)
+        ->and(P::parseInt((string)PHP_INT_MIN.'0e-1'))->toBe(PHP_INT_MIN)
+        ->and(P::parseInt('00010000e-4'))->toBe(1)
+        ->and(P::parseInt('-0.000'))->toBe(0)
+        ->and(P::tryParseInt('10001e-4'))->toBeNull()
+        ->and(P::tryParseInt((string)PHP_INT_MAX.'e1'))->toBeNull()
+        ->and(P::tryParseInt("42\0"))->toBeNull();
 });

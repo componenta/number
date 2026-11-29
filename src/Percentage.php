@@ -16,6 +16,12 @@ final class Percentage
     {
         FloatMath::requireFinite($value);
         FloatMath::requireFinite($percentage);
+        if ($percentage === 100.0) {
+            return $value;
+        }
+        if ($percentage === -100.0) {
+            return -$value;
+        }
         return FloatMath::finiteResult(abs($value) >= abs($percentage)
             ? ($value / 100.0) * $percentage : $value * ($percentage / 100.0));
     }

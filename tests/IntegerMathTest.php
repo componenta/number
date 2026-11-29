@@ -61,3 +61,27 @@ it('handles integer limits and mathematical identities', function (): void {
         ->and(fn () => M::modulo(1,0))->toThrow(NumberDivisionByZeroException::class)
         ->and(fn () => M::checkedPower(2,-1))->toThrow(NumberDomainException::class);
 });
+
+it('rounds integer magnitudes without converting to float', function (int $value, RoundingMode $mode, int $expected): void {
+    expect(M::round($value,-1,$mode))->toBe($expected);
+})->with([
+    [15,RoundingMode::HalfAwayFromZero,20], [-15,RoundingMode::HalfAwayFromZero,-20],
+    [15,RoundingMode::HalfTowardsZero,10], [-15,RoundingMode::HalfTowardsZero,-10],
+    [15,RoundingMode::HalfEven,20], [25,RoundingMode::HalfEven,20],
+    [15,RoundingMode::HalfOdd,10], [25,RoundingMode::HalfOdd,30],
+    [-19,RoundingMode::TowardsZero,-10], [-11,RoundingMode::AwayFromZero,-20],
+    [-11,RoundingMode::NegativeInfinity,-20], [-11,RoundingMode::PositiveInfinity,-10],
+    [11,RoundingMode::NegativeInfinity,10], [11,RoundingMode::PositiveInfinity,20],
+    [14,RoundingMode::HalfAwayFromZero,10], [16,RoundingMode::HalfTowardsZero,20],
+]);
+
+it('handles huge precisions and overflow in integer rounding', function (): void {
+    expect(M::round(PHP_INT_MAX,0))->toBe(PHP_INT_MAX)
+        ->and(M::round(PHP_INT_MIN,1))->toBe(PHP_INT_MIN)
+        ->and(M::round(50,-2,RoundingMode::HalfEven))->toBe(0)
+        ->and(M::round(-50,-2,RoundingMode::HalfOdd))->toBe(-100)
+        ->and(M::round(42,PHP_INT_MIN))->toBe(0)
+        ->and(fn () => M::round(42,PHP_INT_MIN,RoundingMode::AwayFromZero))->toThrow(NumberOverflowException::class)
+        ->and(fn () => M::round(PHP_INT_MAX,-1,RoundingMode::PositiveInfinity))->toThrow(NumberOverflowException::class)
+        ->and(fn () => M::round(PHP_INT_MIN,-1,RoundingMode::NegativeInfinity))->toThrow(NumberOverflowException::class);
+});

@@ -173,6 +173,58 @@ final class IntegerMath
         return $b;
     }
 
+    /** Round exactly to a decimal power, preserving int or throwing on overflow.
+     * @throws NumberOverflowException
+     */
+    public static function round(int $value, int $precision = 0, \RoundingMode $mode = \RoundingMode::HalfAwayFromZero): int
+    {
+        if ($value === 0 || $precision >= 0) {
+            return $value;
+        }
+
+        $negative = $value < 0;
+        $digits = ltrim((string) $value, '-');
+        $length = strlen($digits);
+        if ($precision < -$length) {
+            // Also handles PHP_INT_MIN precision without negating it.
+            $quotient = 0;
+            $half = -1;
+        } else {
+            $places = -$precision;
+            $split = $length - $places;
+            $quotient = (int) substr($digits, 0, $split);
+            $tail = substr($digits, $split);
+            if (strspn($tail, '0') === $places) {
+                return $value;
+            }
+            $half = $tail[0] <=> '5';
+            if ($half === 0 && strspn($tail, '0', 1) !== $places - 1) {
+                $half = 1;
+            }
+        }
+
+        $increment = match ($mode) {
+            \RoundingMode::TowardsZero => false,
+            \RoundingMode::AwayFromZero => true,
+            \RoundingMode::NegativeInfinity => $negative,
+            \RoundingMode::PositiveInfinity => !$negative,
+            \RoundingMode::HalfAwayFromZero => $half >= 0,
+            \RoundingMode::HalfTowardsZero => $half > 0,
+            \RoundingMode::HalfEven => $half > 0 || ($half === 0 && $quotient % 2 === 1),
+            \RoundingMode::HalfOdd => $half > 0 || ($half === 0 && $quotient % 2 === 0),
+        };
+        if ($increment) {
+            ++$quotient;
+        }
+        if ($quotient === 0) {
+            return 0;
+        }
+        if ($precision < -$length) {
+            throw new NumberOverflowException('Rounded integer exceeds the native range.');
+        }
+        return NumberParser::parseInt(($negative ? '-' : '') . $quotient . str_repeat('0', -$precision));
+    }
+
     private static function checked(int|float $result): int
     {
         if (!is_int($result)) {

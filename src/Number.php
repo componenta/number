@@ -97,8 +97,9 @@ final readonly class Number implements \Stringable, \JsonSerializable
 
     public function round(int $precision = 0, \RoundingMode $mode = \RoundingMode::HalfAwayFromZero): self
     {
-        return is_int($this->value) && $precision >= 0
-            ? $this : new self(FloatMath::round($this->value, $precision, $mode));
+        return new self(is_int($this->value)
+            ? IntegerMath::round($this->value, $precision, $mode)
+            : FloatMath::round($this->value, $precision, $mode));
     }
 
     public function floor(): self

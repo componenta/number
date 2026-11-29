@@ -49,6 +49,19 @@ final class Divisor
         return $this->matches($value) || (is_float($value) && is_finite($value) && $this->acceptFloat($value));
     }
 
+    public function __serialize(): array
+    {
+        return [$this->divisor];
+    }
+
+    public function __unserialize(array $data): void
+    {
+        if (!array_is_list($data) || count($data) !== 1 || !NumericValueComparator::isValid($data[0])) {
+            throw new InvalidNumberException('Invalid serialized divisor.');
+        }
+        $this->__construct($data[0]);
+    }
+
     private function acceptFloat(float $value): bool
     {
         $divisor = (float) $this->divisor;

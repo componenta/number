@@ -25,7 +25,7 @@ final class NumberParser
         if (is_float($value)) {
             return self::parseFloat($value);
         }
-        if (!is_string($value) || !NumericValueComparator::isValid($value)) {
+        if (!is_string($value)) {
             throw new InvalidNumberException('Expected a decimal number.');
         }
         return strpbrk($value, '.eE') === false ? self::parseInt($value) : self::parseFloat($value);
@@ -57,9 +57,20 @@ final class NumberParser
             }
             return (int) $value;
         }
-        if (!is_string($value) || !NumericComparator::isIntegral($value)) {
+        if (!is_string($value)) {
             throw new InvalidNumberException('Expected an integral decimal value.');
         }
+
+        // Fast path for integer lexemes; strip only PHP numeric whitespace.
+        $lexeme = trim($value, " \t\n\r\v\f");
+        if ($lexeme !== '') {
+            $offset = ($lexeme[0] === '+' || $lexeme[0] === '-') ? 1 : 0;
+            $length = strlen($lexeme);
+            if ($length > $offset && strspn($lexeme, '0123456789', $offset) === $length - $offset) {
+                return self::fromMagnitude(substr($lexeme, $offset), $lexeme[0] === '-');
+            }
+        }
+
         $normalized = NumericValueComparator::normalize($value);
         if ($normalized === null) {
             throw new InvalidNumberException('Expected an integral decimal value.');
@@ -68,18 +79,45 @@ final class NumberParser
         if ($sign === 0) {
             return 0;
         }
-        if (NumericComparator::compare($value, PHP_INT_MIN) < 0
-            || NumericComparator::compare($value, PHP_INT_MAX) > 0) {
+
+        if ($scaleSign < 0) {
+            $length = strlen($digits);
+            if (self::compareMagnitude($scaleMagnitude, (string) $length) >= 0) {
+                throw new InvalidNumberException('Expected an integral decimal value.');
+            }
+            $scale = (int) $scaleMagnitude;
+            if (strspn($digits, '0', $length - $scale, $scale) !== $scale) {
+                throw new InvalidNumberException('Expected an integral decimal value.');
+            }
+            $digits = substr($digits, 0, $length - $scale);
+        } elseif ($scaleSign > 0) {
+            // Never expand an unbounded exponent.
+            $remaining = strlen((string) PHP_INT_MAX) - strlen($digits);
+            if ($remaining < 0 || self::compareMagnitude($scaleMagnitude, (string) $remaining) > 0) {
+                throw new NumberOverflowException('Value exceeds the native integer range.');
+            }
+            $digits .= str_repeat('0', (int) $scaleMagnitude);
+        }
+        return self::fromMagnitude($digits, $sign < 0);
+    }
+
+    /** Convert decimal magnitude after lexical/integrality validation. */
+    private static function fromMagnitude(string $digits, bool $negative): int
+    {
+        $digits = ltrim($digits, '0');
+        if ($digits === '') {
+            return 0;
+        }
+        $limit = $negative ? substr((string) PHP_INT_MIN, 1) : (string) PHP_INT_MAX;
+        if (self::compareMagnitude($digits, $limit) > 0) {
             throw new NumberOverflowException('Value exceeds the native integer range.');
         }
-        // Integrality and range imply the scale fits int and any appended zeros are bounded.
-        $scale = (int) $scaleMagnitude;
-        if ($scaleSign < 0) {
-            $digits = substr($digits, 0, strlen($digits) - $scale);
-        } elseif ($scaleSign > 0) {
-            $digits .= str_repeat('0', $scale);
-        }
-        return (int) (($sign < 0 ? '-' : '') . $digits);
+        return (int) (($negative ? '-' : '') . $digits);
+    }
+
+    private static function compareMagnitude(string $a, string $b): int
+    {
+        return (strlen($a) <=> strlen($b)) ?: (strcmp($a, $b) <=> 0);
     }
 
     public static function tryParseInt(mixed $value): ?int
