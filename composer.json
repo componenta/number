@@ -1,0 +1,28 @@
+{
+    "name": "componenta/number",
+    "description": "Strict numeric parsing, comparison and checked arithmetic for PHP.",
+    "license": "MIT",
+    "type": "library",
+    "require": {
+        "php": "^8.4"
+    },
+    "require-dev": {
+        "pestphp/pest": "^3.8 || ^4.0",
+        "phpbench/phpbench": "^1.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "Componenta\\Number\\": "src/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        },
+        "sort-packages": true
+    },
+    "scripts": {
+        "test": "pest",
+        "bench": "phpbench run --report=aggregate"
+    }
+}

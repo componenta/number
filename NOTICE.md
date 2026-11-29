@@ -1,0 +1,1 @@
+Exact numeric comparison, divisibility, parity, float rendering and percentage-floor algorithms adapted from componenta/filter, revision 85f45c03f53a749be8373bd9faec3333e76cfc51. Independently generated decimal test vectors are retained from the same revision. Copyright (c) 2024 Componenta; MIT, see LICENSE.
