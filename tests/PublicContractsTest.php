@@ -226,3 +226,76 @@ it('clamps native integers at both limits and mixed decimal bounds without chang
         ->and((new R('0.1000000000000000000001','0.1000000000000000000003'))->clamp('0.1000000000000000000002'))->toBe('0.1000000000000000000002')
         ->and((new R('1e999','2e999'))->clamp('3e999'))->toBe('2e999');
 });
+
+
+it('preserves floating-point object fields bit-for-bit under low serialization precision', function (): void {
+    $previous = ini_get('serialize_precision');
+    try {
+        foreach (['-1','3','0','17'] as $precision) {
+            ini_set('serialize_precision',$precision);
+            foreach ([-0.0,0.0,1.23456789,-1.23456789,5e-324,PHP_FLOAT_MIN,PHP_FLOAT_MAX] as $value) {
+                $copy = unserialize(serialize(new Number($value)), ['allowed_classes'=>[Number::class]]);
+                expect($copy->isFloat())->toBeTrue()
+                    ->and(pack('E',$copy->value))->toBe(pack('E',$value))
+                    ->and(pack('E',(float)(string)new Number($value)))->toBe(pack('E',$value));
+            }
+            $range = unserialize(serialize(new R(1.2345678,1.234568,false,false)), ['allowed_classes'=>[R::class]]);
+            expect(pack('E',$range->minimum))->toBe(pack('E',1.2345678))
+                ->and(pack('E',$range->maximum))->toBe(pack('E',1.234568))
+                ->and($range->contains(1.2345679))->toBeTrue()
+                ->and($range->contains(1.2345678))->toBeFalse();
+
+            $divisor = new Divisor(0.123456789);
+            $divisor->matches('0.246913578');
+            $copy = unserialize(serialize($divisor), ['allowed_classes'=>[Divisor::class]]);
+            expect(pack('E',$copy->divisor))->toBe(pack('E',0.123456789))
+                ->and($copy->matches('0.246913578'))->toBeTrue()
+                ->and($copy->matches('0.246'))->toBeFalse();
+
+            $sequence = S::floats(-0.0,0.4,0.0123456789);
+            $copy = unserialize(serialize($sequence), ['allowed_classes'=>[S::class]]);
+            expect(pack('E',$copy->start))->toBe(pack('E',-0.0))
+                ->and(pack('E',$copy->end))->toBe(pack('E',0.4))
+                ->and(pack('E',$copy->step))->toBe(pack('E',0.0123456789))
+                ->and(iterator_to_array($copy))->toBe(iterator_to_array($sequence))
+                ->and(ini_get('serialize_precision'))->toBe($precision);
+        }
+    } finally {
+        ini_set('serialize_precision',(string)$previous);
+    }
+});
+
+it('rejects invalid encoded floating-point state and accepts previous native scalar payloads', function (): void {
+    foreach ([
+        ['float'=>'7ff0000000000000'], // infinity
+        ['float'=>'fff0000000000000'], // negative infinity
+        ['float'=>'7ff8000000000001'], // NaN
+        ['float'=>'zzzzzzzzzzzzzzzz'],
+        ['float'=>'000000000000000'],
+        ['float'=>'00000000000000000'],
+        ['float'=>1],
+        ['float'=>[]],
+        ['float'=>'3ff0000000000000','extra'=>true],
+        ['number'=>'3ff0000000000000'],
+        [],
+        new stdClass(),
+    ] as $encoded) {
+        $instance = (new ReflectionClass(Number::class))->newInstanceWithoutConstructor();
+        expect(fn () => $instance->__unserialize([$encoded]))->toThrow(InvalidNumberException::class);
+    }
+    $number = (new ReflectionClass(Number::class))->newInstanceWithoutConstructor();
+    $number->__unserialize([1.25]);
+    expect($number->value)->toBe(1.25);
+
+    $divisor = (new ReflectionClass(Divisor::class))->newInstanceWithoutConstructor();
+    $divisor->__unserialize(['0.125']);
+    expect($divisor->matches('0.375'))->toBeTrue();
+
+    $range = (new ReflectionClass(R::class))->newInstanceWithoutConstructor();
+    $range->__unserialize([1,2,true,false]);
+    expect($range->contains(1))->toBeTrue()->and($range->contains(2))->toBeFalse();
+
+    $sequence = (new ReflectionClass(S::class))->newInstanceWithoutConstructor();
+    $sequence->__unserialize([1,3,1]);
+    expect(iterator_to_array($sequence))->toBe([1,2,3]);
+});

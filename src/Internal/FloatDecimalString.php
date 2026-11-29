@@ -35,7 +35,7 @@ final class FloatDecimalString
     private static function roundTrip(float $value): string
     {
         if ($value == 0.0) {
-            return '0';
+            return fdiv(1.0, $value) < 0.0 ? '-0.0' : '0.0';
         }
 
         $sign = $value < 0.0 ? '-' : '';

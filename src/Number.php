@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Number;
 
 use Componenta\Number\Exception\InvalidNumberException;
+use Componenta\Number\Internal\NumericEncoding;
 use Componenta\Number\Internal\FloatDecimalString;
 
 /**
@@ -147,15 +148,19 @@ final readonly class Number implements \Stringable, \JsonSerializable
         return is_int($this->value) ? (string) $this->value : FloatDecimalString::from($this->value);
     }
 
-    public function __serialize(): array { return [$this->value]; }
+    public function __serialize(): array { return [NumericEncoding::encode($this->value)]; }
 
     /** @param array<array-key, mixed> $data */
     public function __unserialize(array $data): void
     {
-        if (!array_is_list($data) || count($data) !== 1 || !(is_int($data[0]) || is_float($data[0]))) {
+        if (!array_is_list($data) || count($data) !== 1) {
             throw new InvalidNumberException('Invalid serialized number.');
         }
-        $this->__construct($data[0]);
+        $value = NumericEncoding::decode($data[0]);
+        if (is_string($value)) {
+            throw new InvalidNumberException('Invalid serialized number.');
+        }
+        $this->__construct($value);
     }
 
     private static function unwrap(int|float|self $value): int|float

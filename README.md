@@ -96,7 +96,7 @@ An immutable native numeric value object with a public readonly `value` property
 - Comparison: `compareTo`, `equals`; predicates: `isInteger`, `isFloat`, `isIntegral`, `isEven`, `isOdd`, `isZero`, `isPositive`, `isNegative`, `sign`.
 - Conversion: `toInt`, `toFloat`, string and JSON serialization.
 
-Integer arithmetic uses IntegerMath; mixed arithmetic and ordinary division use FloatMath. Explicit conversions to float may lose precision. JSON serialization returns the native scalar, not an arbitrary-precision interchange format.
+Integer arithmetic uses IntegerMath; mixed arithmetic and ordinary division use FloatMath. Explicit conversions to float may lose precision. String conversion round-trips finite floats, including signed zero, independently of PHP precision settings. JSON serialization returns the native scalar and therefore follows the caller's JSON encoder settings, not an arbitrary-precision interchange format.
 
 ### Ranges and sequences
 
@@ -113,6 +113,8 @@ Integer arithmetic uses IntegerMath; mixed arithmetic and ordinary division use 
 ### Exceptions and invariants
 
 Catch `Componenta\Number\Exception\NumberExceptionInterface` for library-defined failures. Concrete exceptions distinguish invalid numbers, overflow, invalid mathematical domains and division by zero. PHP's call-site scalar coercion rules still apply to typed arguments; use the mixed-input parser for strict validation of arbitrary external values and enable strict types in calling code.
+
+PHP object serialization of Number, Divisor, NumericRange and NumericSequence preserves the exact binary64 representation of floating-point fields, even when serialize_precision is reduced; native integers and strings retain their types. The serialized layout is internal, and earlier native-scalar payloads are still accepted. Constructors revalidate restored values and cached arithmetic state is never trusted. Do not deserialize untrusted PHP objects.
 
 The Internal namespace is not public API. Input sizes and sequence length are deliberately not restricted by an application-specific maximum; callers handling untrusted inputs should impose their own resource limits.
 

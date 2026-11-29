@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Number;
 
 use Componenta\Number\Exception\InvalidNumberException;
+use Componenta\Number\Internal\NumericEncoding;
 use Componenta\Number\Internal\NumericValueComparator;
 
 /** Prepared immutable numeric constraint for repeated checks. */
@@ -51,16 +52,16 @@ final class Divisor
 
     public function __serialize(): array
     {
-        return [$this->divisor];
+        return [NumericEncoding::encode($this->divisor)];
     }
 
     /** @param array<array-key, mixed> $data */
     public function __unserialize(array $data): void
     {
-        if (!array_is_list($data) || count($data) !== 1 || !NumericValueComparator::isValid($data[0])) {
+        if (!array_is_list($data) || count($data) !== 1) {
             throw new InvalidNumberException('Invalid serialized divisor.');
         }
-        $this->__construct($data[0]);
+        $this->__construct(NumericEncoding::decode($data[0]));
     }
 
     private function acceptFloat(float $value): bool

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Number;
 
 use Componenta\Number\Exception\InvalidNumberException;
+use Componenta\Number\Internal\NumericEncoding;
 use Componenta\Number\Internal\NumericValueComparator;
 
 /** Non-empty decimal interval; closed by default. Bounds are normalized once. */
@@ -79,17 +80,21 @@ final readonly class NumericRange
     /** Avoid allowing serialized internal cache data to override the invariant. */
     public function __serialize(): array
     {
-        return [$this->minimum, $this->maximum, $this->includeMinimum, $this->includeMaximum];
+        return [
+            NumericEncoding::encode($this->minimum),
+            NumericEncoding::encode($this->maximum),
+            $this->includeMinimum,
+            $this->includeMaximum,
+        ];
     }
 
     /** @param array<array-key, mixed> $data */
     public function __unserialize(array $data): void
     {
         if (!array_is_list($data) || count($data) !== 4
-            || !NumericComparator::isNumeric($data[0]) || !NumericComparator::isNumeric($data[1])
             || !is_bool($data[2]) || !is_bool($data[3])) {
             throw new InvalidNumberException('Invalid serialized numeric range.');
         }
-        $this->__construct($data[0], $data[1], $data[2], $data[3]);
+        $this->__construct(NumericEncoding::decode($data[0]), NumericEncoding::decode($data[1]), $data[2], $data[3]);
     }
 }

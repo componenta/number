@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Number;
 
 use Componenta\Number\Exception\InvalidNumberException;
+use Componenta\Number\Internal\NumericEncoding;
 use Componenta\Number\Exception\NumberDomainException;
 use Componenta\Number\Exception\NumberOverflowException;
 
@@ -67,17 +68,26 @@ final readonly class NumericSequence implements \IteratorAggregate
 
     public function __serialize(): array
     {
-        return [$this->start, $this->end, $this->step];
+        return [
+            NumericEncoding::encode($this->start),
+            NumericEncoding::encode($this->end),
+            NumericEncoding::encode($this->step),
+        ];
     }
 
     /** @param array<array-key, mixed> $data */
     public function __unserialize(array $data): void
     {
-        if (!array_is_list($data) || count($data) !== 3
-            || !(is_int($data[0]) && is_int($data[1]) && is_int($data[2]))
-                && !(is_float($data[0]) && is_float($data[1]) && is_float($data[2]))) {
+        if (!array_is_list($data) || count($data) !== 3) {
             throw new InvalidNumberException('Invalid serialized numeric sequence.');
         }
-        $this->__construct($data[0], $data[1], $data[2]);
+        $start = NumericEncoding::decode($data[0]);
+        $end = NumericEncoding::decode($data[1]);
+        $step = NumericEncoding::decode($data[2]);
+        if (!(is_int($start) && is_int($end) && is_int($step))
+            && !(is_float($start) && is_float($end) && is_float($step))) {
+            throw new InvalidNumberException('Invalid serialized numeric sequence.');
+        }
+        $this->__construct($start, $end, $step);
     }
 }
