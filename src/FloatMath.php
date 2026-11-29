@@ -9,6 +9,7 @@ use Componenta\Number\Exception\NumberDivisionByZeroException;
 use Componenta\Number\Exception\NumberDomainException;
 use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\Internal\DecimalRounding;
+use Componenta\Number\Internal\AffineFloat;
 use Componenta\Number\Internal\NumericValueComparator;
 
 /** Approximate, finite binary64 arithmetic. Underflow and ordinary rounding are permitted. */
@@ -194,6 +195,11 @@ final class FloatMath
         if ($position < 0.0 || $position > 1.0) {
             throw new NumberDomainException('Interpolation position must be in [0, 1].');
         }
+        return self::interpolate($start, $end, $position, true);
+    }
+
+    private static function interpolate(float $start, float $end, float $position, bool $recoverCancellation): float
+    {
         if ($position === 0.0) {
             return $start;
         }
@@ -207,7 +213,9 @@ final class FloatMath
             return $position === 0.5 ? 0.0 : $end * (2.0 * $position - 1.0);
         }
         if (($start < 0.0) !== ($end < 0.0)) {
-            return self::finiteResult((1.0 - $position) * $start + $position * $end);
+            $result = self::finiteResult((1.0 - $position) * $start + $position * $end);
+            return $recoverCancellation && self::cancellationRisk($start, $end, $result)
+                ? AffineFloat::lerp($start, $end, $position) : $result;
         }
         // Evaluate from the nearer endpoint to avoid cancellation when the
         // endpoints have very different magnitudes.
@@ -259,16 +267,30 @@ final class FloatMath
 
         // Keep the small distance to the nearer endpoint instead of
         // recovering it by subtracting a rounded fraction from one.
-        return $left <= $right
+        $result = $left <= $right
             ? self::interpolateDistance($toMin, $toMax, $left, $width)
             : self::interpolateDistance($toMax, $toMin, $right, $width);
+
+        return self::cancellationRisk($toMin, $toMax, $result)
+            ? AffineFloat::map($value, $fromMin, $fromMax, $toMin, $toMax) : $result;
+    }
+
+    /**
+     * Only opposite-sign endpoints can lose significant digits by
+     * cancellation. Recover when the result is within 2^-20 of the
+     * larger endpoint, or when the result is subnormal.
+     */
+    private static function cancellationRisk(float $start, float $end, float $result): bool
+    {
+        return (($start < 0.0 && $end > 0.0) || ($start > 0.0 && $end < 0.0))
+            && abs($result) <= max(PHP_FLOAT_MIN, max(abs($start), abs($end)) * 9.5367431640625e-7);
     }
 
     private static function interpolateDistance(float $start, float $end, float $distance, float $width): float
     {
         $fraction = $distance / $width;
         if ($fraction >= PHP_FLOAT_MIN || $distance === 0.0) {
-            return self::lerp($start, $end, $fraction);
+            return self::interpolate($start, $end, $fraction, false);
         }
 
         // A subnormal (or zero) fraction may become significant when

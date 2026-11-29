@@ -1,0 +1,237 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Componenta\Number\Internal;
+
+/**
+ * Exact, bounded binary64 affine fallback for cancellation near zero.
+ *
+ * Each operand contributes at most 53 significant bits and each product at
+ * most 106. Aligning their powers of two needs at most about 4,300 bits.
+ * This is deliberately not a general-purpose arbitrary-precision API.
+ *
+ * @internal
+ * @phpstan-type Dyadic array{-1|0|1, non-empty-string, int}
+ */
+final class AffineFloat
+{
+    private function __construct() {}
+
+    public static function lerp(float $start, float $end, float $position): float
+    {
+        $a = self::decompose($start);
+        $b = self::decompose($end);
+        $t = self::decompose($position);
+        $numerator = self::sum([$a, self::product($t, $b), self::negate(self::product($t, $a))]);
+        return self::quotient($numerator, [1, '1', 0]);
+    }
+
+    public static function map(float $value, float $fromMin, float $fromMax, float $toMin, float $toMax): float
+    {
+        $x = self::decompose($value);
+        $a = self::decompose($fromMin);
+        $b = self::decompose($fromMax);
+        $c = self::decompose($toMin);
+        $d = self::decompose($toMax);
+        // c*(b-x) + d*(x-a), expanded before rounding any intermediate.
+        $numerator = self::sum([
+            self::product($c, $b), self::negate(self::product($c, $x)),
+            self::product($d, $x), self::negate(self::product($d, $a)),
+        ]);
+        $denominator = self::sum([$b, self::negate($a)]);
+        return self::quotient($numerator, $denominator);
+    }
+
+    /** @return Dyadic */
+    private static function decompose(float $value): array
+    {
+        if ($value == 0.0) {
+            return [0, '0', 0];
+        }
+        $hex = bin2hex(pack('E', $value));
+        $biased = (int) hexdec(substr($hex, 0, 3)) & 0x7ff;
+        $bits = $biased === 0 ? '' : '1';
+        for ($i = 3; $i < 16; ++$i) {
+            $bits .= str_pad(decbin((int) hexdec($hex[$i])), 4, '0', STR_PAD_LEFT);
+        }
+        $exponent = $biased === 0 ? -1074 : $biased - 1075;
+        $bits = self::trim($bits);
+        $trimmed = rtrim($bits, '0');
+        if ($trimmed === '') {
+            throw new \LogicException('Nonzero binary64 coefficient expected.');
+        }
+        return [$value < 0.0 ? -1 : 1, $trimmed, $exponent + strlen($bits) - strlen($trimmed)];
+    }
+
+    /**
+     * @param Dyadic $value
+     * @return Dyadic
+     */
+    private static function negate(array $value): array
+    {
+        return [-$value[0], $value[1], $value[2]];
+    }
+
+    /**
+     * @param Dyadic $a
+     * @param Dyadic $b
+     * @return Dyadic
+     */
+    private static function product(array $a, array $b): array
+    {
+        if ($a[0] === 0 || $b[0] === 0) {
+            return [0, '0', 0];
+        }
+        // Each significand has <= 53 bits. Four 15-bit limbs suffice;
+        // multiply-accumulate intermediates also fit a signed 32-bit int.
+        $left = self::limbs($a[1]);
+        $right = self::limbs($b[1]);
+        $result = array_fill(0, count($left) + count($right), 0);
+        foreach ($left as $i => $x) {
+            $carry = 0;
+            foreach ($right as $j => $y) {
+                $word = $result[$i + $j] + $x * $y + $carry;
+                $result[$i + $j] = $word & 32767;
+                $carry = $word >> 15;
+            }
+            $result[$i + count($right)] = $carry;
+        }
+        $bits = '';
+        foreach (array_reverse($result) as $word) {
+            $bits .= str_pad(decbin($word), 15, '0', STR_PAD_LEFT);
+        }
+        return [$a[0] === $b[0] ? 1 : -1, self::trim($bits), $a[2] + $b[2]];
+    }
+
+    /** @return list<int> */
+    private static function limbs(string $bits): array
+    {
+        $result = [];
+        for ($end = strlen($bits); $end > 0; $end -= 15) {
+            $start = max(0, $end - 15);
+            $result[] = (int) bindec(substr($bits, $start, $end - $start));
+        }
+        return $result;
+    }
+
+    /**
+     * @param non-empty-list<Dyadic> $terms
+     * @return Dyadic
+     */
+    private static function sum(array $terms): array
+    {
+        $exponent = min(array_column($terms, 2));
+        $positive = '0';
+        $negative = '0';
+        foreach ($terms as [$sign, $bits, $scale]) {
+            if ($sign === 0) {
+                continue;
+            }
+            $aligned = $bits . str_repeat('0', $scale - $exponent);
+            if ($sign > 0) {
+                $positive = self::add($positive, $aligned);
+            } else {
+                $negative = self::add($negative, $aligned);
+            }
+        }
+        return match (self::compare($positive, $negative)) {
+            0 => [0, '0', 0],
+            1 => [1, self::subtract($positive, $negative), $exponent],
+            -1 => [-1, self::subtract($negative, $positive), $exponent],
+        };
+    }
+
+    /**
+     * @param Dyadic $numerator
+     * @param Dyadic $denominator
+     */
+    private static function quotient(array $numerator, array $denominator): float
+    {
+        [$sign, $n, $nScale] = $numerator;
+        [, $d, $dScale] = $denominator;
+        if ($sign === 0) {
+            return 0.0;
+        }
+        $relative = strlen($n) - strlen($d);
+        $comparison = $relative >= 0
+            ? self::compare($n, $d . str_repeat('0', $relative))
+            : self::compare($n . str_repeat('0', -$relative), $d);
+        $exponent = $relative - ($comparison < 0 ? 1 : 0) + $nScale - $dScale;
+        if ($exponent < -1075) {
+            return $sign < 0 ? -0.0 : 0.0;
+        }
+        $scale = max(-1074, $exponent - 52);
+        $shift = $nScale - $dScale - $scale;
+        if ($shift >= 0) {
+            $n .= str_repeat('0', $shift);
+        } else {
+            $d .= str_repeat('0', -$shift);
+        }
+        // At most 53 quotient bits; accumulate exactly in binary64 even on
+        // 32-bit PHP. Round the exact remainder to nearest, ties to even.
+        $q = 0.0;
+        for ($i = strlen($n) - strlen($d); $i >= 0; --$i) {
+            $q *= 2.0;
+            $candidate = $d . str_repeat('0', $i);
+            if (self::compare($n, $candidate) >= 0) {
+                $n = self::subtract($n, $candidate);
+                $q += 1.0;
+            }
+        }
+        $half = $n === '0' ? -1 : self::compare($n . '0', $d);
+        if ($half > 0 || ($half === 0 && fmod($q, 2.0) !== 0.0)) {
+            $q += 1.0;
+        }
+        $value = $q * (2.0 ** $scale);
+        return $sign < 0 ? -$value : $value;
+    }
+
+    /** @return non-empty-string */
+    private static function trim(string $bits): string
+    {
+        $bits = ltrim($bits, '0');
+        return $bits === '' ? '0' : $bits;
+    }
+
+    /** @return -1|0|1 */
+    private static function compare(string $a, string $b): int
+    {
+        return (strlen($a) <=> strlen($b)) ?: (strcmp($a, $b) <=> 0);
+    }
+
+    /** @return non-empty-string */
+    private static function add(string $a, string $b): string
+    {
+        $i = strlen($a) - 1;
+        $j = strlen($b) - 1;
+        $carry = 0;
+        $result = '';
+        while ($i >= 0 || $j >= 0 || $carry !== 0) {
+            $word = ($i >= 0 ? (int) $a[$i] : 0) + ($j >= 0 ? (int) $b[$j] : 0) + $carry;
+            $result .= (string) ($word & 1);
+            $carry = $word >> 1;
+            --$i;
+            --$j;
+        }
+        return self::trim(strrev($result));
+    }
+
+    /**
+     * Subtract unsigned a >= b.
+     * @return non-empty-string
+     */
+    private static function subtract(string $a, string $b): string
+    {
+        $j = strlen($b) - 1;
+        $borrow = 0;
+        $result = '';
+        for ($i = strlen($a) - 1; $i >= 0; --$i) {
+            $word = (int) $a[$i] - ($j >= 0 ? (int) $b[$j] : 0) - $borrow;
+            $result .= (string) ($word & 1);
+            $borrow = $word < 0 ? 1 : 0;
+            --$j;
+        }
+        return self::trim(strrev($result));
+    }
+}
