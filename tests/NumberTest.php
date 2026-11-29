@@ -148,3 +148,39 @@ it('rescales subnormal interpolation fractions before they lose a representable 
         ->and(F::map(2.0 ** -200,0,2.0 ** 900,0,-2.0 ** 800))->toBe(-(2.0 ** -300))
         ->and(F::map(2.0 ** -200,0,2.0 ** 900,PHP_FLOAT_MAX,-PHP_FLOAT_MAX))->toBe(PHP_FLOAT_MAX);
 });
+
+
+it('preserves exactly representable results near the center of symmetric intervals', function (): void {
+    // Each expected nonzero result follows from the ratio of powers of two.
+    $source = 2.0 ** 900;
+    $target = 2.0 ** 800;
+    $value = 2.0 ** -100;
+    expect(F::map($value,-$source,$source,-$target,$target))->toBe(2.0 ** -200)
+        ->and(F::map(-$value,-$source,$source,-$target,$target))->toBe(-(2.0 ** -200))
+        ->and(F::map($value,-$source,$source,$target,-$target))->toBe(-(2.0 ** -200))
+        ->and(F::map(0,-$source,$source,-$target,$target))->toBe(0.0)
+        ->and(F::map($value,-$source,$source,-$source,$source))->toBe($value)
+        ->and(F::map(1.0,-1e300,1e299,-1e300,1e299))->toBe(1.0)
+        ->and(F::map(2.0 ** 899,-$source,$source,-(2.0 ** -175),2.0 ** -175))->toBe(2.0 ** -176)
+        ->and(F::map(2.0 ** -1023,-(2.0 ** -1022),2.0 ** -1022,-$target,$target))->toBe(2.0 ** 799)
+        ->and(F::map(1.0,-$source,$source,-(2.0 ** -150),2.0 ** -150))->toBe(2.0 ** -1050);
+});
+
+it('uses relative error rather than a rounded subnormal allowance', function (): void {
+    $smallest = 5e-324;
+    expect(F::isApproximatelyEqual(0.0,$smallest,0.0,0.6))->toBeFalse()
+        ->and(F::isApproximatelyEqual(0.0,$smallest,0.0,1.0))->toBeTrue()
+        ->and(F::isApproximatelyEqual($smallest,2.0*$smallest,0.0,0.3))->toBeFalse()
+        ->and(F::isApproximatelyEqual($smallest,2.0*$smallest,0.0,0.5))->toBeTrue()
+        ->and(F::isApproximatelyEqual(0.0,$smallest,$smallest,0.0))->toBeTrue();
+});
+
+it('preserves symmetric interpolation offsets around one half', function (): void {
+    $magnitude = 2.0 ** 900;
+    $before = 0.5 - 2.0 ** -54;
+    $after = 0.5 + 2.0 ** -53;
+    expect(F::lerp(-$magnitude,$magnitude,$before))->toBe(-(2.0 ** 847))
+        ->and(F::lerp(-$magnitude,$magnitude,$after))->toBe(2.0 ** 848)
+        ->and(F::lerp($magnitude,-$magnitude,$after))->toBe(-(2.0 ** 848))
+        ->and(F::lerp(-$magnitude,$magnitude,0.5))->toBe(0.0);
+});

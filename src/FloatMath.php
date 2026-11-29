@@ -175,7 +175,14 @@ final class FloatMath
         if (!is_finite($difference) || $relativeTolerance === 0.0) {
             return false;
         }
-        return $difference <= max(abs($a), abs($b)) * $relativeTolerance;
+        $scale = max(abs($a), abs($b));
+        $allowed = $scale * $relativeTolerance;
+
+        // A rounded subnormal allowance can make a nonzero difference
+        // look acceptable even when the relative error exceeds the tolerance.
+        return $allowed < PHP_FLOAT_MIN
+            ? $difference / $scale <= $relativeTolerance
+            : $difference <= $allowed;
     }
 
     /** Interpolation within [0, 1], with exact endpoint selection. */
@@ -195,6 +202,9 @@ final class FloatMath
         }
         if ($start === $end) {
             return $start;
+        }
+        if ($start === -$end) {
+            return $position === 0.5 ? 0.0 : $end * (2.0 * $position - 1.0);
         }
         if (($start < 0.0) !== ($end < 0.0)) {
             return self::finiteResult((1.0 - $position) * $start + $position * $end);
@@ -223,6 +233,18 @@ final class FloatMath
         if ($value === $fromMax) {
             return $toMax;
         }
+        if ($fromMin === $toMin && $fromMax === $toMax) {
+            return $value;
+        }
+
+        // For centered intervals the affine offset is exactly zero.
+        // Computing an endpoint fraction first can erase the entire value
+        // near the center, even when the result is exactly representable.
+        if ($fromMin === -$fromMax && $toMin === -$toMax && $toMax != 0.0) {
+            $result = $value == 0.0 ? 0.0 : self::scaledProduct($value, $toMax, $fromMax);
+            return min(max($toMin, $toMax), max(min($toMin, $toMax), $result));
+        }
+
         $width = $fromMax - $fromMin;
         if (is_finite($width)) {
             $left = $value - $fromMin;
@@ -258,12 +280,29 @@ final class FloatMath
             // that a subnormal fraction cannot change the nearer endpoint.
             return $start;
         }
-        $scale = $span / $width;
-        $offset = is_finite($scale) && $scale != 0.0
-            ? $distance * $scale
-            : ($distance * $span) / $width;
+        $offset = self::scaledProduct($distance, $span, $width);
 
         return min(max($start, $end), max(min($start, $end), $start + $offset));
+    }
+
+    /**
+     * Compute a*b/c for finite operands with |a| <= c and c > 0.
+     * Prefer a normal ratio. If neither ratio is normal, multiplying first
+     * is safe from overflow and avoids unnecessary intermediate underflow.
+     */
+    private static function scaledProduct(float $a, float $b, float $c): float
+    {
+        $scale = $b / $c;
+        if (is_finite($scale) && abs($scale) >= PHP_FLOAT_MIN) {
+            return $a * $scale;
+        }
+
+        $ratio = $a / $c;
+        if (abs($ratio) >= PHP_FLOAT_MIN) {
+            return $ratio * $b;
+        }
+
+        return ($a * $b) / $c;
     }
 
     public static function distance2D(float $x1, float $y1, float $x2, float $y2): float
