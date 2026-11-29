@@ -58,3 +58,29 @@ it('validates exceptional operands before using exact mixed arithmetic', functio
         ->and(fn () => $number->divide(5e-324))->toThrow(NumberOverflowException::class)
         ->and(fn () => $number->negate()->power(0.5))->toThrow(NumberDomainException::class);
 })->skip(PHP_INT_SIZE !== 8, 'Requires a lossy 64-bit native integer.');
+
+it('rounds square and cube roots of the original large native integer rather than its rounded float', function (string $input, string $square, string $cube): void {
+    // Independent exact integer square/cube-root rounding.
+    $number = new Number((int) $input);
+    expect(bin2hex(pack('E', $number->sqrt()->value)))->toBe($square)
+        ->and(bin2hex(pack('E', $number->cbrt()->value)))->toBe($cube);
+})->with([
+    ['1191210932583986518', '41d04375cd181f94', '41302cd9d39cf7f6'],
+    ['6604564078920482557', '41e325c2e69bf2c1', '413ca0f1bd48b301'],
+    ['2616647530547758253', '41d81aacdd375fe7', '413506cd6eee18e5'],
+])->skip(PHP_INT_SIZE !== 8, 'Requires a lossy 64-bit native integer.');
+
+it('preserves a lossy integer base through represented integral and fractional powers', function (string $input, int|float $exponent, string $expected): void {
+    // Independently evaluated using exact rationals for integral exponents
+    // and 120-digit Decimal for the dyadic fractional cases.
+    expect(bin2hex(pack('E', (new Number((int) $input))->power($exponent)->value)))->toBe($expected);
+})->with([
+    ['9007199254740993', 1.5, '44e6a09e667f3bce'],
+    ['9223372036854775807', 1.5, '45d6a09e667f3bcd'],
+    ['9007199254740993', -1, '3c9fffffffffffff'],
+    ['9007199254740993', 0.75, '426ae89f995ad3ae'],
+    ['9223372036854775807', 0.25, '40eae89f995ad3ad'],
+    ['9007199254740993', 2.0, '4690000000000001'],
+    ['-9007199254740993', 3.0, 'c9e0000000000002'],
+    ['-9007199254740993', -3, 'b5fffffffffffffd'],
+])->skip(PHP_INT_SIZE !== 8, 'Requires a lossy 64-bit native integer.');

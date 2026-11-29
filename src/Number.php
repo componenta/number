@@ -169,7 +169,7 @@ final readonly class Number implements \Stringable, \JsonSerializable
 
     public function cbrt(): self
     {
-        return new self(FloatMath::cbrt($this->value));
+        return new self(Binary64Arithmetic::cubeRoot($this->value));
     }
 
     /** @throws NumberOverflowException */

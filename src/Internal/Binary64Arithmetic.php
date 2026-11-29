@@ -89,7 +89,25 @@ final class Binary64Arithmetic
     /** The caller validates a nonnegative native integer. */
     public static function sqrtInteger(int $value): float
     {
-        return self::squareRoot(self::decompose($value));
+        return self::squareRoot(self::decompose($value), estimate: sqrt((float) $value));
+    }
+
+    /** Round the exact real cube root of a finite native operand. */
+    public static function cubeRoot(int|float $value): float
+    {
+        if ($value == 0) {
+            return (float) $value;
+        }
+        $operand = self::decompose($value);
+        $operand[0] = 1;
+        // The scaled native approximation is only a seed. Exact cubed
+        // candidates certify the result, including if libm is inaccurate.
+        $absolute = abs((float) $value);
+        $k = max(-358, min(341, (int) floor(log($absolute, 2.0) / 3.0)));
+        $estimate = pow($absolute / (2.0 ** (3 * $k)), 1.0 / 3.0) * (2.0 ** $k);
+        $root = self::roundedRoot($operand, [1, '1', 0], 3, $estimate);
+
+        return $value < 0 ? -$root : $root;
     }
 
     /**
@@ -378,7 +396,7 @@ final class Binary64Arithmetic
      *
      * @param non-empty-list<array{float, float}> $coordinates
      */
-    public static function distance(array $coordinates): float
+    public static function distance(array $coordinates, ?float $estimate = null): float
     {
         $terms = [];
         foreach ($coordinates as [$from, $to]) {
@@ -399,7 +417,7 @@ final class Binary64Arithmetic
             return 0.0;
         }
 
-        return self::squareRoot(self::sum($terms));
+        return self::squareRoot(self::sum($terms), estimate: $estimate);
     }
 
     /**
@@ -411,7 +429,17 @@ final class Binary64Arithmetic
      * @param Dyadic $value Nonnegative numerator.
      * @param Dyadic $denominator Positive denominator.
      */
-    private static function squareRoot(array $value, array $denominator = [1, '1', 0]): float
+    private static function squareRoot(array $value, array $denominator = [1, '1', 0], ?float $estimate = null): float
+    {
+        return self::roundedRoot($value, $denominator, 2, $estimate);
+    }
+
+    /**
+     * @param Dyadic $value
+     * @param Dyadic $denominator
+     * @param 2|3 $degree
+     */
+    private static function roundedRoot(array $value, array $denominator, int $degree, ?float $estimate): float
     {
         if ($value[0] === 0) {
             return 0.0;
@@ -428,7 +456,7 @@ final class Binary64Arithmetic
                 --$top;
             }
         }
-        $exponent = (int) floor($top / 2);
+        $exponent = (int) floor($top / $degree);
         if ($exponent > 1023) {
             return INF;
         }
@@ -437,19 +465,35 @@ final class Binary64Arithmetic
         }
         $scale = max(-1074, $exponent - 52);
 
-        // The integer significand has at most 53 bits, all exactly
-        // representable as binary64 even on 32-bit PHP.
+        // Find the floor of the exact root on the selected binary64 grid.
+        // A native estimate is only a performance hint; never use it
+        // unless exact power comparisons certify the bracketing grid points.
         $q = 0.0;
-        for ($bit = 52; $bit >= 0; --$bit) {
-            $candidate = $q + 2.0 ** $bit;
-            $dyadic = self::decompose($candidate);
-            $dyadic[2] += $scale;
-            $square = self::product($dyadic, $dyadic);
-            if (!$unitDenominator) {
-                $square = self::product($square, $denominator);
+        $verified = false;
+        if ($estimate !== null && is_finite($estimate) && $estimate >= 0.0) {
+            $guess = min(9_007_199_254_740_991.0, floor($estimate / (2.0 ** $scale)));
+            for ($attempt = 0; $attempt < 3; ++$attempt) {
+                if (self::compareRootCoefficient($guess, $scale, $degree, $value, $denominator) > 0) {
+                    $guess -= 1.0;
+                } elseif (self::compareRootCoefficient($guess + 1.0, $scale, $degree, $value, $denominator) <= 0) {
+                    $guess += 1.0;
+                } else {
+                    $q = $guess;
+                    $verified = true;
+                    break;
+                }
+                if ($guess < 0.0 || $guess >= 9_007_199_254_740_992.0) {
+                    break;
+                }
             }
-            if (self::compareMagnitude($square, $value) <= 0) {
-                $q = $candidate;
+        }
+        if (!$verified) {
+            // At most 53 integer bits, exact even on native 32-bit PHP.
+            for ($bit = 52; $bit >= 0; --$bit) {
+                $candidate = $q + 2.0 ** $bit;
+                if (self::compareRootCoefficient($candidate, $scale, $degree, $value, $denominator) <= 0) {
+                    $q = $candidate;
+                }
             }
         }
 
@@ -460,16 +504,42 @@ final class Binary64Arithmetic
             self::trim($coefficient[1] . str_repeat('0', $coefficient[2]) . '1'),
             $scale - 1,
         ];
-        $square = self::product($midpoint, $midpoint);
-        if (!$unitDenominator) {
-            $square = self::product($square, $denominator);
-        }
-        $comparison = self::compareMagnitude($value, $square);
+        $power = self::rootPower($midpoint, $degree, $denominator);
+        $comparison = self::compareMagnitude($value, $power);
         if ($comparison > 0 || ($comparison === 0 && fmod($q, 2.0) !== 0.0)) {
             $q += 1.0;
         }
 
         return $q * 2.0 ** $scale;
+    }
+
+    /**
+     * @param 2|3 $degree
+     * @param Dyadic $value
+     * @param Dyadic $denominator
+     * @return -1|0|1
+     */
+    private static function compareRootCoefficient(float $candidate, int $scale, int $degree, array $value, array $denominator): int
+    {
+        $dyadic = self::decompose($candidate);
+        $dyadic[2] += $scale;
+
+        return self::compareMagnitude(self::rootPower($dyadic, $degree, $denominator), $value);
+    }
+
+    /**
+     * @param Dyadic $value
+     * @param 2|3 $degree
+     * @param Dyadic $denominator
+     * @return Dyadic
+     */
+    private static function rootPower(array $value, int $degree, array $denominator): array
+    {
+        $power = self::product($value, $value);
+        if ($degree === 3) {
+            $power = self::product($power, $value);
+        }
+        return $denominator === [1, '1', 0] ? $power : self::product($power, $denominator);
     }
 
     /**

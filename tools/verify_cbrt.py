@@ -50,9 +50,7 @@ def vectors(samples):
         if index % 2:
             value = -value
         exact = rounded_root(value)
-        lower = math.nextafter(math.nextafter(exact,-math.inf),-math.inf)
-        upper = math.nextafter(math.nextafter(exact,math.inf),math.inf)
-        rows.append([value,lower,upper])
+        rows.append([struct.pack('>d',value).hex(),struct.pack('>d',exact).hex()])
     return rows
 
 

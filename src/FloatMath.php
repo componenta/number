@@ -92,19 +92,7 @@ final class FloatMath
     public static function cbrt(float $value): float
     {
         self::requireFinite($value);
-        if ($value == 0.0) {
-            return $value;
-        }
-        // Raising an extreme magnitude directly to the rounded exponent
-        // 1/3 amplifies its exponent error. Scale by an exact power of two
-        // first so the magnitude passed to pow() is close to one.
-        // The clamps keep 2^(3k) finite and nonzero for every binary64.
-        $absolute = abs($value);
-        $k = max(-358, min(341, (int) floor(log($absolute, 2.0) / 3.0)));
-        $scaled = $absolute / (2.0 ** (3 * $k));
-        $magnitude = pow($scaled, 1.0 / 3.0) * (2.0 ** $k);
-
-        return $value < 0.0 ? -$magnitude : $magnitude;
+        return Binary64Arithmetic::cubeRoot($value);
     }
 
     /** @throws InvalidNumberException|NumberDomainException|NumberDivisionByZeroException|NumberOverflowException */
@@ -311,7 +299,7 @@ final class FloatMath
         if ($y1 === $y2) {
             return self::finiteResult(abs($x2 - $x1));
         }
-        return self::finiteResult(Binary64Arithmetic::distance([[$x1, $x2], [$y1, $y2]]));
+        return self::finiteResult(Binary64Arithmetic::distance([[$x1, $x2], [$y1, $y2]], hypot($x2 - $x1, $y2 - $y1)));
     }
 
     /** Euclidean distance in three dimensions; round once to nearest-even.
@@ -335,7 +323,10 @@ final class FloatMath
         if ($z1 === $z2) {
             return self::distance2D($x1, $y1, $x2, $y2);
         }
-        return self::finiteResult(Binary64Arithmetic::distance([[$x1, $x2], [$y1, $y2], [$z1, $z2]]));
+        return self::finiteResult(Binary64Arithmetic::distance(
+            [[$x1, $x2], [$y1, $y2], [$z1, $z2]],
+            hypot(hypot($x2 - $x1, $y2 - $y1), $z2 - $z1),
+        ));
     }
 
 }
