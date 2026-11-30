@@ -52,6 +52,11 @@ function aggregateNativeCases(): \Generator
         ['first integer at lower native boundary', 'min', [$minimum, (float) $minimum], null,
             ['i', (string) $minimum]],
         ['first negative zero tied with integer zero', 'max', [-0.0, 0], null, $negativeZero],
+        ['integer product exceeds budget before the source ends', 'product', array_fill(0, 3 * $width, 3), $width, $overflow],
+        ['late float after product budget exhaustion', 'product', [...array_fill(0, 3 * $width, 3), 0.5], $width, $resource],
+        ['late zero and sign after product budget exhaustion', 'product', [...array_fill(0, 3 * $width, 3), 0, -0.5], $width, $negativeZero],
+        ['invalid value after product budget exhaustion', 'product', [...array_fill(0, 3 * $width, 3), 0, INF], $width,
+            ['e', 'InvalidNumberException']],
     ];
 
     foreach ($cases as [$label, $operation, $operands, $budget, $expected]) {

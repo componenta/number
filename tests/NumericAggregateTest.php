@@ -202,7 +202,7 @@ it('propagates the identical source exception after exceeding the product budget
     $error = new RuntimeException('source after budget');
     $budget = PHP_INT_SIZE * 8;
     $source = (static function () use ($budget, $error): Generator {
-        yield from array_fill(0, $budget, 3);
+        yield from array_fill(0, 3 * $budget, 3);
         throw $error;
     })();
 
