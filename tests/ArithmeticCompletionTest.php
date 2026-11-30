@@ -23,3 +23,9 @@ it('completes small unsigned decimal operations without PHP diagnostics or loss 
         expect($actual)->toBe($expected, $label);
     }
 });
+
+it('completes bounded binary, dyadic and power arithmetic without diagnostics or nontermination', function (string $group): void {
+    foreach (arithmeticCompletionCases($group) as [$actual, $expected, $label]) {
+        expect($actual)->toBe($expected, $label);
+    }
+})->with(['binary', 'dyadic', 'power']);

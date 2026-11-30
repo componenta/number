@@ -10,6 +10,10 @@ use Componenta\Number\Exception\NumberDomainException;
 use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\IntegerMath;
 use Componenta\Number\Internal\UnsignedDecimal;
+use Componenta\Number\Internal\UnsignedBinary;
+use Componenta\Number\Internal\DyadicArithmetic;
+use Componenta\Number\Internal\PowerInterval;
+use Componenta\Number\FloatMath;
 
 final class ArithmeticDeadlineExceeded extends \RuntimeException {}
 
@@ -113,6 +117,72 @@ function arithmeticCompletionCases(string $group): \Generator
             ['fibonacci', [PHP_INT_MAX], NumberOverflowException::class],
         ] as $i => [$method, $arguments, $expected]) {
             yield [arithmeticOutcome(fn () => IntegerMath::$method(...$arguments)), $expected, "integer/$method/$i"];
+        }
+        return;
+    }
+    if ($group === 'binary') {
+        // A bounded carry/borrow chain on either native limb width.
+        // Derive the expected bit strings from exact powers of two.
+        $width = PHP_INT_SIZE * 8;
+        $ones = str_repeat('1', $width);
+        $power = '1' . str_repeat('0', $width);
+        foreach ([
+            ['add', [$ones, '1'], $power],
+            ['add', ['1', $ones], $power],
+            ['subtract', [$power, '1'], $ones],
+            ['subtract', [$power, $power], '0'],
+            // (2^w-1)^2 = 2^(2w)-2^(w+1)+1.
+            ['multiply', [$ones, $ones], str_repeat('1', $width - 1) . str_repeat('0', $width) . '1'],
+            ['multiply', [$power, '11'], '11' . str_repeat('0', $width)],
+            ['multiply', [$power, '0'], '0'],
+            // (2^w + 1) / 2^w gives quotient and remainder one.
+            ['divide', ['1' . str_repeat('0', $width - 1) . '1', $power], ['1', '1']],
+            ['divide', ['1' . str_repeat('0', $width - 1) . '1', '11'], [ltrim(str_repeat('01', intdiv($width, 2)), '0'), '10']],
+            ['divide', [$power, '1'], [$power, '0']],
+            ['divide', ['11', $power], ['0', '11']],
+        ] as $i => [$method, $arguments, $expected]) {
+            yield [guardedArithmeticCall(fn () => UnsignedBinary::$method(...$arguments)),
+                $expected, "binary/$method/$i"];
+        }
+        return;
+    }
+    if ($group === 'dyadic') {
+        // Small, exactly representable inputs, including a wide padded
+        // radicand and an inaccurate root estimate. Every operation has
+        // a known mathematical result and must terminate.
+        foreach ([
+            ['decompose', [1.25], [1, '101', -2]],
+            ['decompose', [-5e-324], [-1, '1', -1074]],
+            ['product', [[0, '0', 0], [1, '11', 0]], [0, '0', 0]],
+            ['rootBound', [[1, '1001', 0], 64, false], [1, '11', 0]],
+            ['rootBound', [[1, '1001', 0], 64, true], [1, '11', 0]],
+            ['rootBound', [[1, '11', 0], 4, false], [1, '1101', -3]],
+            ['rootBound', [[1, '11', 0], 4, true], [1, '111', -2]],
+            ['roundedRoot', [[1, '1001', 0], [1, '1', 0], 2, 0.0], 3.0],
+            ['roundedRoot', [[1, '11011', 0], [1, '1', 0], 3, 0.0], 3.0],
+            ['quotient', [[1, '1', 0], [1, '11', 0]], 0.3333333333333333],
+        ] as $i => [$method, $arguments, $expected]) {
+            yield [guardedArithmeticCall(fn () => DyadicArithmetic::$method(...$arguments)),
+                $expected, "dyadic/$method/$i"];
+        }
+        return;
+    }
+    if ($group === 'power') {
+        // (81/16)^(3/4) = (3/2)^3 = 27/8. No transcendental
+        // approximation or implementation-specific branch is asserted.
+        $expected = [1, '11011', -3];
+        yield [guardedArithmeticCall(fn () => PowerInterval::calculate([1, '1010001', -4], '11', 2, 16, 2048)),
+            [$expected, $expected], 'power/exact fourth root and cube'];
+        foreach ([
+            [81.0, 0.25, 3.0],
+            [81.0, 0.75, 27.0],
+            [16.0, -0.75, 0.125],
+            [1.5, 3.0, 3.375],
+            [1.5, -2.0, 0.4444444444444444],
+            [5e-324, 5e-324, 1.0],
+        ] as $i => [$value, $exponent, $result]) {
+            yield [guardedArithmeticCall(fn () => FloatMath::power($value, $exponent)),
+                $result, "power/public/$i"];
         }
         return;
     }

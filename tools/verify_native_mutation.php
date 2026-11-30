@@ -10,6 +10,7 @@ require_once __DIR__.'/../tests/Support/DyadicOracle.php';
 require_once __DIR__.'/../tests/Support/DyadicBoundaryOracle.php';
 require_once __DIR__.'/../tests/Support/DecimalRepresentationOracle.php';
 require_once __DIR__.'/../tests/Support/PercentageZeroOracle.php';
+require_once __DIR__.'/../tests/Support/ArithmeticCompletion.php';
 
 use function Componenta\Number\Tests\Support\binaryProductCases;
 use function Componenta\Number\Tests\Support\dyadicBoundaryCases;
@@ -18,19 +19,23 @@ use function Componenta\Number\Tests\Support\dyadicZeroCases;
 use function Componenta\Number\Tests\Support\unsignedDecimalCases;
 use function Componenta\Number\Tests\Support\explicitZeroExponentCases;
 use function Componenta\Number\Tests\Support\percentageZeroCases;
+use function Componenta\Number\Tests\Support\arithmeticCompletionCases;
 
 function nativeMutationCases(string $path): \Generator
 {
     if ($path === 'src/Internal/UnsignedDecimal.php') {
+        yield from arithmeticCompletionCases('decimal');
         foreach (['arithmetic', 'factors', 'division', 'products', 'correction'] as $group) {
             yield from unsignedDecimalCases($group);
         }
     } elseif ($path === 'src/Internal/UnsignedBinary.php') {
+        yield from arithmeticCompletionCases('binary');
         foreach (['unsigned', 'linear', 'division'] as $group) {
             yield from dyadicOracleCases($group);
         }
         yield from binaryProductCases();
     } elseif ($path === 'src/Internal/DyadicArithmetic.php') {
+        yield from arithmeticCompletionCases('dyadic');
         foreach (['decompose', 'sum', 'product', 'magnitude', 'productBound', 'rootBound', 'ratio', 'root'] as $group) {
             yield from dyadicOracleCases($group);
         }

@@ -57,7 +57,7 @@ if (in_array('--verify-guard', $argv, true)) {
 }
 
 $count = 0;
-foreach (['radix', 'integer', 'decimal'] as $group) {
+foreach (['radix', 'integer', 'decimal', 'binary', 'dyadic', 'power'] as $group) {
     foreach (arithmeticCompletionCases($group) as [$actual, $expected, $label]) {
         if ($actual !== $expected) {
             throw new RuntimeException(json_encode([$label, $expected, $actual], JSON_THROW_ON_ERROR));
