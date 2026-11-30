@@ -334,7 +334,7 @@ final class UnsignedDecimal
      * or at most one too large. A borrow out of the segment therefore
      * requires adding the divisor back exactly once (Algorithm D).
      *
-     * @param list<int> $dividend
+     * @param array<int, int> $dividend Contiguous at the updated segment.
      * @param list<int> $divisor
      */
     private static function subtractQuotientDigit(array &$dividend, int $offset, array $divisor, int $quotient, int $base): void
