@@ -186,6 +186,15 @@ jobs:
           name: mutation-shard-${{ matrix.shard }}
           path: ${{ runner.temp }}/mutation-${{ matrix.shard }}.json
           if-no-files-found: error
+      - name: Replay width-dependent survivors on native 32-bit PHP
+        run: python3 tools/replay_native32_mutations.py --report "$RUNNER_TEMP/mutation-$SHARD.json" --output "$RUNNER_TEMP/native32-replay-$SHARD.json"
+        env:
+          SHARD: ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native32-replay-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/native32-replay-${{ matrix.shard }}.json
+          if-no-files-found: error
 
   mutation:
     needs: [mutation-plan, mutation-shards]

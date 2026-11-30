@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Partition all source PHP files and enforce a complete global Pest mutation score."""
 import argparse
+import hashlib
+import math
+import os
 import json
 from pathlib import Path
 import re
@@ -89,6 +92,65 @@ def validate_survivors(result, survivors, paths):
     return identities
 
 
+
+ARCHITECTURE_PATHS = {
+    'src/Internal/UnsignedDecimal.php',
+    'src/Internal/UnsignedBinary.php',
+    'src/Internal/DyadicArithmetic.php',
+}
+
+
+def validate_manifest(root, result, manifest, paths, survivors):
+    """Cross-check every actual Pest mutation, including killed and timed-out."""
+    if not isinstance(manifest, dict) or set(manifest) != {'plugin_version', 'entries'}:
+        raise ValueError('Invalid mutation manifest')
+    if not isinstance(manifest['plugin_version'], str) or not manifest['plugin_version']:
+        raise ValueError('Missing mutation plugin version')
+    entries = manifest['entries']
+    if not isinstance(entries, list) or len(entries) != result['generated']:
+        raise ValueError('Manifest size differs from generated mutation count')
+    counts = dict.fromkeys(LABELS, 0)
+    identities = set()
+    observed_survivors = []
+    expected_keys = {'id', 'path', 'line', 'end_line', 'mutator', 'status', 'seconds', 'timeout_diff', 'source', 'source_sha256'}
+    lines_by_path = {path: (root / path).read_text().splitlines() for path in paths}
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != expected_keys:
+            raise ValueError('Invalid mutation manifest entry')
+        identity, path, line, end, mutator, status, seconds = (
+            entry[key] for key in ('id', 'path', 'line', 'end_line', 'mutator', 'status', 'seconds'))
+        if (not isinstance(identity, str) or re.fullmatch(r'[0-9a-f]{16}', identity) is None
+                or identity in identities or path not in paths
+                or type(line) is not int or type(end) is not int or not 1 <= line <= end <= len(lines_by_path[path])
+                or not isinstance(mutator, str) or re.fullmatch(r'\w+', mutator) is None
+                or status not in counts or type(seconds) not in (int, float)
+                or not math.isfinite(seconds) or seconds < 0):
+            raise ValueError('Invalid or duplicate manifest mutation identity')
+        identities.add(identity)
+        counts[status] += 1
+        if (status == 'timeout' and not isinstance(entry['timeout_diff'], str)) or (status != 'timeout' and entry['timeout_diff'] is not None):
+            raise ValueError('Invalid timeout mutation diff')
+        if status in ('untested', 'uncovered'):
+            observed_survivors.append({key: entry[key] for key in ('id', 'path', 'line', 'mutator', 'status')})
+        span = '\n'.join(lines_by_path[path][line - 1:end])
+        expected_source = (status != 'tested' and path in ARCHITECTURE_PATHS
+                           and re.search(r'PHP_INT_SIZE|1_000_000_000|10_000', span) is not None)
+        source = entry['source']
+        digest = entry['source_sha256']
+        if expected_source:
+            if (not isinstance(source, str) or not source.startswith('<?php')
+                    or digest != hashlib.sha256(source.encode()).hexdigest()):
+                raise ValueError('Missing or corrupt architecture mutation source')
+        elif source is not None or digest is not None:
+            raise ValueError('Unexpected architecture mutation source')
+    if any(counts[key] != result[key] for key in LABELS):
+        raise ValueError('Manifest statuses differ from Pest summary')
+    by_id = lambda entry: entry['id']
+    if sorted(observed_survivors, key=by_id) != sorted(survivors, key=by_id):
+        raise ValueError('Manifest survivors differ from Pest detailed report')
+    return identities
+
+
 def collect(root, directory, count, revision):
     expected = partition(root, count)
     reports = sorted(directory.glob('*.json'))
@@ -96,6 +158,7 @@ def collect(root, directory, count, revision):
         raise ValueError('Missing or extra shard reports')
     by_shard = {}
     seen_survivors = set()
+    seen_mutations = set()
     for path in reports:
         report = json.loads(path.read_text())
         shard = report['shard']
@@ -116,6 +179,10 @@ def collect(root, directory, count, revision):
         if seen_survivors & identities:
             raise ValueError('Duplicate survivor identity across shards')
         seen_survivors.update(identities)
+        all_ids = validate_manifest(root, result, report['manifest'], expected[shard]['paths'], report['survivors'])
+        if seen_mutations & all_ids:
+            raise ValueError('Duplicate mutation identity across shards')
+        seen_mutations.update(all_ids)
         by_shard[shard] = result
     totals = {key: sum(result[key] for result in by_shard.values()) for key in ('generated', 'files', *LABELS)}
     return totals
@@ -137,12 +204,16 @@ def run_shard(root, count, shard, revision, output):
     if shard not in range(count):
         raise ValueError('Invalid shard identity')
     group = plan[shard]
-    command = ['php', 'vendor/bin/pest', '--mutate', '--everything', '--parallel',
+    manifest_path = output.with_suffix('.manifest')
+    manifest_path.unlink(missing_ok=True)
+    capture = (root / 'tools/capture_mutation_manifest.php').resolve()
+    env = {**os.environ, 'NUMBER_MUTATION_MANIFEST': str(manifest_path.resolve())}
+    command = ['php', '-d', f'auto_prepend_file={capture}', 'vendor/bin/pest', '--mutate', '--everything', '--parallel',
                '--path=' + ','.join(group['paths'])]
     print('Mutation shard paths: ' + ', '.join(group['paths']), flush=True)
     log_path = output.with_suffix('.log')
     with log_path.open('w') as log, subprocess.Popen(
-            command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            command, cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, errors='replace') as process:
         for line in process.stdout:
             log.write(line)
@@ -156,8 +227,18 @@ def run_shard(root, count, shard, revision, output):
         raise ValueError('Mutation tool processed files outside the shard')
     survivors = parse_survivors(log)
     validate_survivors(result, survivors, group['paths'])
+    manifest = json.loads(manifest_path.read_text())
+    validate_manifest(root, result, manifest, group['paths'], survivors)
+    timeouts = [e for e in manifest['entries'] if e['status'] == 'timeout']
+    print('Timeout mutations by file and exact identity:', flush=True)
+    for entry in sorted(timeouts, key=lambda e: (e['path'], e['line'], e['id'])):
+        print(f"  {entry['path']}:{entry['line']} {entry['mutator']} "
+              f"{entry['id']} ({entry['seconds']:.3f}s)", flush=True)
+        print(entry['timeout_diff'], flush=True)
     output.write_text(json.dumps({**group, 'revision': revision,
-        'exit_code': exit_code, 'result': result, 'survivors': survivors}, indent=2) + '\n')
+        'exit_code': exit_code, 'result': result, 'survivors': survivors,
+        'manifest': manifest}, indent=2) + '\n')
+    manifest_path.unlink()
 
 
 def main():

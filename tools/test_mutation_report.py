@@ -1,9 +1,12 @@
+import hashlib
 import json
 from pathlib import Path
 import tempfile
 import unittest
+from subprocess import CompletedProcess
+from replay_native32_mutations import classify_result
 from mutation_report import (collect, meets_killed_threshold, meets_threshold, parse_report,
-                             parse_survivors, partition, validate_survivors)
+                             parse_survivors, partition, validate_survivors, validate_manifest)
 
 
 class MutationReportTest(unittest.TestCase):
@@ -66,6 +69,58 @@ class MutationReportTest(unittest.TestCase):
                 validate_survivors(result, invalid, paths)
         self.assertEqual(validate_survivors(dict(untested=0, uncovered=0), [], paths), set())
 
+    def test_manifest_cross_checks_all_statuses_and_architecture_sources(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = 'src/Internal/UnsignedDecimal.php'
+            target = root / path
+            target.parent.mkdir(parents=True)
+            target.write_text('<?php\n$x = PHP_INT_SIZE >= 8 ? 1_000_000_000 : 10_000;\n')
+            source = '<?php\n$x = PHP_INT_SIZE >= 8 ? 1_000_000_000 : 9_999;\n'
+            uncovered = dict(id='0000000000000001', path=path, line=2, end_line=2,
+                             mutator='DecrementInteger', status='uncovered', seconds=0, timeout_diff=None,
+                             source=source, source_sha256=hashlib.sha256(source.encode()).hexdigest())
+            tested = {**uncovered, 'id': '0000000000000002', 'status': 'tested',
+                      'source': None, 'source_sha256': None}
+            timeout = {**uncovered, 'id': '0000000000000003', 'line': 1, 'end_line': 1,
+                       'status': 'timeout', 'seconds': 12.5, 'timeout_diff': '-old\n+new', 'source': None, 'source_sha256': None}
+            manifest = dict(plugin_version='4.0.1', entries=[uncovered, tested, timeout])
+            result = dict(generated=3, tested=1, untested=0, uncovered=1, timeout=1, pending=0)
+            survivors = [{k: uncovered[k] for k in ('id', 'path', 'line', 'mutator', 'status')}]
+            self.assertEqual(validate_manifest(root, result, manifest, [path], survivors),
+                             {e['id'] for e in manifest['entries']})
+            for replacement in (
+                {**uncovered, 'source': None, 'source_sha256': None},
+                {**uncovered, 'source': '<?php broken'},
+                {**uncovered, 'seconds': float('nan')},
+                {**uncovered, 'end_line': 3},
+                {**uncovered, 'id': tested['id']},
+                {**uncovered, 'status': 'tested', 'source': None, 'source_sha256': None},
+            ):
+                with self.subTest(replacement=replacement), self.assertRaises(ValueError):
+                    validate_manifest(root, result, {**manifest, 'entries': [replacement, tested, timeout]}, [path], survivors)
+            with self.assertRaises(ValueError):
+                validate_manifest(root, result, {**manifest, 'entries': [uncovered, tested]}, [path], survivors)
+            with self.assertRaises(ValueError):
+                validate_manifest(root, result, manifest, [path], [{**survivors[0], 'line': 1}])
+
+    def test_native_replay_never_counts_crashes_or_warnings_as_numeric_mismatches(self):
+        def process(code, payload, stderr=''):
+            return CompletedProcess([], code, json.dumps(payload), stderr)
+        passed = dict(status='passed', checks=10)
+        mismatch = dict(status='mismatch', label='division/1', checks=2)
+        error = dict(status='error', type='TypeError', checks=0)
+        self.assertEqual(classify_result(process(0, passed)), passed)
+        self.assertEqual(classify_result(process(1, mismatch)), mismatch)
+        self.assertEqual(classify_result(process(2, error)), error)
+        for result in (process(1, mismatch, 'PHP Warning: overflow'), process(255, mismatch),
+                       process(0, mismatch), process(0, dict(status='passed', checks=0)),
+                       CompletedProcess([], 1, 'not json', '')):
+            self.assertEqual(classify_result(result)['status'], 'error')
+        for code in (125, 126, 127):
+            with self.assertRaises(RuntimeError):
+                classify_result(CompletedProcess([], code, '', 'container failed'))
+
     def test_partition_and_collection_fail_closed(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -81,8 +136,13 @@ class MutationReportTest(unittest.TestCase):
             for shard in plan:
                 survivors = [dict(status='untested', path=shard['paths'][0], line=1,
                                   mutator='DecrementInteger', id=f"{shard['shard'] + 1:016x}")]
+                entries = [{**survivors[0], 'end_line': 1, 'seconds': 0.1, 'timeout_diff': None,
+                            'source': None, 'source_sha256': None}]
+                for k in range(9):
+                    entries.append({**entries[0], 'id': f"{100 + 10 * shard['shard'] + k:016x}", 'status': 'tested'})
+                manifest = dict(plugin_version='4.0.1', entries=entries)
                 (directory / f"{shard['shard']}.json").write_text(json.dumps({
-                    **shard, 'revision': 'abc', 'exit_code': 0, 'result': result, 'survivors': survivors,
+                    **shard, 'revision': 'abc', 'exit_code': 0, 'result': result, 'survivors': survivors, 'manifest': manifest,
                 }))
             self.assertEqual(collect(root, directory, 2, 'abc')['tested'], 18)
             with self.assertRaises(ValueError):
