@@ -14,15 +14,17 @@ it('matches independently generated native mixed arithmetic results and range cl
         [$method, $ak, $av, $bk, $bv, $expected] = $row;
         $a = new Number($decode($ak, $av));
         $b = $decode($bk, $bv);
-        try {
-            $result = $a->$method($b)->value;
-            expect(is_float($result))->toBeTrue();
-            $actual = bin2hex(pack('E', $result));
-        } catch (NumberOverflowException) {
-            $actual = 'overflow';
-        } catch (NumberDivisionByZeroException) {
-            $actual = 'division_by_zero';
+        foreach ([$b, new Number($b)] as $operand) {
+            try {
+                $result = $a->$method($operand)->value;
+                expect(is_float($result))->toBeTrue();
+                $actual = bin2hex(pack('E', $result));
+            } catch (NumberOverflowException) {
+                $actual = 'overflow';
+            } catch (NumberDivisionByZeroException) {
+                $actual = 'division_by_zero';
+            }
+            expect($actual)->toBe($expected, json_encode($row, JSON_THROW_ON_ERROR));
         }
-        expect($actual)->toBe($expected, json_encode($row, JSON_THROW_ON_ERROR));
     }
 });

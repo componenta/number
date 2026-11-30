@@ -38,8 +38,8 @@ function generateMixedOracle() {
     const expected = (method, a, b) => {
         const [an, ad, as] = frac(...a), [bn, bd, bs] = frac(...b);
         switch (method) {
-            case 'add': return round(an * bd + bn * ad, ad * bd, false);
-            case 'subtract': return round(an * bd - bn * ad, ad * bd, false);
+            case 'add': return round(an * bd + bn * ad, ad * bd, an === 0n && bn === 0n && as && bs);
+            case 'subtract': return round(an * bd - bn * ad, ad * bd, an === 0n && bn === 0n && as && !bs);
             case 'multiply': return round(an * bn, ad * bd, as !== bs);
             case 'divide': return bn === 0n ? 'division_by_zero' : round(an * bd, ad * bn, as !== bs);
             case 'remainder': {
@@ -88,6 +88,65 @@ function generateMixedOracle() {
             pair(n, hex(bits));
         }
         for (const n of ints) for (const d of [3n, -7n, max, min+1n]) append('divide', ['int',String(n)], ['int',String(d)]);
+        // A lossy native integer can lie on either side of the nearest
+        // binary64 operand, especially when its rounding crosses a binade.
+        // Generate exact cancellation, division, and remainder witnesses
+        // around every boundary at which the float spacing doubles.
+        const seen = new Set(rows.map(row => JSON.stringify(row.slice(0, 5))));
+        function appendNew(method, a, b) {
+            const key = JSON.stringify([method, ...a, ...b]);
+            if (seen.has(key)) return;
+            seen.add(key);
+            append(method, a, b);
+        }
+        const view = new DataView(new ArrayBuffer(8));
+        function encodeFloat(value) {
+            view.setFloat64(0, value, false);
+            return view.getBigUint64(0, false);
+        }
+        function addBoth(method, integer, bits) {
+            if (integer < min || integer > max) return;
+            const a = ['int', String(integer)], b = ['float', hex(bits)];
+            appendNew(method, a, b);
+            appendNew(method, b, a);
+        }
+        for (const exponent of (width === 64 ? [31, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63] : [15, 30, 31])) {
+            const center = 1n << BigInt(exponent);
+            const grid = 1n << BigInt(Math.max(0, exponent - 52));
+            // Float selection is not the expected arithmetic: round()
+            // above evaluates the represented operands exactly.
+            for (const offset of new Set([-grid-1n,-grid,-1n,0n,1n,grid,grid+1n])) {
+                const magnitude = center + offset;
+                for (const sign of [-1n, 1n]) {
+                    const integer = sign * magnitude;
+                    if (integer < min || integer > max) continue;
+                    const nearest = encodeFloat(Number(integer));
+                    for (const neighboring of [-1n, 0n, 1n]) {
+                        addBoth('subtract', integer, nearest + neighboring);
+                    }
+                    addBoth('add', integer, nearest ^ (1n << 63n));
+                    addBoth('divide', integer, nearest);
+                    // Powers of two make the remainder particularly
+                    // sensitive to discarded low integer bits.
+                    const divisor = encodeFloat(Number(grid));
+                    addBoth('remainder', integer, divisor);
+                    addBoth('remainder', integer, divisor | (1n << 63n));
+                }
+            }
+        }
+        // Mixed positive/negative zeros and exact negative remainders.
+        // A zero divisor is exceptional, but the sign of a valid zero
+        // result is part of the binary64 arithmetic contract.
+        for (const n of [0n, 1n, -1n, min, max, max-1n, min+1n]) {
+            for (const bits of [0n, 1n << 63n]) {
+                for (const method of ['add', 'subtract', 'multiply', 'divide', 'remainder']) {
+                    addBoth(method, n, bits);
+                }
+            }
+        }
+        for (const n of [min, max, min+1n, max-1n]) {
+            appendNew('divide', ['int','0'], ['int',String(n)]);
+        }
         out[width] = rows;
     }
     return {generator:'Independent BigInt rational binary64 oracle; seed 0x56bc1049', widths:out};

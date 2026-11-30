@@ -14,19 +14,23 @@ $decode = static fn (string $kind, string $value): int|float => $kind === 'int'
     ? (int) $value : unpack('Evalue', hex2bin($value))['value'];
 foreach ($rows as $row) {
     [$method, $ak, $av, $bk, $bv, $expected] = $row;
-    try {
-        $result = (new Number($decode($ak, $av)))->$method($decode($bk, $bv))->value;
-        if (!is_float($result)) {
-            throw new RuntimeException('Expected a native float result.');
+    $a = new Number($decode($ak, $av));
+    $b = $decode($bk, $bv);
+    foreach ([$b, new Number($b)] as $operand) {
+        try {
+            $result = $a->$method($operand)->value;
+            if (!is_float($result)) {
+                throw new RuntimeException('Expected a native float result.');
+            }
+            $actual = bin2hex(pack('E', $result));
+        } catch (NumberOverflowException) {
+            $actual = 'overflow';
+        } catch (NumberDivisionByZeroException) {
+            $actual = 'division_by_zero';
         }
-        $actual = bin2hex(pack('E', $result));
-    } catch (NumberOverflowException) {
-        $actual = 'overflow';
-    } catch (NumberDivisionByZeroException) {
-        $actual = 'division_by_zero';
-    }
-    if ($actual !== $expected) {
-        throw new RuntimeException(json_encode([$row,$actual], JSON_THROW_ON_ERROR));
+        if ($actual !== $expected) {
+            throw new RuntimeException(json_encode([$row, is_object($operand) ? 'wrapped' : 'scalar', $actual], JSON_THROW_ON_ERROR));
+        }
     }
 }
-printf("PHP %s (%d-bit): %d independent mixed arithmetic checks passed.\n", PHP_VERSION, PHP_INT_SIZE * 8, count($rows));
+printf("PHP %s (%d-bit): %d independent mixed arithmetic checks passed.\n", PHP_VERSION, PHP_INT_SIZE * 8, 2 * count($rows));
