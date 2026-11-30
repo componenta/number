@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check ordinary pow error against directed high-precision Decimal intervals."""
+"""Check ordinary and extreme represented powers against directed Decimal intervals."""
 import json
 import math
 from pathlib import Path
@@ -28,8 +28,10 @@ def vectors():
             raise AssertionError('Expected ordinary positive result')
         rows.append([bits(base), bits(exponent), expected])
     for base in (math.nextafter(1.0, 2.0), math.nextafter(1.0, 0.0), 2.0, 0.5):
-        for exponent in (2.0**63, -2.0**63, 2.0**64, -2.0**64, 2.0**1000, -2.0**1000):
-            rows.append([bits(base), bits(exponent), rounded_power(base, exponent)])
+        for scale in (31, 32, 52, 53, 62, 63, 64, 1000):
+            for sign in (-1, 1):
+                exponent = sign * 2.0**scale
+                rows.append([bits(base), bits(exponent), rounded_power(base, exponent)])
     return rows
 
 
