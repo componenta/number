@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Number\Tests\Support;
 
 use Componenta\Number\Exception\NumberExceptionInterface;
+use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\NumericAggregate as A;
 
 /**
@@ -79,4 +80,53 @@ function aggregateNativeCases(): \Generator
         }
         yield [$actual, $expected, $label];
     }
+
+    yield from aggregateSourceCases();
+}
+
+/** @return \Generator<int, array{array{string, string}, array{string, string}, string}> */
+function aggregateSourceCases(): \Generator
+{
+    foreach (['sum', 'product', 'average', 'min', 'max'] as $method) {
+        $source = (static function (): \Generator {
+            yield 0;
+            yield '1';
+            throw new \RuntimeException('Source must not advance past an invalid operand.');
+        })();
+        $actual = ['none', ''];
+        try {
+            A::$method($source);
+        } catch (NumberExceptionInterface|\RuntimeException $error) {
+            $actual = ['e', (new \ReflectionClass($error))->getShortName()];
+        }
+        yield [$actual, ['e', 'InvalidNumberException'], "$method/invalid operand before source failure"];
+
+        // The iterator may throw an exception of the same type as an
+        // arithmetic overflow. The original instance must propagate.
+        $failure = new NumberOverflowException('Source failure');
+        $source = (static function () use ($failure): \Generator {
+            yield PHP_INT_MAX;
+            yield 2;
+            throw $failure;
+        })();
+        $actual = ['none', ''];
+        try {
+            A::$method($source);
+        } catch (NumberExceptionInterface|\RuntimeException $error) {
+            $actual = ['source', $error === $failure ? 'original' : 'different'];
+        }
+        yield [$actual, ['source', 'original'], "$method/source exception identity"];
+    }
+
+    $source = (static function (): \Generator {
+        throw new \RuntimeException('Invalid budget must be rejected before reading the source.');
+        yield 1;
+    })();
+    $actual = ['none', ''];
+    try {
+        A::product($source, PHP_INT_SIZE * 8 - 1);
+    } catch (NumberExceptionInterface|\RuntimeException $error) {
+        $actual = ['e', (new \ReflectionClass($error))->getShortName()];
+    }
+    yield [$actual, ['e', 'NumberDomainException'], 'product/invalid budget before source failure'];
 }

@@ -27,12 +27,16 @@ $rows = json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR
 foreach ($rows as $index => [$method, $encoded, $budget, $expected]) {
     $values = (static function () use ($encoded): Generator {
         foreach ($encoded as [$type, $value]) {
-            // Repeated keys also ensure the iterable is not materialized.
-            yield 'same' => match ($type) {
-                'i' => (int) $value,
-                'f' => unpack('E', hex2bin($value))[1],
-                default => throw new LogicException('Unknown oracle operand type.'),
-            };
+            // Reject narrowing or malformed oracle operands before calling
+            // the library; repeated keys detect key-based deduplication.
+            if ($type === 'i' && is_string($value) && (string) (int) $value === $value) {
+                yield 'same' => (int) $value;
+            } elseif ($type === 'f' && is_string($value) && strlen($value) === 16
+                && strspn($value, '0123456789abcdef') === 16) {
+                yield 'same' => unpack('E', hex2bin($value))[1];
+            } else {
+                throw new LogicException('Invalid or nonrepresentable oracle operand.');
+            }
         }
     })();
     try {

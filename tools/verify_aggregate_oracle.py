@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check aggregate public contracts using exact rational arithmetic and binary64 bit patterns."""
 import argparse
+import itertools
 from fractions import Fraction
 import json
 import math
@@ -171,19 +172,70 @@ def long_vectors(width, samples):
         add(factors, ('product',), rng.randint(width, 8192))
     return rows
 
+
+def boundary_vectors(width, samples):
+    """Exhaust typed short lists and bracket the exact odd-coefficient width."""
+    rng = random.Random(253371)
+    rows = []
+
+    def add(values, methods=OPERATIONS, budget=None):
+        encoded = [encode(x) for x in values]
+        for method in methods:
+            rows.append([method, encoded, budget, expected(method, values, budget, width)])
+
+    # Keep equal numeric values of different types and both zero signs as
+    # distinct operands: ties preserve the first input's representation.
+    pool = [-2, -1, 0, 1, 2, -0.0, 0.0, -1.0, 1.0, -0.5, 0.5]
+    for size in range(4):
+        for values in itertools.product(pool, repeat=size):
+            add(values)
+
+    for _ in range(samples):
+        factors = [rng.choice([3, 5, 7, 9, 11, -3, (1 << (width-2))+1,
+                               1.0 + 2.0**-52, 1.0 - 2.0**-53, 0.5, 2])
+                   for _ in range(rng.randint(2, 30))]
+        exact = abs(math.prod(map(Fraction, factors), start=Fraction(1)))
+        odd = exact.numerator // (exact.numerator & -exact.numerator)
+        bits = odd.bit_length()
+        if bits <= width:
+            continue
+        top = exact.numerator.bit_length() - exact.denominator.bit_length()
+        if exact < Fraction(2)**top:
+            top -= 1
+        # Power-of-two scaling changes the result's range, not the odd
+        # coefficient. Compare identical budgets in both factor orders.
+        shift = rng.choice([-1076, -1075, -1074, -1022, 0, 1023, 1024]) - top
+        while shift:
+            part = max(-1000, min(1000, shift))
+            factors.append(2.0**part)
+            shift -= part
+        shuffled = factors.copy()
+        rng.shuffle(shuffled)
+        for budget in (bits-1, bits, bits+1):
+            add(factors, ('product',), budget)
+            add(shuffled, ('product',), budget)
+        add([*factors, -0.0], ('product',), bits-1)
+        add([-0.0, *factors], ('product',), bits-1)
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--samples', type=int, default=2000)
     parser.add_argument('--long-samples', type=int, default=100)
+    parser.add_argument('--boundary-samples', type=int, default=200)
     args = parser.parse_args()
     if not 1 <= args.samples <= 10000:
         parser.error('--samples must be in [1,10000]')
     if not 0 <= args.long_samples <= 2000:
         parser.error('--long-samples must be in [0,2000]')
+    if not 0 <= args.boundary_samples <= 2000:
+        parser.error('--boundary-samples must be in [0,2000]')
     width = int(subprocess.check_output(['php', '-r', 'echo PHP_INT_SIZE * 8;'], text=True))
     if width not in (32, 64):
         raise RuntimeError(f'Unsupported native integer width: {width}')
-    rows = vectors(width, args.samples) + long_vectors(width, args.long_samples)
+    rows = (vectors(width, args.samples) + long_vectors(width, args.long_samples)
+            + boundary_vectors(width, args.boundary_samples))
     subprocess.run(['php', str(Path(__file__).with_suffix('.php'))],
                    input=json.dumps(rows), text=True, check=True, timeout=180)
 
