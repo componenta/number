@@ -30,6 +30,11 @@ function dyadicZeroCases(): \Generator
     // The default denominator represents one, not a rescaling of the
     // radicand. The exact square root of nine is three on every width.
     yield [roundedBits(D::squareRoot([1, '1001', 0])), '4008000000000000', 'default unit denominator'];
+    // Check an actual division by the unit and an explicit non-unit
+    // denominator independently: a consistently wrong identity must
+    // not make the default-denominator shortcut appear correct.
+    yield [roundedBits(D::quotient([1, '1001', 0], D::ONE)), '4022000000000000', 'divide nine by one'];
+    yield [roundedBits(D::squareRoot([1, '1001', 1], [1, '1', 1])), '4008000000000000', 'square root of eighteen over two'];
     yield [D::decompose(0), $zero, 'zero decomposition'];
 }
 
