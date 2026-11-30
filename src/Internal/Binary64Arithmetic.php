@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\Number\Internal;
 
+use Componenta\Number\Exception\InvalidNumberException;
+use Componenta\Number\Exception\NumberDivisionByZeroException;
 use Componenta\Number\Exception\NumberDomainException;
 
 /**
@@ -140,6 +142,64 @@ final class Binary64Arithmetic
         $root = DyadicArithmetic::roundedRoot($operand, DyadicArithmetic::ONE, 3, $estimate);
 
         return $value < 0 ? -$root : $root;
+    }
+
+    /**
+     * Shared binary64 power contract over the original native base and
+     * exponent. The caller validates the finite base and classifies an
+     * infinite result. Checked integer-only power remains a public
+     * Number/IntegerMath decision, not a floating-point kernel operation.
+     *
+     * @throws InvalidNumberException|NumberDomainException|NumberDivisionByZeroException
+     */
+    public static function powerNative(int|float $base, int|float $exponent): float
+    {
+        if (is_float($exponent) && !is_finite($exponent)) {
+            throw new InvalidNumberException('Expected a finite float.');
+        }
+        if ($base == 0 && $exponent < 0) {
+            throw new NumberDivisionByZeroException('Zero cannot have a negative exponent.');
+        }
+        if ($exponent == 0) {
+            return 1.0;
+        }
+        if ($exponent == 1) {
+            return (float) $base;
+        }
+
+        if (is_float($exponent) && floor($exponent) !== $exponent) {
+            if ($base < 0) {
+                throw new NumberDomainException('Fractional power of a negative base.');
+            }
+            if ($base == 0) {
+                return 0.0;
+            }
+            if ($base == 1) {
+                return 1.0;
+            }
+            if ($exponent === 0.5) {
+                // A single binary64 sqrt is sufficient only when converting
+                // the base cannot lose native integer bits.
+                return is_int($base) && self::losesIntegerPrecision($base)
+                    ? self::sqrtInteger($base)
+                    : sqrt($base);
+            }
+
+            return floor(2.0 * $exponent) === 2.0 * $exponent
+                ? self::halfIntegerPower($base, $exponent)
+                : self::fractionalPower($base, $exponent);
+        }
+
+        // abs(PHP_INT_MIN) is the exactly representable positive power
+        // of two; all other native integer magnitudes retain their type.
+        $absolute = abs($base);
+        $negative = ($base < 0 || ($base == 0 && fdiv(1.0, $base) < 0.0))
+            && (is_int($exponent) ? $exponent % 2 !== 0 : fmod($exponent, 2.0) !== 0.0);
+        $magnitude = $absolute == 0 || $absolute == 1
+            ? (float) $absolute
+            : self::integerPower($absolute, $exponent);
+
+        return $negative ? -$magnitude : $magnitude;
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Number\Tests\Support;
 
 use Componenta\Number\Exception\NumberDivisionByZeroException;
+use Componenta\Number\Exception\NumberDomainException;
 use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\FloatMath;
 use Componenta\Number\Number;
@@ -26,6 +27,8 @@ function classifyPowerResult(callable $operation): array
         return ['overflow', null];
     } catch (NumberDivisionByZeroException) {
         return ['division_by_zero', null];
+    } catch (NumberDomainException) {
+        return ['domain', null];
     }
 }
 

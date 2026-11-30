@@ -120,30 +120,8 @@ final readonly class Number implements \Stringable, \JsonSerializable
         if (is_int($this->value) && is_int($b) && $b >= 0) {
             return new self(IntegerMath::checkedPower($this->value, $b));
         }
-        if (is_int($this->value) && Binary64Arithmetic::losesIntegerPrecision($this->value)) {
-            if (is_float($b)) {
-                FloatMath::requireFinite($b);
-            }
-            $base = $this->value;
-            if (is_float($b) && floor($b) !== $b) {
-                if ($base < 0) {
-                    throw new NumberDomainException('Fractional power of a negative base.');
-                }
-                $result = floor(2.0 * $b) === 2.0 * $b
-                    ? Binary64Arithmetic::halfIntegerPower($base, $b)
-                    : Binary64Arithmetic::fractionalPower($base, $b);
-            } else {
-                // A lossy integer cannot be PHP_INT_MIN, which is an exact
-                // power of two, so taking its positive magnitude is safe.
-                $result = Binary64Arithmetic::integerPower(abs($base), $b);
-                $odd = is_int($b) ? $b % 2 !== 0 : fmod($b, 2.0) !== 0.0;
-                if ($base < 0 && $odd) {
-                    $result = -$result;
-                }
-            }
-            return new self(FloatMath::finiteResult($result));
-        }
-        return new self(FloatMath::power($this->value, $b));
+
+        return new self(FloatMath::finiteResult(Binary64Arithmetic::powerNative($this->value, $b)));
     }
 
     /** @throws NumberOverflowException */

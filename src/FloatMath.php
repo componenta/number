@@ -99,55 +99,7 @@ final class FloatMath
     public static function power(float $base, int|float $exponent): float
     {
         self::requireFinite($base);
-        if (is_float($exponent)) {
-            self::requireFinite($exponent);
-        }
-        if ($base == 0.0 && $exponent < 0) {
-            throw new NumberDivisionByZeroException('Zero cannot have a negative exponent.');
-        }
-        if ($exponent == 0) {
-            return 1.0;
-        }
-        if ($exponent == 1) {
-            return $base;
-        }
-
-        if (is_float($exponent) && floor($exponent) !== $exponent) {
-            if ($base < 0.0) {
-                throw new NumberDomainException('Fractional power of a negative base.');
-            }
-            if ($base == 0.0) {
-                return 0.0;
-            }
-            if ($base === 1.0) {
-                return 1.0;
-            }
-            // sqrt is a single binary64 operation; unlike pow it does
-            // not amplify a rounded logarithm/exponent.
-            if ($exponent === 0.5) {
-                return sqrt($base);
-            }
-            $magnitude = floor(2.0 * $exponent) === 2.0 * $exponent
-                ? Binary64Arithmetic::halfIntegerPower($base, $exponent)
-                : Binary64Arithmetic::fractionalPower($base, $exponent);
-
-            return self::finiteResult($magnitude);
-        }
-
-        $absolute = abs($base);
-        $negative = ($base < 0.0 || ($base == 0.0 && fdiv(1.0, $base) < 0.0))
-            && (is_int($exponent) ? $exponent % 2 !== 0 : fmod($exponent, 2.0) !== 0.0);
-
-        if ($absolute === 0.0 || $absolute === 1.0) {
-            $magnitude = $absolute;
-        } else {
-            // libm pow can differ by hundreds of ULPs on 32-bit PHP even
-            // for interior normal results. Bound the represented power
-            // independently of the platform's logarithm implementation.
-            $magnitude = Binary64Arithmetic::integerPower($absolute, $exponent);
-        }
-
-        return self::finiteResult($negative ? -$magnitude : $magnitude);
+        return self::finiteResult(Binary64Arithmetic::powerNative($base, $exponent));
     }
 
     /**

@@ -8,7 +8,7 @@ require __DIR__.'/../tests/Support/NativePowerOracle.php';
 use function Componenta\Number\Tests\Support\nativePowerOracleCases;
 
 $count = 0;
-foreach (['ordinary', 'range', 'huge'] as $group) {
+foreach (['ordinary', 'range', 'huge', 'fractional'] as $group) {
     foreach (nativePowerOracleCases($group) as [$actual, $expected, $label]) {
         if ($actual !== $expected) {
             throw new RuntimeException(json_encode([$label, $expected, $actual], JSON_THROW_ON_ERROR));

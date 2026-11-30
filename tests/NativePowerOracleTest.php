@@ -10,4 +10,4 @@ it('matches exact native integer power contracts and binary64 rounding independe
     foreach (nativePowerOracleCases($group) as [$actual, $expected, $label]) {
         expect($actual)->toBe($expected, $label);
     }
-})->with(['ordinary', 'range', 'huge']);
+})->with(['ordinary', 'range', 'huge', 'fractional']);
