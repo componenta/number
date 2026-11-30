@@ -363,6 +363,19 @@ final class Binary64Arithmetic
         return self::quotient($numerator, $denominator);
     }
 
+    /** Decide 2*value <= minimum+maximum without intermediate rounding. */
+    public static function isAtOrBeforeMidpoint(float $value, float $minimum, float $maximum): bool
+    {
+        $twice = self::decompose($value);
+        ++$twice[2];
+
+        return self::sum([
+            $twice,
+            self::negate(self::decompose($minimum)),
+            self::negate(self::decompose($maximum)),
+        ])[0] <= 0;
+    }
+
     /**
      * Compare the exact represented operands against nonnegative tolerances.
      * All inputs are validated by the public caller.

@@ -278,8 +278,20 @@ final class FloatMath
             return $value;
         }
         if ($toMin === $toMax) {
-            // Retain the selected endpoint's sign when both targets are zero.
-            return $value - $fromMin <= $fromMax - $value ? $toMin : $toMax;
+            // Equal nonzero targets are identical. For zero targets, retain
+            // the nearest endpoint's sign, preferring the left on an exact tie.
+            if ($toMin !== 0.0 || pack('E', $toMin) === pack('E', $toMax)) {
+                return $toMin;
+            }
+
+            $leftDistance = $value - $fromMin;
+            $rightDistance = $fromMax - $value;
+            if ($leftDistance !== $rightDistance) {
+                return $leftDistance < $rightDistance ? $toMin : $toMax;
+            }
+
+            return Binary64Arithmetic::isAtOrBeforeMidpoint($value, $fromMin, $fromMax)
+                ? $toMin : $toMax;
         }
 
         // Evaluating the exact represented affine expression avoids both

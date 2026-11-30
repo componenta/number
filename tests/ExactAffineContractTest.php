@@ -44,3 +44,21 @@ it('retains signed zero selections on endpoints and constant maps', function ():
         ->and(pack('E', F::map(0.75, 0.0, 1.0, -0.0, 0.0)))->toBe(pack('E', 0.0))
         ->and(pack('E', F::map(-0.0, -1.0, 1.0, -1.0, 1.0)))->toBe(pack('E', -0.0));
 });
+
+it('selects the nearest signed-zero target by exact distance even when the rounded distances tie', function (
+    float $value, float $minimum, float $maximum, float $left, float $right, string $expected
+): void {
+    expect(bin2hex(pack('E', F::map($value, $minimum, $maximum, $left, $right))))->toBe($expected);
+})->with([
+    [5e-324, -PHP_FLOAT_MAX, PHP_FLOAT_MAX, -0.0, 0.0, '0000000000000000'],
+    [-5e-324, -PHP_FLOAT_MAX, PHP_FLOAT_MAX, -0.0, 0.0, '8000000000000000'],
+    [0.0, -PHP_FLOAT_MAX, PHP_FLOAT_MAX, -0.0, 0.0, '8000000000000000'],
+    [5e-324, -PHP_FLOAT_MAX, PHP_FLOAT_MAX, 0.0, -0.0, '8000000000000000'],
+    [-5e-324, -PHP_FLOAT_MAX, PHP_FLOAT_MAX, 0.0, -0.0, '0000000000000000'],
+    [0.0, -PHP_FLOAT_MAX, PHP_FLOAT_MAX, 0.0, -0.0, '0000000000000000'],
+    [2.0, 1.0, 3.0, -0.0, 0.0, '8000000000000000'],
+    [2.0 + 2.0 ** -51, 1.0, 3.0, -0.0, 0.0, '0000000000000000'],
+    [2.0 - 2.0 ** -52, 1.0, 3.0, -0.0, 0.0, '8000000000000000'],
+    [1.0, 1.0, 3.0, -0.0, 0.0, '8000000000000000'],
+    [3.0, 1.0, 3.0, -0.0, 0.0, '0000000000000000'],
+]);
