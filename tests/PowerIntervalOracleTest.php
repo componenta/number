@@ -31,3 +31,9 @@ it('encloses exact powers of two without narrowing large orders or losing fracti
         expect($actual)->toBe($expected, $label);
     }
 });
+
+it('checks non-binary range certificates and high-precision enclosures against exact integer roots', function (string $group): void {
+    foreach (powerIntervalOracleCases($group) as [$actual, $expected, $label]) {
+        expect($actual)->toBe($expected, $label);
+    }
+})->with(['range', 'highPrecision']);

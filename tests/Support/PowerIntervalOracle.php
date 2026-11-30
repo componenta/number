@@ -37,6 +37,10 @@ function powerIntervalOracleCases(string $group): \Generator
             continue;
         }
 
+        if ($group === 'range' && is_int($bounds)) {
+            yield [$bounds === $row['certificate'], true, "$label sound range certificate"];
+            continue;
+        }
         yield [is_array($bounds), true, "$label finite enclosure"];
         if (!is_array($bounds)) {
             continue;

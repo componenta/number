@@ -10,7 +10,7 @@ use function Componenta\Number\Tests\Support\powerRangeCertificateCases;
 use function Componenta\Number\Tests\Support\exactPowerOfTwoCases;
 
 $count = 0;
-foreach (['normal', 'extreme'] as $group) {
+foreach (['normal', 'extreme', 'range', 'highPrecision'] as $group) {
     foreach (powerIntervalOracleCases($group) as [$actual, $expected, $label]) {
         if ($actual !== $expected) {
             throw new RuntimeException("Invalid power interval: $label");

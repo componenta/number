@@ -73,8 +73,8 @@ function generatePowerIntervalOracle() {
         const exact=q**BigInt(degree)*denominator===numerator;
         return [canonical(q,scale),canonical(q+(exact?0n:1n),scale)];
     }
-    const normal=[],extreme=[];
-    function append(base,n,roots,p,exact=false) {
+    const normal=[],extreme=[],range=[],highPrecision=[];
+    function append(base,n,roots,p,exact=false,limit=2048,group=normal) {
         const [lo,hi]=tight(base,n,roots,p);
         // A directed rounding of a positive value has relative error at
         // most eps=2^(1-p). The successive square-root factors contribute
@@ -87,8 +87,14 @@ function generatePowerIntervalOracle() {
         const lowerMin=mul(lo,canonical(grid-m,1-p));
         const upperMax=mul(hi,canonical(grid+2n*m,1-p));
         if(exact&&JSON.stringify(lo)!==JSON.stringify(hi))throw Error("not exact");
-        normal.push({base,exponent:n.toString(2),roots,precision:p,limit:2048,
-            lowerMin,lowerMax:lo,upperMin:hi,upperMax,exact});
+        const order=lo[1].length-1+lo[2];
+        // The lower endpoint is the floor on the selected p-bit grid;
+        // it has exactly the same binary order as the positive real value.
+        const certificate=order>=limit?1:order<=-limit?-1:0;
+        const row={base,exponent:n.toString(2),roots,precision:p,limit,
+            lowerMin,lowerMax:lo,upperMin:hi,upperMax,exact};
+        if(group===range)row.certificate=certificate;
+        group.push(row);
     }
     let seed=0xb5ad4cef;
     const next=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return seed>>>0};
@@ -111,6 +117,31 @@ function generatePowerIntervalOracle() {
             append(canonical(v,next()%41-20),1+next()%15,next()%5,p);
         }
     }
+    // Exercise both early cutoffs with non-power-of-two factors. A
+    // certificate is permitted only on its mathematically valid side;
+    // a correctly bounded finite enclosure is also acceptable.
+    for(const base of [canonical(3n,-1),canonical(3n,-2),canonical(5n,-2),
+            canonical(7n,-3),canonical(7n,-1),canonical(3n,-3)]){
+        for(const n of [2,3,4,7,8,16]){
+            for(const roots of [0,1,2]){
+                const [lo]=tight(base,n,roots,32);
+                const order=lo[1].length-1+lo[2];
+                for(const limit of new Set([1,Math.max(1,Math.abs(order)),
+                        Math.max(1,Math.abs(order)+1)])){
+                    append(base,n,roots,32,false,limit,range);
+                }
+            }
+        }
+    }
+    // Exercise the precision cap's arithmetic independently, without
+    // forcing the public power implementation to escalate its precision.
+    for(const p of [512,1024]){
+        for(const base of [canonical((1n<<52n)+1n,-52),
+                canonical((1n<<53n)-1n,-53),canonical(3n,-2),canonical(5n,-2)]){
+            append(base,13,0,p,false,2048,highPrecision);
+            append(base,3,2,p,false,2048,highPrecision);
+        }
+    }
     // Independent exact identities for huge bit-string exponents.
     // For the near-one bases Bernoulli gives a sufficient growth bound:
     // (1+2^-52)^(2^1023) >= 1+2^971; applying the inequality to
@@ -123,7 +154,7 @@ function generatePowerIntervalOracle() {
     }
     extreme.push({base:canonical((1n<<52n)+1n,-52),exponent:"1"+"0".repeat(1023),roots:0,precision:128,limit:2048,expected:1});
     extreme.push({base:canonical((1n<<53n)-1n,-53),exponent:"1"+"0".repeat(1023),roots:0,precision:128,limit:2048,expected:-1});
-    return {normal,extreme,powerOfTwo:exactPowerOfTwoVectors()};
+    return {normal,extreme,powerOfTwo:exactPowerOfTwoVectors(),range,highPrecision};
 }
 
 writeFileSync(fileURLToPath(new URL('../tests/Fixtures/power-interval-oracle.json', import.meta.url)), JSON.stringify(generatePowerIntervalOracle()) + '\n');
