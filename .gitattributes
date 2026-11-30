@@ -1,0 +1,10 @@
+# Keep repository-only verification and development files out of Composer dist archives.
+/.github export-ignore
+/tests export-ignore
+/tools export-ignore
+/benchmarks export-ignore
+/docs export-ignore
+/phpunit.xml export-ignore
+/phpbench.json export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore

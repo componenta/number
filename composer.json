@@ -26,6 +26,7 @@
         "test": "@php vendor/bin/pest",
         "test:standalone": "@php tools/verify.php",
         "analyse": "@php vendor/bin/phpstan analyse src --level=max --no-progress",
+        "style": "@php tools/check_style.php",
         "bench": "@php vendor/bin/phpbench run --report=aggregate",
         "bench:standalone": "@php tools/benchmark.php",
         "coverage": "@php vendor/bin/pest --coverage --min=95",

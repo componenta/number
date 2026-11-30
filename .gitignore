@@ -3,3 +3,5 @@
 /.phpbench/
 /composer.lock
 /coverage/
+__pycache__/
+*.py[cod]
