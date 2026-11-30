@@ -23,8 +23,9 @@ it('enforces a byte budget before parsing either decimal divisibility operand', 
 });
 
 it('bounds the default divisibility work without treating rejected values as mathematically false', function (): void {
-    $length = Divisor::DEFAULT_MAX_INPUT_LENGTH;
-    $allowed = '3' . str_repeat('0', $length - 1);
+    // The documented default is a public resource contract, not an
+    // implementation-derived test expectation.
+    $allowed = '3' . str_repeat('0', 4095);
     $oversized = $allowed . '0';
     expect((new Divisor(3))->matches($allowed))->toBeTrue()
         ->and(fn () => (new Divisor(3))->matches($oversized))->toThrow(NumberResourceLimitException::class)
