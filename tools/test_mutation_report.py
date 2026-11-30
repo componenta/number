@@ -119,6 +119,24 @@ class MutationReportTest(unittest.TestCase):
                 validate_manifest(root, result, {**manifest, 'entries': [
                     uncovered, tested, {**timeout, 'source': None}]}, [path], survivors)
 
+    def test_manifest_retains_aggregate_survivors_for_native_width_replay(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = 'src/NumericAggregate.php'
+            target = root / path
+            target.parent.mkdir(parents=True)
+            target.write_text('<?php\n$x = 1;\n')
+            source = '<?php\n$x = 2;\n'
+            entry = dict(ordinal=0, id='0000000000000001', path=path, line=2, end_line=2,
+                         mutator='IncrementInteger', status='untested', seconds=0.1, timeout_diff=None,
+                         source=source, source_sha256=hashlib.sha256(source.encode()).hexdigest())
+            result = dict(generated=1, files=1, tested=0, untested=1, uncovered=0, timeout=0, pending=0)
+            survivors = [{k: entry[k] for k in ('id', 'path', 'line', 'mutator', 'status')}]
+            self.assertEqual(validate_manifest(root, result, make_manifest(root, [entry]), [path], survivors),
+                             {entry['id']})
+            with self.assertRaisesRegex(ValueError, 'kernel mutation source'):
+                validate_manifest(root, result, make_manifest(root, [{**entry, 'source': None}]), [path], survivors)
+
     def test_native_replay_never_counts_crashes_or_warnings_as_numeric_mismatches(self):
         def process(code, payload, stderr=''):
             return CompletedProcess([], code, json.dumps(payload), stderr)

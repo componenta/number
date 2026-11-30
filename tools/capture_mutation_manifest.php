@@ -49,6 +49,7 @@ register_shutdown_function(static function () use ($destination): void {
                 'src/Internal/UnsignedDecimal.php',
                 'src/Internal/UnsignedBinary.php',
                 'src/Internal/DyadicArithmetic.php',
+                'src/NumericAggregate.php',
             ], true)) {
                 $entry['source'] = $source;
             }

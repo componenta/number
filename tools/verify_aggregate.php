@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 require __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/../tests/Support/AggregateNativeOracle.php';
 
 use Componenta\Number\NumericAggregate as A;
+use function Componenta\Number\Tests\Support\aggregateNativeCases;
 
 $checks = 0;
 $check = static function (mixed $actual, mixed $expected) use (&$checks): void {
-    if ($actual !== $expected) {
+    if ($actual !== $expected || (is_float($expected) && pack('E', $actual) !== pack('E', $expected))) {
         throw new RuntimeException('Expected ' . var_export($expected, true) . ', got ' . var_export($actual, true));
     }
     ++$checks;
@@ -25,6 +27,13 @@ $check(A::product([PHP_INT_MIN, -1, -1]), PHP_INT_MIN);
 $check(A::min([2, 1.0, 1]), 1.0);
 $check(A::max([1, 2, 2.0]), 2);
 $check(bin2hex(pack('E', A::product([-0.0, 2]))), '8000000000000000');
+
+foreach (aggregateNativeCases() as [$actual, $expected, $label]) {
+    if ($actual !== $expected) {
+        throw new RuntimeException(json_encode([$label, $actual, $expected], JSON_THROW_ON_ERROR));
+    }
+    ++$checks;
+}
 
 mt_srand(91623);
 for ($round = 0; $round < 2000; ++$round) {
