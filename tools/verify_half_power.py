@@ -57,11 +57,16 @@ def vectors():
                         continue
                     expected = root_bits(Fraction(base)**p)
                     result = struct.unpack('>d', bytes.fromhex(expected))[0]
-                    # Check only well inside the documented exact-recovery
-                    # zones, not ordinary libm results near the guard edge.
+                    # This scan selects the range-boundary neighbors.
                     if result > 1.5 * minimum and result < 1.1 * half_max:
                         continue
                     rows.append([bits(base), p / 2, expected])
+
+    # Independently round ordinary non-dyadic reciprocals as well.
+    # Both the base and the doubled exponent are exact rationals.
+    for base in (0.3125, 0.625, 0.75, 1.125, 1.25, 1.5, 1.75, 2.5, 3.25):
+        for p in (-17, -13, -7, -5, -3, -1, 3, 5, 13):
+            rows.append([bits(base), p / 2, root_bits(Fraction(base)**p)])
     return rows
 
 

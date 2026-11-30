@@ -38,3 +38,12 @@ it('retains exact integral powers and sign parity outside the old range guards',
         ->and(F::power(16.0, 1.5))->toBe(64.0)
         ->and(F::power(16.0, -1.5))->toBe(0.015625);
 });
+
+it('rounds exact integral float powers at halfway values without losing low integer bits', function (): void {
+    // The integer squares are exact: 10000000200000001 and
+    // 10000000600000009. They are halfway at spacing two and round down
+    // to an even binary significand. Signed exponents and return types
+    // are tested separately by the mixed-operand and integer contracts.
+    expect(bin2hex(pack('E', F::power(100000001.0, 2))))->toBe('4341c3793dd66100')
+        ->and(bin2hex(pack('E', F::power(-100000003.0, 2.0))))->toBe('4341c37949c22304');
+});

@@ -94,3 +94,12 @@ it('treats the radix as the entire digit alphabet rather than interpreting prefi
         ->and(fn () => BaseConverter::parse('0xFF',16))->toThrow(InvalidNumberException::class)
         ->and(fn () => BaseConverter::parse(' 42',10))->toThrow(InvalidNumberException::class);
 });
+
+it('truncates fractions between negative one and one toward zero while preserving the float sign', function (float $value, string $expected): void {
+    expect(bin2hex(pack('E', (new Number($value))->trunc()->value)))->toBe($expected);
+})->with([
+    [-0.25, '8000000000000000'],
+    [-5e-324, '8000000000000000'],
+    [0.25, '0000000000000000'],
+    [5e-324, '0000000000000000'],
+]);

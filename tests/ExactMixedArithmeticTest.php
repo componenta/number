@@ -84,3 +84,24 @@ it('preserves a lossy integer base through represented integral and fractional p
     ['-9007199254740993', 3.0, 'c9e0000000000002'],
     ['-9007199254740993', -3, 'b5fffffffffffffd'],
 ])->skip(PHP_INT_SIZE !== 8, 'Requires a lossy 64-bit native integer.');
+
+it('keeps a negative lossy integer outside the real square-root domain', function (): void {
+    // Even though the magnitude needs the exact-integer fallback, the
+    // public real-number domain must still reject the negative operand.
+    expect(fn () => (new Number((int) '-9007199254740993'))->sqrt())
+        ->toThrow(NumberDomainException::class);
+})->skip(PHP_INT_SIZE !== 8, 'Requires a lossy 64-bit native integer.');
+
+it('preserves parity of negative native integer exponents for a lossy negative base', function (int $exponent, string $expected): void {
+    // Python Fraction over the original integer (no conversion of the
+    // base to binary64). The underflow cases also distinguish both zero signs.
+    $number = new Number((int) '-9007199254740993');
+    expect(bin2hex(pack('E', $number->power($exponent)->value)))->toBe($expected)
+        ->and(bin2hex(pack('E', $number->power((float) $exponent)->value)))->toBe($expected);
+})->with([
+    [-2, '394ffffffffffffe'],
+    [-19, '80ffffffffffffed'],
+    [-20, '0000000000004000'],
+    [-21, '8000000000000000'],
+    [-22, '0000000000000000'],
+])->skip(PHP_INT_SIZE !== 8, 'Requires a lossy 64-bit native integer.');

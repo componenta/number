@@ -32,3 +32,13 @@ it('preserves coordinate ordering and one-axis norms in every dimension', functi
         ->and(F::distance3D(4.0, 6.0, 3.0, 1.0, 2.0, 3.0))->toBe(5.0)
         ->and(pack('E', F::distance3D(-0.0, -0.0, 0.0, 0.0, 0.0, -0.0)))->toBe(pack('E', 0.0));
 });
+
+it('rounds exact two and three dimensional distance midpoints to the even neighbor', function (): void {
+    // 3k, 4k, 5k and k, 2k, 2k, 3k are exact integer identities.
+    // All coordinates are representable; the odd hypotenuses lie exactly
+    // halfway between binary64 integers at spacing two.
+    expect(bin2hex(pack('E', F::distance2D(0.0, 0.0, 6000000000000003.0, 8000000000000004.0))))->toBe('4341c37937e08002')
+        ->and(bin2hex(pack('E', F::distance2D(0.0, 0.0, 6000000000000009.0, 8000000000000012.0))))->toBe('4341c37937e08008')
+        ->and(bin2hex(pack('E', F::distance3D(0.0, 0.0, 0.0, 4000000000000001.0, 8000000000000002.0, 8000000000000002.0))))->toBe('434550f7dca70002')
+        ->and(bin2hex(pack('E', F::distance3D(0.0, 0.0, 0.0, 4000000000000003.0, 8000000000000006.0, 8000000000000006.0))))->toBe('434550f7dca70004');
+});

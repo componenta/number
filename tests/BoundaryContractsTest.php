@@ -106,3 +106,14 @@ it('handles the largest native step and the default floating step lazily', funct
         ->and(iterator_to_array(S::floats(0.0,2.0)))->toBe([0.0,1.0,2.0])
         ->and(iterator_to_array(S::integers(PHP_INT_MAX,PHP_INT_MAX)))->toBe([PHP_INT_MAX]);
 });
+
+it('rejects every invalid three dimensional coordinate before cancellation or overflow can hide it', function (float $invalid): void {
+    // All six coordinates are independently observable input obligations.
+    // Other coordinates deliberately produce an overflowing difference.
+    $coordinates = [-PHP_FLOAT_MAX, -PHP_FLOAT_MAX, -PHP_FLOAT_MAX, PHP_FLOAT_MAX, PHP_FLOAT_MAX, PHP_FLOAT_MAX];
+    foreach (array_keys($coordinates) as $position) {
+        $arguments = $coordinates;
+        $arguments[$position] = $invalid;
+        expect(fn () => F::distance3D(...$arguments))->toThrow(InvalidNumberException::class);
+    }
+})->with([[NAN], [INF], [-INF]]);

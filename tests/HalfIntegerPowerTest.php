@@ -54,3 +54,22 @@ it('retains real-domain and ordinary fractional power behavior', function (): vo
         ->and(fn () => F::power(-4.0, 1.5))->toThrow(NumberDomainException::class)
         ->and(fn () => F::power(0.0, -1.5))->toThrow(NumberDivisionByZeroException::class);
 });
+
+it('rounds ordinary reciprocal half-integer powers on the correct binary64 exponent grid', function (float $base, float $exponent, string $expected): void {
+    // Independent Fraction exponentiation and integer isqrt. These
+    // non-dyadic reciprocals require the actual rational root exponent,
+    // not merely the difference of the numerator/denominator bit lengths.
+    expect(bin2hex(pack('E', F::power($base, $exponent))))->toBe($expected);
+})->with([
+    [1.125, -1.5, '3fead1536fff1777'],
+    [1.125, -6.5, '3fddc3894c161baf'],
+    [1.25, -0.5, '3fec9f25c5bfedd9'],
+    [1.25, -1.5, '3fe6e5b7d16657e1'],
+    [1.5, -3.5, '3fcef765426d3deb'],
+    [1.75, -0.5, '3fe83091e6a7f7e7'],
+    [2.5, -2.5, '3fb9e7c6e43390b7'],
+    [3.25, -8.5, '3f075d60ffcff7ed'],
+    [0.75, -6.5, '4019f392d1624179'],
+    [0.3125, -1.5, '4016e5b7d16657e1'],
+    [0.625, -2.5, '4009e7c6e43390b6'],
+]);
