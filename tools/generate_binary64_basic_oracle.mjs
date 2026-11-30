@@ -3,6 +3,80 @@
 import {writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
+function doubleRoundingCases() {
+    // Select represented operands whose exact subnormal result differs
+    // from first rounding with an unbounded exponent to p significant bits.
+    const hex = n => n.toString(16).padStart(16, '0');
+    const view = new DataView(new ArrayBuffer(8));
+    function encode(x) { view.setFloat64(0, x, false); return view.getBigUint64(0, false); }
+    function rational(bits) {
+        const exponent = Number((bits >> 52n) & 2047n);
+        const coefficient = (bits & ((1n << 52n) - 1n)) | (exponent ? 1n << 52n : 0n);
+        const scale = exponent ? exponent - 1075 : -1074;
+        return scale >= 0 ? [coefficient << BigInt(scale), 1n] : [coefficient, 1n << BigInt(-scale)];
+    }
+    function nearest(n, d, scale) {
+        if (scale >= 0) d <<= BigInt(scale); else n <<= BigInt(-scale);
+        let q = n / d;
+        const remainder = n % d;
+        if (2n * remainder > d || (2n * remainder === d && (q & 1n) !== 0n)) ++q;
+        return q;
+    }
+    function viaPrecision(n, d, precision) {
+        let exponent = n.toString(2).length - d.toString(2).length;
+        if (exponent >= 0 ? n < (d << BigInt(exponent)) : (n << BigInt(-exponent)) < d) --exponent;
+        const scale = exponent - precision + 1;
+        const coefficient = nearest(n, d, scale);
+        return scale >= 0
+            ? nearest(coefficient << BigInt(scale), 1n, -1074)
+            : nearest(coefficient, 1n << BigInt(-scale), -1074);
+    }
+    const result = [], seen = new Set();
+    let state = 0x4aa912bd;
+    const next = () => {
+        state ^= state << 13;
+        state ^= state >>> 17;
+        state ^= state << 5;
+        return state >>> 0;
+    };
+    for (const op of ['multiply', 'divide']) {
+        for (const precision of [53, 64]) {
+            let count = 0;
+            // Keep diverse points on the subnormal grid: zero, tiny
+            // subnormals, middle and the normal/subnormal transition.
+            for (const k of [0, 1, 2, 1023, 2 ** 20 - 1, 2 ** 40 + 1, 2 ** 51 - 1, 2 ** 52 - 1]) {
+                let found = 0;
+                for (let i = 0; i < 2048 && found < 2; ++i) {
+                    const mantissa = i === 0 ? 1 + 2 ** -52 : 1 + next() * 2 ** -32;
+                    const a = encode(mantissa * 2 ** -1022);
+                    // The native computation chooses inputs only, not the expected result.
+                    const target = (k + 0.5) * 2 ** -52;
+                    const center = encode(op === 'multiply' ? target / mantissa : mantissa / target);
+                    for (const offset of [-1n, 0n, 1n]) {
+                        const b = center + offset;
+                        const [an, ad] = rational(a), [bn, bd] = rational(b);
+                        const n = op === 'multiply' ? an * bn : an * bd;
+                        const d = op === 'multiply' ? ad * bd : ad * bn;
+                        const exact = nearest(n, d, -1074);
+                        const indirect = viaPrecision(n, d, precision);
+                        if (exact === indirect || exact > (1n << 52n)) continue;
+                        const key = `${op}/${a}/${b}`;
+                        if (seen.has(key)) continue;
+                        seen.add(key);
+                        result.push([op, hex(a), hex(b), hex(exact)]);
+                        result.push([op, hex(a | (1n << 63n)), hex(b), hex(exact | (1n << 63n))]);
+                        ++count;
+                        ++found;
+                        break;
+                    }
+                }
+            }
+            if (!count) throw Error(`Missing double-rounding witness: ${op}/${precision}`);
+        }
+    }
+    return result;
+}
+
 function binary64Oracle() {
     const hex=x=>x.toString(16).padStart(16,'0');
     const encode=value=>{const view=new DataView(new ArrayBuffer(8));view.setFloat64(0,value,false);return hex(view.getBigUint64(0,false))};
@@ -80,6 +154,7 @@ function binary64Oracle() {
     for(let i=0;i<32;i++)pair(randomBits(),randomBits());
     const arithmetic=[];
     for(const [a,b] of pairs.values())for(const op of ['add','subtract','multiply','divide','remainder'])arithmetic.push([op,a,b,expected(op,a,b)]);
+    arithmetic.push(...doubleRoundingCases());
     const parityBits=new Set([
         ...[0,-0,1,-1,2,-2,3,-3,4,-4,6,-6,0.5,-0.5,1.5,-1.5,unit,-unit,minimum,-minimum,maximum,-maximum,
             2**31-1,2**31,2**31+1,2**32-1,2**32,2**32+1,2**52-1,2**52-0.5,2**52,2**52+1,
