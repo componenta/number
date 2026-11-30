@@ -1,0 +1,290 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Componenta\Number;
+
+use Componenta\Number\Exception\InvalidNumberException;
+use Componenta\Number\Exception\NumberDomainException;
+use Componenta\Number\Exception\NumberOverflowException;
+use Componenta\Number\Exception\NumberResourceLimitException;
+use Componenta\Number\Internal\DyadicArithmetic;
+use Componenta\Number\Internal\UnsignedBinary;
+
+/**
+ * Single-pass aggregation over finite native numeric values.
+ * Integer results are checked; mixed and floating results round once
+ * from the exact represented operands to nearest-even binary64.
+ *
+ * @phpstan-import-type Dyadic from DyadicArithmetic
+ */
+final class NumericAggregate
+{
+    /** Maximum odd significand width retained by product(), by default. */
+    public const int DEFAULT_MAX_PRODUCT_BITS = 65536;
+
+    // A split exponent avoids intermediate native integer overflow even
+    // when a long run of factors is cancelled by a later inverse scale.
+    private const int EXPONENT_BASE = 65536;
+
+    private function __construct() {}
+
+    /**
+     * Empty input returns integer zero. Any float selects a float result.
+     * Only the final mathematical result is checked for overflow.
+     *
+     * @param iterable<mixed, mixed> $values
+     * @throws InvalidNumberException|NumberOverflowException
+     */
+    public static function sum(iterable $values): int|float
+    {
+        [$total, $floating] = self::accumulate($values, false);
+
+        return self::finish($total, $floating);
+    }
+
+    /**
+     * Compute the exact sum divided by the exact item count before rounding.
+     * An intermediate sum may exceed both the integer and binary64 ranges.
+     *
+     * @param iterable<mixed, mixed> $values
+     * @throws InvalidNumberException|NumberDomainException|NumberResourceLimitException
+     */
+    public static function average(iterable $values): float
+    {
+        [$total, , $count] = self::accumulate($values, true);
+
+        if ($count === 0) {
+            throw new NumberDomainException('Average requires at least one value.');
+        }
+
+        return DyadicArithmetic::quotient($total, DyadicArithmetic::decompose($count));
+    }
+
+    /**
+     * Empty input returns integer one. Any float selects a float result.
+     * The exact odd coefficient is bounded by maxCoefficientBits (at least
+     * the native integer width). All values are checked, including after
+     * zero or exhaustion of the coefficient budget. A zero factor makes
+     * the exact product zero; float zero preserves the product's sign.
+     *
+     * @param iterable<mixed, mixed> $values
+     * @throws InvalidNumberException|NumberDomainException|NumberOverflowException|NumberResourceLimitException
+     */
+    public static function product(iterable $values, int $maxCoefficientBits = self::DEFAULT_MAX_PRODUCT_BITS): int|float
+    {
+        if ($maxCoefficientBits < PHP_INT_SIZE * 8) {
+            throw new NumberDomainException('Product coefficient budget must be at least the native integer width.');
+        }
+
+        $bits = '1';
+        $high = $low = 0;
+        $negative = $floating = $zero = $exhausted = false;
+
+        foreach ($values as $value) {
+            $number = self::requireNumber($value);
+            $floating = $floating || is_float($number);
+            if ($number < 0 || (is_float($number) && $number === 0.0 && fdiv(1.0, $number) < 0.0)) {
+                $negative = !$negative;
+            }
+
+            if ($number == 0) {
+                $zero = true;
+                continue;
+            }
+
+            if ($zero || $exhausted) {
+                continue;
+            }
+
+            [, $factor, $scale] = DyadicArithmetic::decompose($number);
+            // Decomposition yields a normalized odd coefficient, so its
+            // product never shrinks unless a later factor is zero.
+            if ($factor !== '1') {
+                $bits = UnsignedBinary::multiply($bits, $factor);
+                if (strlen($bits) > $maxCoefficientBits) {
+                    $exhausted = true;
+                    $bits = '1';
+                    continue;
+                }
+            }
+
+            $low += $scale;
+            if ($low >= self::EXPONENT_BASE) {
+                $low -= self::EXPONENT_BASE;
+                if ($high === PHP_INT_MAX) {
+                    $exhausted = true;
+                } else {
+                    ++$high;
+                }
+            } elseif ($low < 0) {
+                $low += self::EXPONENT_BASE;
+                if ($high === PHP_INT_MIN) {
+                    $exhausted = true;
+                } else {
+                    --$high;
+                }
+            }
+        }
+
+        if ($zero) {
+            return $floating ? ($negative ? -0.0 : 0.0) : 0;
+        }
+
+        if ($exhausted) {
+            if (!$floating) {
+                // Nonzero integer magnitudes never decrease.
+                throw new NumberOverflowException('Integer product exceeds the native range.');
+            }
+            throw new NumberResourceLimitException('Exact product exceeds its coefficient or exponent budget.');
+        }
+
+        // Combine the exponent and bit length without expanding the
+        // coefficient into an enormous string of trailing zero bits.
+        $length = strlen($bits) - 1;
+        $position = $low + $length % self::EXPONENT_BASE;
+        $offset = intdiv($length, self::EXPONENT_BASE) + intdiv($position, self::EXPONENT_BASE);
+        if ($high > 0) {
+            throw new NumberOverflowException('Product exceeds the native range.');
+        }
+        $topHigh = $high + $offset;
+        if ($topHigh > 0) {
+            throw new NumberOverflowException('Product exceeds the native range.');
+        }
+        if ($topHigh < -1) {
+            return $negative ? -0.0 : 0.0;
+        }
+        $top = $topHigh * self::EXPONENT_BASE + $position % self::EXPONENT_BASE;
+        if ($top > 1023) {
+            throw new NumberOverflowException('Product exceeds the native range.');
+        }
+        if ($top < -1075) {
+            return $negative ? -0.0 : 0.0;
+        }
+
+        return self::finish([$negative ? -1 : 1, $bits, $top - $length], $floating);
+    }
+
+    /**
+     * Exact native ordering; return the first minimum with its original type.
+     *
+     * @param iterable<mixed, mixed> $values
+     * @throws InvalidNumberException|NumberDomainException
+     */
+    public static function min(iterable $values): int|float
+    {
+        return self::extremum($values, -1);
+    }
+
+    /**
+     * Exact native ordering; return the first maximum with its original type.
+     *
+     * @param iterable<mixed, mixed> $values
+     * @throws InvalidNumberException|NumberDomainException
+     */
+    public static function max(iterable $values): int|float
+    {
+        return self::extremum($values, 1);
+    }
+
+    /**
+     * Keep native integer arithmetic on its fast path while possible;
+     * promote to an exact dyadic accumulator rather than a rounded float.
+     * Zero terms need no alignment. A nonzero sum of finite binary64
+     * operands has at most the binary64 exponent span plus log2(n) bits.
+     *
+     * @param iterable<mixed, mixed> $values
+     * @return array{Dyadic, bool, int<0, max>}
+     * @throws InvalidNumberException|NumberResourceLimitException
+     */
+    private static function accumulate(iterable $values, bool $countValues): array
+    {
+        $native = 0;
+        $exact = null;
+        $floating = false;
+        $count = 0;
+
+        foreach ($values as $value) {
+            $number = self::requireNumber($value);
+            if ($countValues) {
+                if ($count === PHP_INT_MAX) {
+                    throw new NumberResourceLimitException('Average item count exceeds the native integer range.');
+                }
+                ++$count;
+            }
+            $floating = $floating || is_float($number);
+            if ($exact === null && is_int($number)) {
+                $candidate = $native + $number;
+                if (is_int($candidate)) {
+                    $native = $candidate;
+                    continue;
+                }
+            }
+
+            $exact ??= DyadicArithmetic::decompose($native);
+            $term = DyadicArithmetic::decompose($number);
+            if ($term[0] !== 0) {
+                $exact = $exact[0] === 0 ? $term : DyadicArithmetic::sum([$exact, $term]);
+            }
+        }
+
+        return [$exact ?? DyadicArithmetic::decompose($native), $floating, $count];
+    }
+
+    /**
+     * @param Dyadic $value
+     * @throws NumberOverflowException
+     */
+    private static function finish(array $value, bool $floating): int|float
+    {
+        if ($floating) {
+            return FloatMath::finiteResult(DyadicArithmetic::quotient($value, DyadicArithmetic::ONE));
+        }
+
+        [$sign, $bits, $scale] = $value;
+        if ($sign === 0) {
+            return 0;
+        }
+        // Every integer-only input has a nonnegative binary scale.
+        // Check the magnitude before bindec or allocating trailing zeros.
+        $limit = DyadicArithmetic::decompose($sign < 0 ? PHP_INT_MIN : PHP_INT_MAX);
+        $limit[0] = 1;
+        $comparison = DyadicArithmetic::compareMagnitude([1, $bits, $scale], $limit);
+        if ($comparison > 0) {
+            throw new NumberOverflowException('Integer aggregate exceeds the native range.');
+        }
+        if ($sign < 0 && $comparison === 0) {
+            return PHP_INT_MIN;
+        }
+
+        return $sign * (int) bindec($bits . str_repeat('0', $scale));
+    }
+
+    /**
+     * @param iterable<mixed, mixed> $values
+     * @param -1|1 $direction
+     * @throws InvalidNumberException|NumberDomainException
+     */
+    private static function extremum(iterable $values, int $direction): int|float
+    {
+        $best = null;
+        foreach ($values as $value) {
+            $number = self::requireNumber($value);
+            if ($best === null || NumericComparator::compareNative($number, $best) === $direction) {
+                $best = $number;
+            }
+        }
+
+        return $best ?? throw new NumberDomainException('Extremum requires at least one value.');
+    }
+
+    /** @throws InvalidNumberException */
+    private static function requireNumber(mixed $value): int|float
+    {
+        if (!is_int($value) && (!is_float($value) || !is_finite($value))) {
+            throw new InvalidNumberException('Aggregate expects finite int or float values, got ' . get_debug_type($value) . '.');
+        }
+
+        return $value;
+    }
+}
