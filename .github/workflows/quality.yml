@@ -31,6 +31,7 @@ jobs:
       - run: php tools/verify_binary64_basic.php
       - run: php tools/verify_dyadic.php
       - run: php tools/verify_precision_invariants.php
+      - run: php tools/verify_native_power.php
       - run: php tools/verify_power_interval.php
       - run: php tools/verify_unsigned_decimal.php
       - run: php tools/verify_decimal_representation.php
@@ -61,6 +62,7 @@ jobs:
       - run: node tools/generate_decimal_representation_oracle.mjs && git diff --exit-code -- tests/Fixtures/decimal-representation-oracle.json
       - run: node tools/generate_divisibility_tolerance_oracle.mjs && git diff --exit-code -- tests/Fixtures/divisibility-tolerance-oracle.json
       - run: node tools/generate_native_contract_oracle.mjs && git diff --exit-code -- tests/Fixtures/native-contract-oracle.json
+      - run: node tools/generate_native_power_oracle.mjs && git diff --exit-code -- tests/Fixtures/native-power-oracle.json
       - run: node tools/generate_mixed_oracle.mjs && git diff --exit-code -- tests/Fixtures/mixed-arithmetic-oracle.json
       - run: composer validate --strict
       - run: composer install --no-interaction --prefer-dist
@@ -218,6 +220,7 @@ jobs:
           php tools/verify_binary64_basic.php
           php tools/verify_dyadic.php
           php tools/verify_precision_invariants.php
+          php tools/verify_native_power.php
           php tools/verify_power_interval.php
           php tools/verify_unsigned_decimal.php
           php tools/verify_decimal_representation.php
