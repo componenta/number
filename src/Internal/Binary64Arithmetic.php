@@ -159,7 +159,7 @@ final class Binary64Arithmetic
      */
     public static function integerPower(int|float $base, int|float $exponent): float
     {
-        return self::roundedPower($base, $exponent, 1);
+        return self::roundedIntegralPower($base, $exponent, 1);
     }
 
     /**
@@ -170,7 +170,7 @@ final class Binary64Arithmetic
      */
     public static function halfIntegerPower(int|float $base, float $exponent): float
     {
-        return self::roundedPower($base, 2.0 * $exponent, 2);
+        return self::roundedIntegralPower($base, 2.0 * $exponent, 2);
     }
 
     /**
@@ -191,51 +191,44 @@ final class Binary64Arithmetic
             return 1.0;
         }
         [$sign, $bits, $scale] = DyadicArithmetic::decompose($exponent);
-        // At most 53 bits, exactly representable even on 32-bit PHP.
-        $numerator = (float) bindec($bits);
-        return self::roundedPower($base, $sign < 0 ? -$numerator : $numerator, 1, -$scale);
+
+        return self::roundedPower($base, $bits, $sign < 0, 1, -$scale);
     }
 
     /** @param 1|2 $root */
-    private static function roundedPower(int|float $base, int|float $exponent, int $root, int $rootSteps = 0): float
+    private static function roundedIntegralPower(int|float $base, int|float $exponent, int $root): float
+    {
+        [$sign, $bits, $scale] = DyadicArithmetic::decompose($exponent);
+        // Every integral native operand has a nonnegative binary scale.
+        // The magnitude string also represents PHP_INT_MIN and integral
+        // binary64 exponents beyond PHP_INT_MAX without narrowing.
+        $magnitude = $bits . str_repeat('0', $scale);
+
+        return self::roundedPower($base, $magnitude, $sign < 0, $root);
+    }
+
+    /**
+     * @param non-empty-string $magnitude Canonical unsigned binary integer.
+     * @param 1|2 $root
+     * @param int<0, max> $rootSteps
+     */
+    private static function roundedPower(int|float $base, string $magnitude, bool $reciprocal, int $root, int $rootSteps = 0): float
     {
         $one = DyadicArithmetic::ONE;
         $factor = DyadicArithmetic::decompose($base);
-        $reciprocal = $exponent < 0;
-        // Negative magnitude is representable even for PHP_INT_MIN.
-        $magnitude = $exponent > 0 ? -$exponent : $exponent;
         $lower = $upper = $one;
         // Bound the final root, not the intermediate integral power.
         $limit = 2048 * $root;
-        for ($precision = 128; $precision <= 1024; $precision *= 2) {
-            $lower = $upper = $one;
-            $lowFactor = $highFactor = $factor;
-            for ($step = 0; $step < $rootSteps; ++$step) {
-                $lowFactor = DyadicArithmetic::rootBound($lowFactor, $precision, false);
-                $highFactor = DyadicArithmetic::rootBound($highFactor, $precision, true);
+        foreach ([128, 256, 512, 1024] as $precision) {
+            $bounds = PowerInterval::calculate($factor, $magnitude, $rootSteps, $precision, $limit);
+            if ($bounds === 1) {
+                return $reciprocal ? 0.0 : INF;
             }
-            $remaining = $magnitude;
-            while ($remaining != 0) {
-                if (is_int($remaining) ? $remaining % 2 !== 0 : fmod($remaining, 2.0) !== 0.0) {
-                    $lower = DyadicArithmetic::productBound($lower, $lowFactor, $precision, false);
-                    $upper = DyadicArithmetic::productBound($upper, $highFactor, $precision, true);
-                }
-                $remaining = is_int($remaining) ? intdiv($remaining, 2) : ceil($remaining * 0.5);
-                if ($remaining == 0) {
-                    break;
-                }
-                $lowFactor = DyadicArithmetic::productBound($lowFactor, $lowFactor, $precision, false);
-                $highFactor = DyadicArithmetic::productBound($highFactor, $highFactor, $precision, true);
-                // Some remaining bit must be set. All positive powers
-                // move away from one in the same direction, so these
-                // conservative bounds also cover the eventual result.
-                if (strlen($lowFactor[1]) - 1 + $lowFactor[2] >= $limit) {
-                    return $reciprocal ? 0.0 : INF;
-                }
-                if (strlen($highFactor[1]) - 1 + $highFactor[2] <= -$limit) {
-                    return $reciprocal ? INF : 0.0;
-                }
+            if ($bounds === -1) {
+                return $reciprocal ? INF : 0.0;
             }
+
+            [$lower, $upper] = $bounds;
             $lo = $reciprocal
                 ? self::roundPowerRatio($one, $upper, $root)
                 : self::roundPowerRatio($lower, $one, $root);

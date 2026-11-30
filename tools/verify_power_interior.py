@@ -27,6 +27,9 @@ def vectors():
         if not 0.0 < value < math.inf:
             raise AssertionError('Expected ordinary positive result')
         rows.append([bits(base), bits(exponent), expected])
+    for base in (math.nextafter(1.0, 2.0), math.nextafter(1.0, 0.0), 2.0, 0.5):
+        for exponent in (2.0**63, -2.0**63, 2.0**64, -2.0**64, 2.0**1000, -2.0**1000):
+            rows.append([bits(base), bits(exponent), rounded_power(base, exponent)])
     return rows
 
 
