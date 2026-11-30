@@ -7,6 +7,12 @@ require __DIR__ . '/bootstrap.php';
 use Componenta\Number\Exception\NumberExceptionInterface;
 use Componenta\Number\NumericAggregate as A;
 
+// Valid oracle cases must not produce PHP diagnostics, even if a result
+// happens to match the mathematical reference.
+set_error_handler(static function (int $severity, string $message, string $file, int $line): never {
+    throw new ErrorException($message, 0, $severity, $file, $line);
+});
+
 // Fault-injection runs must load the exact mutated source, not fall back
 // to the original class through the autoloader.
 if (isset($argv[1], $argv[2])) {

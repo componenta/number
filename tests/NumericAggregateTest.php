@@ -103,7 +103,7 @@ it('compares native values exactly and preserves the first tied representation',
 });
 
 it('requires finite native numbers regardless of keys or caller coercion', function (): void {
-    foreach (['1', true, null, [], new stdClass(), INF, -INF, NAN] as $bad) {
+    foreach (['1', true, null, [], new stdClass(), new \Componenta\Number\Number(1), INF, -INF, NAN] as $bad) {
         foreach (['sum', 'product', 'average', 'min', 'max'] as $method) {
             expect(fn () => A::$method([1, $bad]))->toThrow(InvalidNumberException::class);
         }
@@ -188,7 +188,7 @@ it('preserves both native batches and wide binary64 factors in either order', fu
         ->and(aggregateFloatBits(A::product(array_reverse($values))))->toBe('404a400000000002');
 });
 
-it('does not discard a pending coefficient at a zero or an error boundary', function (): void {
+it('continues sign tracking and validation after exceeding the coefficient budget', function (): void {
     $budget = PHP_INT_SIZE * 8;
     $factors = array_fill(0, $budget, 3);
 
@@ -196,4 +196,35 @@ it('does not discard a pending coefficient at a zero or an error boundary', func
         ->toBe('0000000000000000')
         ->and(fn () => A::product([...$factors, 0, INF], $budget))
         ->toThrow(InvalidNumberException::class);
+});
+
+it('propagates the identical source exception after exceeding the product budget', function (): void {
+    $error = new RuntimeException('source after budget');
+    $budget = PHP_INT_SIZE * 8;
+    $source = (static function () use ($budget, $error): Generator {
+        yield from array_fill(0, $budget, 3);
+        throw $error;
+    })();
+
+    try {
+        A::product($source, $budget);
+        throw new LogicException('Expected the original source exception.');
+    } catch (RuntimeException $caught) {
+        expect($caught)->toBe($error);
+    }
+});
+
+it('rounds sums on both sides of the binary64 overflow midpoint', function (): void {
+    expect(A::sum([PHP_FLOAT_MAX, 2.0 ** 969]))->toBe(PHP_FLOAT_MAX)
+        ->and(A::sum([-PHP_FLOAT_MAX, -(2.0 ** 969)]))->toBe(-PHP_FLOAT_MAX)
+        ->and(fn () => A::sum([PHP_FLOAT_MAX, 2.0 ** 970]))->toThrow(NumberOverflowException::class)
+        ->and(fn () => A::sum([-PHP_FLOAT_MAX, -(2.0 ** 970)]))->toThrow(NumberOverflowException::class);
+});
+
+it('rounds a product at both subnormal midpoint parities', function (): void {
+    $tiny = 2.0 ** -1074;
+
+    expect(aggregateFloatBits(A::product([$tiny, 0.5])))->toBe('0000000000000000')
+        ->and(aggregateFloatBits(A::product([-3.0 * $tiny, 0.5])))->toBe('8000000000000002')
+        ->and(aggregateFloatBits(A::product([PHP_FLOAT_MIN, 1.0 - 2.0 ** -53])))->toBe('0010000000000000');
 });
