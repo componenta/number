@@ -17,8 +17,11 @@ function binary64BasicOracle(): array
     );
 }
 
-it('rounds represented float operands once and classifies exceptional results independently', function (): void {
+it('rounds represented float operands once and classifies exceptional results independently', function (string $selectedMethod): void {
     foreach (binary64BasicOracle()['arithmetic'] as [$method, $left, $right, $expected]) {
+        if ($method !== $selectedMethod) {
+            continue;
+        }
         $a = unpack('Evalue', hex2bin($left))['value'];
         $b = unpack('Evalue', hex2bin($right))['value'];
         $context = "$method($left, $right)";
@@ -37,7 +40,7 @@ it('rounds represented float operands once and classifies exceptional results in
             }
         }
     }
-});
+})->with(['add', 'subtract', 'multiply', 'divide', 'remainder']);
 
 it('determines float integrality and parity from represented binary64 rather than decimal spelling', function (): void {
     foreach (binary64BasicOracle()['parity'] as [$bits, $expected]) {

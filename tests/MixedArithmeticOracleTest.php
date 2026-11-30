@@ -6,12 +6,17 @@ use Componenta\Number\Exception\NumberDivisionByZeroException;
 use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\Number;
 
-it('matches independently generated native mixed arithmetic results and range classifications', function (): void {
+// Keep independent operations in separate test cases so a mutation in
+// one operation need not repeat the full mixed arithmetic oracle.
+it('matches independently generated native mixed arithmetic results and range classifications', function (string $selectedMethod): void {
     $fixture = json_decode(file_get_contents(__DIR__.'/Fixtures/mixed-arithmetic-oracle.json'), true, flags: JSON_THROW_ON_ERROR);
     $decode = static fn (string $kind, string $value): int|float => $kind === 'int'
         ? (int) $value : unpack('Evalue', hex2bin($value))['value'];
     foreach ($fixture['widths'][PHP_INT_SIZE * 8] as $row) {
         [$method, $ak, $av, $bk, $bv, $expected] = $row;
+        if ($method !== $selectedMethod) {
+            continue;
+        }
         $a = new Number($decode($ak, $av));
         $b = $decode($bk, $bv);
         foreach ([$b, new Number($b)] as $operand) {
@@ -27,4 +32,4 @@ it('matches independently generated native mixed arithmetic results and range cl
             expect($actual)->toBe($expected, json_encode($row, JSON_THROW_ON_ERROR));
         }
     }
-});
+})->with(['add', 'subtract', 'multiply', 'divide', 'remainder']);
