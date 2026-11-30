@@ -71,5 +71,5 @@ it('rounds ordinary reciprocal half-integer powers on the correct binary64 expon
     [3.25, -8.5, '3f075d60ffcff7ed'],
     [0.75, -6.5, '4019f392d1624179'],
     [0.3125, -1.5, '4016e5b7d16657e1'],
-    [0.625, -2.5, '4009e7c6e43390b6'],
+    [0.625, -2.5, '4009e7c6e43390b7'],
 ]);
