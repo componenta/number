@@ -29,9 +29,8 @@ function canonicalDyadic(array $value): array
 
 function roundedBits(float $value): string
 {
-    if (is_infinite($value)) {
-        return 'overflow';
-    }
+    // Preserve the sign even for overflow: the kernel returns a
+    // signed IEEE infinity before the public API classifies the error.
     return bin2hex(pack('E', $value));
 }
 

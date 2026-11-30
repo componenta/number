@@ -62,3 +62,22 @@ it('selects the nearest signed-zero target by exact distance even when the round
     [1.0, 1.0, 3.0, -0.0, 0.0, '8000000000000000'],
     [3.0, 1.0, 3.0, -0.0, 0.0, '0000000000000000'],
 ]);
+
+it('selects the correct signed zero around a nonzero exact midpoint despite tied rounded distances', function (): void {
+    // For [-A, A+2M] the exact midpoint is M; for [-A-2M, A]
+    // it is -M. The nearby represented values have the same rounded
+    // endpoint distances, so the exact comparison must distinguish them.
+    $a = 2.0 ** 1000;
+    $m = 2.0 ** 948;
+    $u = 2.0 ** 896;
+    foreach ([
+        [-$a, $a + 2 * $m, $m - $u, '8000000000000000'],
+        [-$a, $a + 2 * $m, $m, '8000000000000000'],
+        [-$a, $a + 2 * $m, $m + $u, '0000000000000000'],
+        [-$a - 2 * $m, $a, -$m - $u, '8000000000000000'],
+        [-$a - 2 * $m, $a, -$m, '8000000000000000'],
+        [-$a - 2 * $m, $a, -$m + $u, '0000000000000000'],
+    ] as [$minimum, $maximum, $value, $expected]) {
+        expect(bin2hex(pack('E', F::map($value, $minimum, $maximum, -0.0, 0.0))))->toBe($expected);
+    }
+});

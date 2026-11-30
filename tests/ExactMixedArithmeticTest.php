@@ -105,3 +105,19 @@ it('preserves parity of negative native integer exponents for a lossy negative b
     [-21, '8000000000000000'],
     [-22, '0000000000000000'],
 ])->skip(PHP_INT_SIZE !== 8, 'Requires a lossy 64-bit native integer.');
+
+it('preserves the signs of exact zero results with either sign of a lossy native integer', function (): void {
+    $positive = (int) '9007199254740993';
+    foreach ([
+        [0.0, $positive, '0000000000000000', '0000000000000000'],
+        [-0.0, $positive, '8000000000000000', '8000000000000000'],
+        [0.0, -$positive, '8000000000000000', '0000000000000000'],
+        [-0.0, -$positive, '0000000000000000', '8000000000000000'],
+    ] as [$zero, $integer, $productSign, $remainderSign]) {
+        $value = new Number($zero);
+        expect(bin2hex(pack('E', $value->multiply($integer)->value)))->toBe($productSign)
+            ->and(bin2hex(pack('E', (new Number($integer))->multiply($zero)->value)))->toBe($productSign)
+            ->and(bin2hex(pack('E', $value->divide($integer)->value)))->toBe($productSign)
+            ->and(bin2hex(pack('E', $value->remainder($integer)->value)))->toBe($remainderSign);
+    }
+})->skip(PHP_INT_SIZE !== 8, 'Requires a lossy 64-bit native integer.');

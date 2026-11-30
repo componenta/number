@@ -43,7 +43,7 @@ function generateDyadicOracle(){
         let top=bits(n).length-bits(d).length;
         if(top>=0?n<(d<<BigInt(top)):(n<<BigInt(-top))<d)--top;
         let e=Math.floor(top/degree);
-        if(e>1023)return "overflow";
+        if(e>1023)return hex(sign|0x7ff0000000000000n);
         if(e<-1075)return hex(sign);
         let scale=Math.max(-1074,e-52);
         if(scale>=0)d<<=BigInt(scale*degree);else n<<=BigInt(-scale*degree);
@@ -52,7 +52,7 @@ function generateDyadicOracle(){
         if(diff>0n||(diff===0n&&(q&1n)))q++;
         if(q===1n<<53n){q>>=1n;scale++;}
         if(q<1n<<52n)return hex(sign|q);
-        if(scale+1075>=2047)return "overflow";
+        if(scale+1075>=2047)return hex(sign|0x7ff0000000000000n);
         return hex(sign|(BigInt(scale+1075)<<52n)|(q-(1n<<52n)));
     };
     let state=0x377e39ca;
@@ -131,6 +131,28 @@ function generateDyadicOracle(){
         const a=raw(random(30+next()%160),next()%1001-500),b=raw(random(1+next()%125),next()%501-250);
         appendRatio(a,b);appendRoot(a,b,2);appendRoot(a,b,3);
     }
+    function commonFactorRatios(appendRatio,raw){
+        // Exact cancellation, including factors larger than either native
+        // integer width, and both sides of an exact binary64 midpoint.
+        for(const factor of [3n,(1n<<63n)-25n,(1n<<127n)-1n]){
+            for(const n of [3n,(1n<<52n)+1n]){
+                for(const scale of [-1075,-1074,-52,0,971,1024]){
+                    for(const sign of [1n,-1n]){
+                        appendRatio(raw(sign*n*factor,scale),raw(factor,0));
+                    }
+                }
+            }
+        }
+        const factor=(1n<<127n)-1n;
+        for(const q of [1n,2n,(1n<<52n),(1n<<52n)+1n]){
+            for(const delta of [-1n,0n,1n]){
+                for(const sign of [1n,-1n]){
+                    appendRatio(raw(sign*((2n*q+1n)*8n*factor+delta),-56),raw(factor,0));
+                }
+            }
+        }
+    }
+    commonFactorRatios(appendRatio,raw);
     appendRatio(raw(0n,0),raw(3n,7));
     appendRoot(raw(0n,0),raw(3n,7),2);
     appendRoot(raw(0n,0),raw(3n,7),3);
