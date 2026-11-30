@@ -127,13 +127,28 @@ jobs:
       - run: composer coverage
         env:
           XDEBUG_MODE: coverage
-  mutation:
+  mutation-plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.partition.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify mutation report tooling
+        run: python3 -m unittest discover -s tools -p test_mutation_report.py
+      - name: Partition every source PHP file
+        id: partition
+        run: echo "matrix=$(python3 tools/mutation_report.py plan)" >> "$GITHUB_OUTPUT"
+
+  mutation-shards:
+    needs: mutation-plan
     runs-on: ubuntu-latest
     concurrency:
-      group: number-mutation-${{ github.ref }}
+      group: number-mutation-${{ github.ref }}-shard-${{ matrix.shard }}
       cancel-in-progress: false
-    # Allow mutation testing to finish without weakening the 90% gate.
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.mutation-plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -142,9 +157,35 @@ jobs:
           tools: composer:v2
           coverage: xdebug
       - run: composer install --no-interaction --prefer-dist
-      - run: composer mutate
+      - name: Run complete mutation set for shard
+        run: python3 tools/mutation_report.py run --shard "$SHARD" --revision "$GITHUB_SHA" --output "$RUNNER_TEMP/mutation-$SHARD.json"
         env:
           XDEBUG_MODE: coverage
+          SHARD: ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mutation-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/mutation-${{ matrix.shard }}.json
+          if-no-files-found: error
+
+  mutation:
+    needs: [mutation-plan, mutation-shards]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful execution of every shard
+        env:
+          PLAN_RESULT: ${{ needs.mutation-plan.result }}
+          SHARDS_RESULT: ${{ needs.mutation-shards.result }}
+        run: test "$PLAN_RESULT" = success && test "$SHARDS_RESULT" = success
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mutation-shard-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/mutation-reports
+      - name: Enforce the unchanged global 90% mutation gate
+        run: python3 tools/mutation_report.py aggregate --revision "$GITHUB_SHA" --directory "$RUNNER_TEMP/mutation-reports"
 
   native-32-bit:
     runs-on: ubuntu-latest
