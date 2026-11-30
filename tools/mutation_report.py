@@ -11,6 +11,11 @@ import subprocess
 MINIMUM_SCORE = 90
 ANSI = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
 LABELS = ('tested', 'untested', 'uncovered', 'timeout', 'pending')
+SURVIVOR = re.compile(
+    r'^[ \t]*(UNTESTED|UNCOVERED)[ \t]+(src/[^\n]+?\.php)[ \t]+>[ \t]+'
+    r'Line[ \t]+([1-9]\d*):[ \t]+(\w+)[ \t]+-[ \t]+ID:[ \t]+([0-9a-f]{16})[ \t]*$',
+    re.M,
+)
 
 
 def partition(root, count):
@@ -53,12 +58,44 @@ def parse_report(log):
     return {'generated': generated, 'files': files, **counts}
 
 
+def parse_survivors(log):
+    """Read each detailed untested/uncovered mutation from the Pest report."""
+    log = ANSI.sub('', log).replace('\r', '\n')
+    return [dict(status=status.lower(), path=path, line=int(line), mutator=mutator, id=identity)
+            for status, path, line, mutator, identity in SURVIVOR.findall(log)]
+
+
+def validate_survivors(result, survivors, paths):
+    # Pest 4.0.1 prints individual entries for untested/uncovered mutations,
+    # but not for tested or timed-out mutations. Verify every visible entry.
+    if not isinstance(survivors, list):
+        raise ValueError('Invalid survivor list')
+    counts = dict(untested=0, uncovered=0)
+    identities = set()
+    for entry in survivors:
+        if not isinstance(entry, dict) or set(entry) != {'status', 'path', 'line', 'mutator', 'id'}:
+            raise ValueError('Invalid survivor entry')
+        status, path, line, mutator, identity = (entry[key] for key in ('status', 'path', 'line', 'mutator', 'id'))
+        if (status not in counts or path not in paths or type(line) is not int or line <= 0
+                or not isinstance(mutator, str) or re.fullmatch(r'\w+', mutator) is None
+                or not isinstance(identity, str) or re.fullmatch(r'[0-9a-f]{16}', identity) is None):
+            raise ValueError('Invalid survivor identity or source path')
+        if identity in identities:
+            raise ValueError('Duplicate survivor identity')
+        identities.add(identity)
+        counts[status] += 1
+    if any(counts[key] != result[key] for key in counts):
+        raise ValueError('Survivor details do not match mutation counts')
+    return identities
+
+
 def collect(root, directory, count, revision):
     expected = partition(root, count)
     reports = sorted(directory.glob('*.json'))
     if len(reports) != count:
         raise ValueError('Missing or extra shard reports')
     by_shard = {}
+    seen_survivors = set()
     for path in reports:
         report = json.loads(path.read_text())
         shard = report['shard']
@@ -75,15 +112,24 @@ def collect(root, directory, count, revision):
             raise ValueError('Invalid generated mutation count')
         if sum(result[key] for key in LABELS) != result['generated'] or result['pending']:
             raise ValueError('Incomplete shard result')
+        identities = validate_survivors(result, report['survivors'], expected[shard]['paths'])
+        if seen_survivors & identities:
+            raise ValueError('Duplicate survivor identity across shards')
+        seen_survivors.update(identities)
         by_shard[shard] = result
     totals = {key: sum(result[key] for result in by_shard.values()) for key in ('generated', 'files', *LABELS)}
     return totals
 
 
 def meets_threshold(totals):
-    # Pest includes timed-out mutations in its official score. Retain its
-    # exact definition, but report the actually killed fraction separately.
+    # Keep Pest's official metric for comparison with its own reports.
     return 100 * (totals['tested'] + totals['timeout']) >= MINIMUM_SCORE * totals['generated']
+
+
+def meets_killed_threshold(totals):
+    # A timeout is not evidence that an assertion detected a wrong result.
+    # Do not let timeouts satisfy the independent test-quality gate.
+    return 100 * totals['tested'] >= MINIMUM_SCORE * totals['generated']
 
 
 def run_shard(root, count, shard, revision, output):
@@ -104,11 +150,14 @@ def run_shard(root, count, shard, revision, output):
         exit_code = process.wait()
     if exit_code != 0:
         raise ValueError(f'Mutation shard process failed: {exit_code}')
-    result = parse_report(log_path.read_text())
+    log = log_path.read_text()
+    result = parse_report(log)
     if result['files'] > len(group['paths']):
         raise ValueError('Mutation tool processed files outside the shard')
+    survivors = parse_survivors(log)
+    validate_survivors(result, survivors, group['paths'])
     output.write_text(json.dumps({**group, 'revision': revision,
-        'exit_code': exit_code, 'result': result}, indent=2) + '\n')
+        'exit_code': exit_code, 'result': result, 'survivors': survivors}, indent=2) + '\n')
 
 
 def main():
@@ -137,10 +186,13 @@ def main():
         official = totals['tested'] + totals['timeout']
         print(f"Pest mutation score: {100 * official / totals['generated']:.2f}%")
         print(f"Explicitly killed (excluding timeouts): {100 * totals['tested'] / totals['generated']:.2f}%")
-        if not meets_threshold(totals):
-            print(f'Mutation score below {MINIMUM_SCORE}%', file=sys.stderr)
-            return 1
-        return 0
+        official_pass = meets_threshold(totals)
+        killed_pass = meets_killed_threshold(totals)
+        if not official_pass:
+            print(f'Pest mutation score below {MINIMUM_SCORE}%', file=sys.stderr)
+        if not killed_pass:
+            print(f'Explicitly killed mutation score below {MINIMUM_SCORE}% (timeouts excluded)', file=sys.stderr)
+        return 0 if official_pass and killed_pass else 1
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f'Mutation report error: {error}', file=sys.stderr)
         return 1

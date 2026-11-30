@@ -186,7 +186,7 @@ jobs:
           pattern: mutation-shard-*
           merge-multiple: true
           path: ${{ runner.temp }}/mutation-reports
-      - name: Enforce the unchanged global 90% mutation gate
+      - name: Enforce global 90% Pest and explicitly killed mutation gates
         run: python3 tools/mutation_report.py aggregate --revision "$GITHUB_SHA" --directory "$RUNNER_TEMP/mutation-reports"
 
   native-32-bit:
