@@ -3,6 +3,37 @@
 import {writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
+function linearBinaryCases(){
+    // Exercise both supported signed native widths without assuming
+    // how the implementation chooses its chunks. Exact BigInt sums
+    // and differences are canonical, including cancellation to zero.
+    const rows=[],seen=new Set();
+    function append(a,b){
+        if(a<b)[a,b]=[b,a];
+        const key=a.toString(2)+':'+b.toString(2);
+        if(seen.has(key))return;
+        seen.add(key);
+        rows.push([a.toString(2),b.toString(2),(a+b).toString(2),(a-b).toString(2)]);
+    }
+    for(const width of [1,29,30,31,32,61,62,63,64,65,90,120,124,125,186,248,512,1024,2098,4200]){
+        const edge=1n<<BigInt(width);
+        for(const [a,b] of [
+            [edge-1n,edge-1n],[edge-1n,1n],[edge,1n],
+            [edge+1n,edge-1n],[edge,edge],[edge,0n],
+            [edge+1n,edge/2n+1n],[edge*2n-1n,edge-1n],
+            [edge*edge-1n,edge-1n],[edge*edge,edge-1n],
+        ])append(a,b);
+    }
+    // Mixed nonzero chunks and carries passing through all-one words.
+    let seed=0x5b7c1af3;
+    const next=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return seed>>>0};
+    function random(length){let n=1n;for(let i=1;i<length;++i)n=(n<<1n)|BigInt(next()&1);return n}
+    for(const width of [30,31,62,63,64,128,256,512,1024,2098]){
+        for(let i=0;i<4;i++)append(random(width),random(1+next()%width));
+    }
+    return rows;
+}
+
 function generateDyadicOracle(){
     const rows={unsigned:[],sum:[],product:[],magnitude:[],productBound:[],rootBound:[],ratio:[],root:[],decompose:{"32":[],"64":[]},division:[]};
     const bits=n=>n.toString(2);
@@ -183,6 +214,7 @@ function generateDyadicOracle(){
         return rows;
     }
     rows.division=divisionVectors();
+    rows.linear=linearBinaryCases();
     return rows;
 }
 

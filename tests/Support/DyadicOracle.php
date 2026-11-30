@@ -58,6 +58,12 @@ function dyadicOracleCases(string $group): \Generator
                 ];
                 yield [U::trim('000'.$a), $a, "$label normalize"];
                 break;
+            case 'linear':
+                [$a, $b, $sum, $difference] = $row;
+                yield [U::add($a, $b), $sum, "$label exact sum"];
+                yield [U::add($b, $a), $sum, "$label reverse sum"];
+                yield [U::subtract($a, $b), $difference, "$label exact difference"];
+                break;
             case 'division':
                 [$numerator, $denominator, $quotient, $remainder] = $row;
                 yield [U::divide($numerator, $denominator), [$quotient, $remainder], "$label exact quotient and remainder"];

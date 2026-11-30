@@ -31,18 +31,7 @@ final class UnsignedBinary
     /** @return non-empty-string */
     public static function add(string $a, string $b): string
     {
-        $i = strlen($a) - 1;
-        $j = strlen($b) - 1;
-        $carry = 0;
-        $result = '';
-        while ($i >= 0 || $j >= 0 || $carry !== 0) {
-            $word = ($i >= 0 ? (int) $a[$i] : 0) + ($j >= 0 ? (int) $b[$j] : 0) + $carry;
-            $result .= (string) ($word & 1);
-            $carry = $word >> 1;
-            --$i;
-            --$j;
-        }
-        return self::trim(strrev($result));
+        return self::combine($a, $b, 1);
     }
 
     /**
@@ -51,16 +40,48 @@ final class UnsignedBinary
      */
     public static function subtract(string $a, string $b): string
     {
-        $j = strlen($b) - 1;
-        $borrow = 0;
-        $result = '';
-        for ($i = strlen($a) - 1; $i >= 0; --$i) {
-            $word = (int) $a[$i] - ($j >= 0 ? (int) $b[$j] : 0) - $borrow;
-            $result .= (string) ($word & 1);
-            $borrow = $word < 0 ? 1 : 0;
-            --$j;
+        return self::combine($a, $b, -1);
+    }
+
+    /**
+     * Combine unsigned coefficients in native-width chunks. Reserving
+     * two bits keeps both the sum with carry and the difference with
+     * borrow inside the signed native integer range. The arithmetic
+     * right shift propagates a borrow as -1, or an addition carry as 1.
+     *
+     * @param -1|1 $sign
+     * @return non-empty-string
+     */
+    private static function combine(string $a, string $b, int $sign): string
+    {
+        $width = PHP_INT_SIZE * 8 - 2;
+        $i = strlen($a);
+        $j = strlen($b);
+        if ($i <= $width && $j <= $width) {
+            /** @var non-empty-string $result */
+            $result = decbin((int) bindec($a) + $sign * (int) bindec($b));
+            return $result;
         }
-        return self::trim(strrev($result));
+
+        $mask = (1 << $width) - 1;
+        $carry = 0;
+        $chunks = [];
+        while ($i > 0 || $j > 0) {
+            $leftStart = max(0, $i - $width);
+            $rightStart = max(0, $j - $width);
+            $left = $i === 0 ? 0 : (int) bindec(substr($a, $leftStart, $i - $leftStart));
+            $right = $j === 0 ? 0 : (int) bindec(substr($b, $rightStart, $j - $rightStart));
+            $word = $left + $sign * $right + $carry;
+            $chunks[] = str_pad(decbin($word & $mask), $width, '0', STR_PAD_LEFT);
+            $carry = $word >> $width;
+            $i = $leftStart;
+            $j = $rightStart;
+        }
+        if ($carry > 0) {
+            $chunks[] = '1';
+        }
+
+        return self::trim(implode('', array_reverse($chunks)));
     }
 
     /** Exact product of canonical unsigned binary integers.

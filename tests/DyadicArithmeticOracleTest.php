@@ -43,3 +43,9 @@ it('computes exact unsigned binary quotient and remainder before any float round
     expect(fn () => \Componenta\Number\Internal\UnsignedBinary::divide('101', '0'))
         ->toThrow(\LogicException::class);
 });
+
+it('propagates binary carries and borrows exactly across both native integer widths', function (): void {
+    foreach (dyadicOracleCases('linear') as [$actual, $expected, $label]) {
+        expect($actual)->toBe($expected, $label);
+    }
+});
