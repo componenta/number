@@ -39,6 +39,7 @@ it('exposes strict parser variants and rejects malformed signed grammar', functi
     }
     expect(fn () => B::parse('',10))->toThrow(InvalidNumberException::class)
         ->and(fn () => B::parse('+',10))->toThrow(InvalidNumberException::class)
+        ->and(fn () => B::format(0,1))->toThrow(InvalidNumberException::class)
         ->and(fn () => B::format(1,1))->toThrow(InvalidNumberException::class)
         ->and(fn () => B::convert('10',2,37))->toThrow(InvalidNumberException::class)
         ->and(B::parse('+Z',36))->toBe(35)

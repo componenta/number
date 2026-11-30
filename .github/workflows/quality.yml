@@ -24,6 +24,7 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           tools: composer:v2
+          extensions: pcntl
           coverage: none
       - run: find src tests tools benchmarks -name '*.php' -print0 | xargs -0 -n1 php -l
       - run: php tools/verify.php
@@ -32,6 +33,7 @@ jobs:
       - run: php tools/verify_dyadic.php
       - run: php tools/verify_dyadic_boundaries.php
       - run: php tools/verify_precision_invariants.php
+      - run: timeout 15s php tools/verify_arithmetic_completion.php --verify-guard
       - run: python3 tools/verify_parser_mutations.py
       - run: php tools/verify_intervals.php
       - run: php tools/verify_float_rounding_oracle.php
@@ -174,8 +176,11 @@ jobs:
         with:
           php-version: '8.4'
           tools: composer:v2
+          extensions: pcntl
           coverage: xdebug
       - run: composer install --no-interaction --prefer-dist
+      - name: Verify the arithmetic test deadline and diagnostic guard
+        run: timeout 15s php tools/verify_arithmetic_completion.php --verify-guard
       - name: Run complete mutation set for shard
         run: python3 tools/mutation_report.py run --shard "$SHARD" --revision "$GITHUB_SHA" --output "$RUNNER_TEMP/mutation-$SHARD.json"
         env:
@@ -253,6 +258,7 @@ jobs:
           php tools/verify_dyadic.php
           php tools/verify_dyadic_boundaries.php
           php tools/verify_precision_invariants.php
+          php tools/verify_arithmetic_completion.php
           php tools/verify_long_decimal_boundaries.php
           php tools/verify_intervals.php
           php tools/verify_float_rounding_oracle.php
