@@ -77,6 +77,65 @@ function doubleRoundingCases() {
     return result;
 }
 
+// Round sqrt by comparing the exact integer radicand with the
+// squared midpoint of two neighboring integer output coefficients.
+function squareRootCases() {
+    const grid = 1n << 52n;
+    const hex = n => n.toString(16).padStart(16, '0');
+    function nearestRoot(n) {
+        let lo = 0n, hi = 1n << BigInt(Math.ceil(n.toString(2).length / 2) + 1);
+        while (hi - lo > 1n) {
+            const mid = (lo + hi) / 2n;
+            if (mid * mid <= n) lo = mid; else hi = mid;
+        }
+        const midpointSquare = (2n * lo + 1n) ** 2n;
+        return lo + (4n * n > midpointSquare || (4n * n === midpointSquare && (lo & 1n)) ? 1n : 0n);
+    }
+    function expected(bits) {
+        const exponent = Number((bits >> 52n) & 2047n);
+        const m = (bits & (grid - 1n)) | (exponent ? grid : 0n);
+        if (!m) return hex(bits); // Both signs of zero.
+        const scale = exponent ? exponent - 1075 : -1074;
+        const top = m.toString(2).length - 1 + scale;
+        let e = Math.floor(top / 2);
+        let q = nearestRoot(m << BigInt(scale - 2 * (e - 52)));
+        if (q === 2n * grid) { q >>= 1n; ++e; }
+        return hex((BigInt(e + 1023) << 52n) | (q - grid));
+    }
+    // Deterministic witnesses originally selected using an independent
+    // integer square-root search in Python. Verify that every one
+    // really distinguishes one rounding from a 64-bit-significand
+    // intermediate followed by nearest-even binary64 rounding.
+    const witnesses = [
+        [7019034744952722n, 1], [7227574359206732n, 1],
+        [8587988771550181n, 1], [5319167274881768n, 0],
+        [8047326152677852n, 0], [6781593571163707n, 0],
+        [5150143116013088n, 1], [7233196185625370n, 1],
+        [7246539699694347n, 0], [8151976624154981n, 1],
+        [8511884306088379n, 1], [6455095028086354n, 1],
+        [4963336232766589n, 1], [8551659877709219n, 1],
+        [4701551300840466n, 1], [6841546747312760n, 1],
+    ];
+    const result = [];
+    for (const [m, odd] of witnesses) {
+        const radicand = m << BigInt(52 + odd);
+        const direct = nearestRoot(radicand);
+        const intermediate = nearestRoot(radicand << 22n);
+        const q = intermediate >> 11n, remainder = intermediate & 2047n;
+        const indirect = q + (remainder > 1024n || (remainder === 1024n && (q & 1n)) ? 1n : 0n);
+        if (direct === indirect) throw Error('Not a double-rounding root witness');
+        for (const exponent of [-510, -100, -1, 0, 1, 100, 510]) {
+            const bits = (BigInt(1023 + 2 * exponent + odd) << 52n) | (m - grid);
+            result.push([hex(bits), expected(bits)]);
+        }
+    }
+    for (const bits of [0n, 1n, 2n, 3n, grid - 1n, grid, grid + 1n,
+            0x7fefffffffffffffn, 0x8000000000000000n]) {
+        result.push([hex(bits), expected(bits)]);
+    }
+    return result;
+}
+
 function binary64Oracle() {
     const hex=x=>x.toString(16).padStart(16,'0');
     const encode=value=>{const view=new DataView(new ArrayBuffer(8));view.setFloat64(0,value,false);return hex(view.getBigUint64(0,false))};
@@ -220,7 +279,7 @@ function binary64Oracle() {
     ]);
     for(let i=0;i<24;i++)parityBits.add(randomBits());
     const parity=[...parityBits].map(bits=>{const [n,d]=decode(bits);return [bits,n%d===0n?Number(magnitude(n/d)%2n):null];});
-    return {arithmetic,parity};
+    return {arithmetic,parity,squareRoot:squareRootCases()};
 }
 
 writeFileSync(fileURLToPath(new URL('../tests/Fixtures/binary64-basic-oracle.json', import.meta.url)), JSON.stringify(binary64Oracle()) + '\n');

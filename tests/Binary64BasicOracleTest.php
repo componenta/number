@@ -67,3 +67,17 @@ it('determines native integer parity on both sides of zero and at native limits'
             ->and($number->isOdd())->toBe(!$even);
     }
 });
+
+it('rounds square roots of represented binary64 operands without double rounding', function (): void {
+    foreach (binary64BasicOracle()['squareRoot'] as [$input, $expected]) {
+        $value = unpack('Evalue', hex2bin($input))['value'];
+        $number = new Number($value);
+        // Fractional power of negative zero deliberately returns positive
+        // zero; sqrt preserves negative zero instead.
+        $power = $input === '8000000000000000' ? '0000000000000000' : $expected;
+        expect(bin2hex(pack('E', FloatMath::sqrt($value))))->toBe($expected, "sqrt/$input")
+            ->and(bin2hex(pack('E', $number->sqrt()->value)))->toBe($expected, "Number::sqrt/$input")
+            ->and(bin2hex(pack('E', FloatMath::power($value, 0.5))))->toBe($power, "power/$input")
+            ->and(bin2hex(pack('E', $number->power(0.5)->value)))->toBe($power, "Number::power/$input");
+    }
+});
