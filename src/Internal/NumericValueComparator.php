@@ -67,6 +67,40 @@ final class NumericValueComparator
     }
 
     /**
+     * Decide equal/negative-scale cases without factoring either operand.
+     * A null result requests the prepared positive-scale factorization path.
+     *
+     * @param array{-1|0|1, string, array{-1|0|1, string}, array{-1|0|1, string}} $value
+     * @param array{-1|0|1, string, array{-1|0|1, string}, array{-1|0|1, string}} $divisor
+     */
+    public static function tryMatchWithoutFactors(array $value, array $divisor): ?bool
+    {
+        [, $valueDigits, $valueOrder, $valueScale] = $value;
+        [, $divisorDigits, $divisorOrder, $divisorScale] = $divisor;
+
+        // A nonzero magnitude smaller than its divisor cannot have an
+        // integral quotient. Compare arbitrary decimal exponents directly.
+        $order = self::compareSignedInteger($valueOrder, $divisorOrder);
+        if ($order < 0 || ($order === 0 && self::compareSignificands($valueDigits, $divisorDigits) < 0)) {
+            return false;
+        }
+
+        [$valueDigits, $valueScale] = self::stripTrailingZeros($valueDigits, $valueScale);
+        [$divisorDigits, $divisorScale] = self::stripTrailingZeros($divisorDigits, $divisorScale);
+        $scaleOrder = self::compareSignedInteger($valueScale, $divisorScale);
+
+        // Both coefficients are now nonzero and have no trailing zero.
+        // A negative scale difference would require the numerator to be
+        // divisible by 10, which is impossible. Equal scales need only
+        // ordinary integer divisibility, even for a huge power of 2 or 5.
+        return match ($scaleOrder) {
+            -1 => false,
+            0 => self::isUnsignedDivisible($valueDigits, $divisorDigits),
+            1 => null,
+        };
+    }
+
+    /**
      * Prepares an already validated, non-zero divisor for repeated exact checks.
      *
      * @param array{-1|0|1, string, array{-1|0|1, string}, array{-1|0|1, string}} $divisor
@@ -94,13 +128,19 @@ final class NumericValueComparator
         [$divisorTwos, $divisorFives, $coprimeDivisor, $divisorScale] = $divisor;
 
         [$valueDigits, $valueScale] = self::stripTrailingZeros($valueDigits, $valueScale);
-        [$valueTwos] = self::factorOut($valueDigits, 2, $divisorTwos);
-        [$valueFives] = self::factorOut($valueDigits, 5, $divisorFives);
-
         if (!self::isUnsignedDivisible($valueDigits, $coprimeDivisor)) {
             return false;
         }
 
+        // A sufficiently large decimal shift supplies every missing factor
+        // of two and five. Avoid scanning/factoring the numerator in that case.
+        $sufficientScale = self::addSmallInteger($divisorScale, max($divisorTwos, $divisorFives));
+        if (self::compareSignedInteger($valueScale, $sufficientScale) >= 0) {
+            return true;
+        }
+
+        [$valueTwos] = self::factorOut($valueDigits, 2, $divisorTwos);
+        [$valueFives] = self::factorOut($valueDigits, 5, $divisorFives);
         $requiredPowerOfTen = max(
             0,
             $divisorTwos - $valueTwos,
@@ -259,63 +299,87 @@ final class NumericValueComparator
      */
     private static function factorOut(string $value, int $factor, ?int $limit = null): array
     {
-        if ($limit === 0) {
+        if ($limit === 0 || $value === '0' || ((int) $value[strlen($value) - 1]) % $factor !== 0) {
             return [0, $value];
         }
+
         $count = 0;
+        if (strlen($value) < strlen((string) PHP_INT_MAX)) {
+            $number = (int) $value;
+            while (($limit === null || $count < $limit) && $number % $factor === 0) {
+                $number = intdiv($number, $factor);
+                ++$count;
+            }
+
+            return [$count, (string) $number];
+        }
+
+        // Work on base-10 limbs instead of re-reading every decimal digit
+        // and allocating a quotient string for each block division.
+        [$base, $digitsPerLimb] = PHP_INT_SIZE >= 8
+            ? [1_000_000_000, 9]
+            : [10_000, 4];
+        $limbs = self::decimalToLimbs($value, $digitsPerLimb);
+        $maximumSafeDivisor = intdiv(PHP_INT_MAX, $base);
         $blockPower = 1;
         $blockDivisor = $factor;
-        $maximumSafeDivisor = intdiv(PHP_INT_MAX, 10);
 
         while ($blockDivisor <= intdiv($maximumSafeDivisor, $factor)) {
             $blockDivisor *= $factor;
-            $blockPower++;
+            ++$blockPower;
         }
 
-        while ($value !== '0'
-            && ($limit === null || $count + $blockPower <= $limit)
+        while (($limit === null || $count + $blockPower <= $limit)
+            && $limbs[count($limbs) - 1] % $factor === 0
         ) {
-            [$quotient, $remainder] = self::divideUnsignedBySmall($value, $blockDivisor);
-
+            [$quotient, $remainder] = self::divideFactorLimbs($limbs, $blockDivisor, $base);
             if ($remainder !== 0) {
                 break;
             }
 
-            $value = $quotient;
+            $limbs = $quotient;
             $count += $blockPower;
         }
 
-        while ($value !== '0' && ($limit === null || $count < $limit)) {
-            [$quotient, $remainder] = self::divideUnsignedBySmall($value, $factor);
-
-            if ($remainder !== 0) {
-                break;
-            }
-
-            $value = $quotient;
-            $count++;
+        // Both possible factors divide the limb base. The last limb
+        // alone therefore determines whether a single-factor division
+        // has an exact quotient.
+        while (($limit === null || $count < $limit)
+            && $limbs[count($limbs) - 1] % $factor === 0
+        ) {
+            [$limbs] = self::divideFactorLimbs($limbs, $factor, $base);
+            ++$count;
         }
 
-        return [$count, $value];
+        $coefficient = (string) $limbs[0];
+        for ($i = 1, $length = count($limbs); $i < $length; ++$i) {
+            $coefficient .= str_pad((string) $limbs[$i], $digitsPerLimb, '0', STR_PAD_LEFT);
+        }
+
+        return [$count, $coefficient];
     }
 
-    /** @return array{string, int} */
-    private static function divideUnsignedBySmall(string $value, int $divisor): array
+    /**
+     * @param list<int> $limbs
+     * @return array{list<int>, int}
+     */
+    private static function divideFactorLimbs(array $limbs, int $divisor, int $base): array
     {
         $remainder = 0;
-        $quotient = '';
+        $quotient = [];
 
-        for ($i = 0, $length = strlen($value); $i < $length; $i++) {
-            $number = ($remainder * 10) + (ord($value[$i]) - 48);
+        foreach ($limbs as $limb) {
+            // divisor*base <= PHP_INT_MAX; all intermediates are exact
+            // on both supported native integer widths.
+            $number = $remainder * $base + $limb;
             $digit = intdiv($number, $divisor);
             $remainder = $number % $divisor;
-
-            if ($quotient !== '' || $digit !== 0) {
-                $quotient .= (string) $digit;
+            if ($quotient !== [] || $digit !== 0) {
+                $quotient[] = $digit;
             }
         }
 
-        return [$quotient === '' ? '0' : $quotient, $remainder];
+        return [$quotient === [] ? [0] : $quotient, $remainder];
     }
 
     private static function isUnsignedDivisible(string $numerator, string $denominator): bool
@@ -324,8 +388,12 @@ final class NumericValueComparator
             return true;
         }
 
-        if (self::compareUnsigned($numerator, $denominator) < 0) {
-            return false;
+        $order = self::compareUnsigned($numerator, $denominator);
+        if ($order <= 0) {
+            return $order === 0;
+        }
+        if (strlen($numerator) < strlen((string) PHP_INT_MAX)) {
+            return (int) $numerator % (int) $denominator === 0;
         }
 
         [$base, $digitsPerLimb] = PHP_INT_SIZE >= 8

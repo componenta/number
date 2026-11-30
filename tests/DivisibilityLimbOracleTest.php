@@ -1,0 +1,32 @@
+<?php
+
+declare(strict_types=1);
+
+use Componenta\Number\Divisor;
+use Componenta\Number\NumericComparator;
+
+it('matches independent BigInt divisibility across limb and factor block boundaries', function (): void {
+    $rows = json_decode(
+        file_get_contents(__DIR__.'/Fixtures/divisibility-limbs-oracle.json'),
+        true,
+        flags: JSON_THROW_ON_ERROR,
+    );
+
+    foreach ($rows as [$value, $divisor, $expected, $label]) {
+        $prepared = new Divisor($divisor);
+        expect($prepared->matches($value))->toBe($expected, $label)
+            ->and($prepared->matches($value))->toBe($expected, $label)
+            ->and(NumericComparator::isMultipleOf($value, $divisor))->toBe($expected, $label);
+    }
+});
+
+it('keeps a reusable divisor correct across direct and factored scale paths', function (): void {
+    $divisor = new Divisor('272');
+    expect($divisor->matches('816'))->toBeTrue()
+        ->and($divisor->matches('17e4'))->toBeTrue()
+        ->and($divisor->matches('17e3'))->toBeFalse()
+        ->and($divisor->matches('272.0'))->toBeTrue()
+        ->and($divisor->matches('271.9'))->toBeFalse()
+        ->and($divisor->matches('34e3'))->toBeTrue()
+        ->and($divisor->matches('19e6'))->toBeFalse();
+});

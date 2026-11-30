@@ -60,7 +60,13 @@ final class Divisor
             return true;
         }
 
+        $direct = NumericValueComparator::tryMatchWithoutFactors($normalized, $this->normalizedDivisor);
+        if ($direct !== null) {
+            return $direct;
+        }
+
         $this->preparedDivisor ??= NumericValueComparator::prepareDivisor($this->normalizedDivisor);
+
         return NumericValueComparator::isMultipleOfPrepared($normalized, $this->preparedDivisor);
     }
 

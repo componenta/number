@@ -36,6 +36,11 @@ function throws(callable $action,string $exception,string $context): void {
     throw new RuntimeException($context.': expected '.$exception);
 }
 $fixture=static fn (string $name): array => json_decode(file_get_contents(__DIR__.'/../tests/Fixtures/'.$name.'.json'),true,flags:JSON_THROW_ON_ERROR);
+foreach ($fixture('divisibility-limbs-oracle') as [$value,$divisor,$expected,$label]) {
+    $prepared=new Divisor($divisor);
+    check($prepared->matches($value),$expected,$label);
+    check($prepared->matches($value),$expected,$label.' prepared');
+}
 $decimal=$fixture('exact-numeric-vectors');
 foreach ($decimal['compare'] as [$a,$b,$expected]) {
     check(N::compare($a,$b),$expected,"compare $a $b");
