@@ -181,6 +181,13 @@ jobs:
         env:
           XDEBUG_MODE: coverage
           SHARD: ${{ matrix.shard }}
+      - name: Retain raw mutation manifest for failed validation
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: failed-mutation-manifest-${{ matrix.shard }}
+          path: ${{ runner.temp }}/mutation-${{ matrix.shard }}.manifest
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: mutation-shard-${{ matrix.shard }}

@@ -27,7 +27,9 @@ register_shutdown_function(static function () use ($destination): void {
             }
             $path = substr($absolute, strlen($root));
             $status = $test->result()->value;
+            $source = $mutation->modifiedSource();
             $entry = [
+                'ordinal' => count($entries),
                 'id' => $test->getId(),
                 'path' => $path,
                 'line' => $mutation->startLine,
@@ -37,7 +39,7 @@ register_shutdown_function(static function () use ($destination): void {
                 'seconds' => $test->duration(),
                 'timeout_diff' => $status === 'timeout' ? $mutation->diff : null,
                 'source' => null,
-                'source_sha256' => null,
+                'source_sha256' => hash('sha256', $source),
             ];
 
             // Only replay width-dependent arithmetic mutations not
@@ -55,8 +57,7 @@ register_shutdown_function(static function () use ($destination): void {
                 $span = implode('', array_slice($lines, $mutation->startLine - 1,
                     $mutation->endLine - $mutation->startLine + 1));
                 if (preg_match('/PHP_INT_SIZE|1_000_000_000|10_000/', $span) === 1) {
-                    $entry['source'] = $mutation->modifiedSource();
-                    $entry['source_sha256'] = hash('sha256', $entry['source']);
+                    $entry['source'] = $source;
                 }
             }
             $entries[] = $entry;

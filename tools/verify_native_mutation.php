@@ -75,7 +75,7 @@ try {
         ++$count;
         if ($actual !== $expected) {
             echo json_encode(['status' => 'mismatch', 'label' => $label, 'checks' => $count,
-                'expected' => $expected, 'actual' => $actual], JSON_THROW_ON_ERROR), PHP_EOL;
+                'expected' => $expected, 'actual' => $actual], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION), PHP_EOL;
             exit(1);
         }
     }

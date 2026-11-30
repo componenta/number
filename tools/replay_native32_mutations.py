@@ -153,7 +153,7 @@ def main():
                     raise RuntimeError(f'Native replay baseline failed for {path}: {baseline}')
                 baselines[path] = baseline['checks']
             for entry in candidates:
-                filename = entry['id'] + '.php'
+                filename = f"{entry['ordinal']}-{entry['id']}.php"
                 source = directory / filename
                 source.write_text(entry['source'], encoding='utf-8')
                 try:
@@ -161,7 +161,7 @@ def main():
                     validate_replay_count(outcome, baselines[entry['path']])
                 finally:
                     source.unlink()
-                results.append({'id': entry['id'], 'path': entry['path'], 'line': entry['line'],
+                results.append({'ordinal': entry['ordinal'], 'id': entry['id'], 'path': entry['path'], 'line': entry['line'],
                                 'mutator': entry['mutator'], 'pest_status': entry['status'],
                                 'source_sha256': entry['source_sha256'], **outcome})
                 print(f"Native32 {entry['id']} {entry['path']}:{entry['line']} "

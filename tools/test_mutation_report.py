@@ -77,13 +77,13 @@ class MutationReportTest(unittest.TestCase):
             target.parent.mkdir(parents=True)
             target.write_text('<?php\n$x = PHP_INT_SIZE >= 8 ? 1_000_000_000 : 10_000;\n')
             source = '<?php\n$x = PHP_INT_SIZE >= 8 ? 1_000_000_000 : 9_999;\n'
-            uncovered = dict(id='0000000000000001', path=path, line=2, end_line=2,
+            uncovered = dict(ordinal=0, id='0000000000000001', path=path, line=2, end_line=2,
                              mutator='DecrementInteger', status='uncovered', seconds=0, timeout_diff=None,
                              source=source, source_sha256=hashlib.sha256(source.encode()).hexdigest())
-            tested = {**uncovered, 'id': '0000000000000002', 'status': 'tested',
-                      'source': None, 'source_sha256': None}
-            timeout = {**uncovered, 'id': '0000000000000003', 'line': 1, 'end_line': 1,
-                       'status': 'timeout', 'seconds': 12.5, 'timeout_diff': '-old\n+new', 'source': None, 'source_sha256': None}
+            tested = {**uncovered, 'ordinal': 1, 'id': '0000000000000002', 'status': 'tested',
+                      'source': None}
+            timeout = {**uncovered, 'ordinal': 2, 'id': '0000000000000003', 'line': 1, 'end_line': 1,
+                       'status': 'timeout', 'seconds': 12.5, 'timeout_diff': '-old\n+new', 'source': None}
             manifest = dict(plugin_version='4.0.1', entries=[uncovered, tested, timeout])
             result = dict(generated=3, tested=1, untested=0, uncovered=1, timeout=1, pending=0)
             survivors = [{k: uncovered[k] for k in ('id', 'path', 'line', 'mutator', 'status')}]
@@ -94,7 +94,9 @@ class MutationReportTest(unittest.TestCase):
                 {**uncovered, 'source': '<?php broken'},
                 {**uncovered, 'seconds': float('nan')},
                 {**uncovered, 'end_line': 3},
-                {**uncovered, 'id': tested['id']},
+                {**uncovered, 'id': tested['id'], 'source': source + '\n',
+                 'source_sha256': hashlib.sha256((source + '\n').encode()).hexdigest()},
+                {**uncovered, 'ordinal': 2},
                 {**uncovered, 'status': 'tested', 'source': None, 'source_sha256': None},
             ):
                 with self.subTest(replacement=replacement), self.assertRaises(ValueError):
@@ -125,6 +127,27 @@ class MutationReportTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 classify_result(CompletedProcess([], code, '', 'container failed'))
 
+    def test_manifest_preserves_identical_pest_id_occurrences_without_hiding_conflicts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = 'src/A.php'
+            (root / 'src').mkdir()
+            (root / path).write_text('<?php\nreturn [1, 1];\n')
+            entry = dict(ordinal=0, id='0000000000000001', path=path, line=2, end_line=2,
+                         mutator='RemoveArrayItem', status='untested', seconds=0.1,
+                         timeout_diff=None, source=None, source_sha256='a' * 64)
+            other = {**entry, 'ordinal': 1}
+            survivors = [{k: entry[k] for k in ('id', 'path', 'line', 'mutator', 'status')}] * 2
+            result = dict(generated=2, tested=0, untested=2, uncovered=0, timeout=0, pending=0)
+            manifest = dict(plugin_version='4.0.1', entries=[entry, other])
+            self.assertEqual(validate_survivors(result, survivors, [path]), {entry['id']})
+            self.assertEqual(validate_manifest(root, result, manifest, [path], survivors), {entry['id']})
+            for replacement in ({**other, 'source_sha256': 'b' * 64}, {**other, 'ordinal': 0}):
+                with self.assertRaises(ValueError):
+                    validate_manifest(root, result, {**manifest, 'entries': [entry, replacement]}, [path], survivors)
+            with self.assertRaises(ValueError):
+                validate_manifest(root, result, manifest, [path], survivors[:1])
+
     def test_native_replay_requires_complete_passes_and_real_mismatch_positions(self):
         validate_replay_count(dict(status='passed', checks=10), 10)
         validate_replay_count(dict(status='mismatch', checks=1), 10)
@@ -153,10 +176,11 @@ class MutationReportTest(unittest.TestCase):
             for shard in plan:
                 survivors = [dict(status='untested', path=shard['paths'][0], line=1,
                                   mutator='DecrementInteger', id=f"{shard['shard'] + 1:016x}")]
-                entries = [{**survivors[0], 'end_line': 1, 'seconds': 0.1, 'timeout_diff': None,
-                            'source': None, 'source_sha256': None}]
+                entries = [{**survivors[0], 'ordinal': 0, 'end_line': 1, 'seconds': 0.1, 'timeout_diff': None,
+                            'source': None, 'source_sha256': 'a' * 64}]
                 for k in range(9):
-                    entries.append({**entries[0], 'id': f"{100 + 10 * shard['shard'] + k:016x}", 'status': 'tested'})
+                    entries.append({**entries[0], 'ordinal': k + 1,
+                                    'id': f"{100 + 10 * shard['shard'] + k:016x}", 'status': 'tested'})
                 manifest = dict(plugin_version='4.0.1', entries=entries)
                 (directory / f"{shard['shard']}.json").write_text(json.dumps({
                     **shard, 'revision': 'abc', 'exit_code': 0, 'result': result, 'survivors': survivors, 'manifest': manifest,
