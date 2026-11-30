@@ -22,7 +22,7 @@ final class Divisor
 
     /** @var array{-1|0|1, string, array{-1|0|1, string}, array{-1|0|1, string}} */
     private readonly array $normalizedDivisor;
-    /** @var array{int, int, string, array{-1|0|1, string}}|null */
+    /** @var array{int<0, max>, int<0, max>, string, array{-1|0|1, string}}|null */
     private ?array $preparedDivisor = null;
 
     /**

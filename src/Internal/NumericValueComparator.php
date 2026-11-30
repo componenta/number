@@ -104,7 +104,7 @@ final class NumericValueComparator
      * Prepares an already validated, non-zero divisor for repeated exact checks.
      *
      * @param array{-1|0|1, string, array{-1|0|1, string}, array{-1|0|1, string}} $divisor
-     * @return array{int, int, string, array{-1|0|1, string}}
+     * @return array{int<0, max>, int<0, max>, string, array{-1|0|1, string}}
      */
     public static function prepareDivisor(array $divisor): array
     {
@@ -120,7 +120,7 @@ final class NumericValueComparator
      * Checks exact divisibility for a normalized, non-zero decimal value.
      *
      * @param array{-1|0|1, string, array{-1|0|1, string}, array{-1|0|1, string}} $value
-     * @param array{int, int, string, array{-1|0|1, string}} $divisor
+     * @param array{int<0, max>, int<0, max>, string, array{-1|0|1, string}} $divisor
      */
     public static function isMultipleOfPrepared(array $value, array $divisor): bool
     {
