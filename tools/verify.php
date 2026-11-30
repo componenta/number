@@ -124,13 +124,13 @@ check(bin2hex(pack('E',F::distance2D(0.0,0.0,6000000000000009.0,8000000000000012
 check(bin2hex(pack('E',F::distance3D(0.0,0.0,0.0,4000000000000001.0,8000000000000002.0,8000000000000002.0))),'434550f7dca70002','3d distance midpoint round up');
 check(bin2hex(pack('E',F::distance3D(0.0,0.0,0.0,4000000000000003.0,8000000000000006.0,8000000000000006.0))),'434550f7dca70004','3d distance midpoint round down');
 check(bin2hex(pack('E',F::power(1.25,-1.5))),'3fe6e5b7d16657e1','reciprocal half power grid');
-check(bin2hex(pack('E',(new Number(-0.25))->trunc()->value))),'8000000000000000','truncation negative zero');
+check(bin2hex(pack('E',(new Number(-0.25))->trunc()->value)), '8000000000000000','truncation negative zero');
 if (PHP_INT_SIZE === 8) {
     $largeNegative = new Number((int)'-9007199254740993');
     throws(fn()=>$largeNegative->sqrt(),NumberDomainException::class,'negative lossy integer root domain');
-    check(bin2hex(pack('E',$largeNegative->power(-2)->value))),'394ffffffffffffe','lossy base negative even exponent');
-    check(bin2hex(pack('E',$largeNegative->power(-21)->value))),'8000000000000000','lossy base odd underflow');
-    check(bin2hex(pack('E',$largeNegative->power(-22)->value))),'0000000000000000','lossy base even underflow');
+    check(bin2hex(pack('E',$largeNegative->power(-2)->value)), '394ffffffffffffe','lossy base negative even exponent');
+    check(bin2hex(pack('E',$largeNegative->power(-21)->value)), '8000000000000000','lossy base odd underflow');
+    check(bin2hex(pack('E',$largeNegative->power(-22)->value)), '0000000000000000','lossy base even underflow');
 }
 check(F::lerp(-PHP_FLOAT_MAX,PHP_FLOAT_MAX,0.5),0.0,'bounded lerp');
 check(F::map(0,-PHP_FLOAT_MAX,PHP_FLOAT_MAX,0,100),50.0,'bounded map');
