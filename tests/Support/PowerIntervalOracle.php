@@ -87,3 +87,58 @@ function powerRangeCertificateCases(): \Generator
         }
     }
 }
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function exactPowerOfTwoCases(): \Generator
+{
+    $fixture = json_decode(file_get_contents(__DIR__.'/../Fixtures/power-interval-oracle.json'), true, flags: JSON_THROW_ON_ERROR);
+    foreach ($fixture['powerOfTwo'] as $index => $row) {
+        $bounds = PowerInterval::calculate($row['base'], $row['exponent'], $row['roots'], $row['precision'], $row['limit']);
+        $label = "exact power of two/$index";
+        if (is_int($bounds)) {
+            // A certificate may replace a finite interval only on its
+            // mathematically valid side of the strict cutoff.
+            yield [$bounds, $row['certificate'], "$label certificate"];
+        } else {
+            yield [$row['order'] !== null, true, "$label representable order"];
+            if ($row['order'] !== null) {
+                $expected = [1, '1', $row['order']];
+                yield [canonicalDyadic($bounds[0]), $expected, "$label exact lower"];
+                yield [canonicalDyadic($bounds[1]), $expected, "$label exact upper"];
+            }
+        }
+    }
+
+    // Orders at both actual native limits. Check before taking an
+    // absolute value or multiplying; PHP_INT_MIN has no positive int
+    // counterpart. These cases are exact, not precision approximations.
+    foreach ([PHP_INT_MIN, PHP_INT_MAX] as $order) {
+        $expected = $order < 0 ? -1 : 1;
+        yield [PowerInterval::calculate([1, '1', $order], '1', 0, 128, PHP_INT_MAX), $expected, "native order limit/$order"];
+    }
+    $halfMinimum = intdiv(PHP_INT_MIN, 2);
+    $expected = [1, '1', $halfMinimum];
+    yield [PowerInterval::calculate([1, '1', PHP_INT_MIN], '1', 1, 128, PHP_INT_MAX), [$expected, $expected], 'native minimum with exact square root'];
+
+    // Bounds for 2^(3/2), 2^(-3/2), 2^(1/4) and 2^(-1/4),
+    // computed by independent integer powers on the 8-bit output grid.
+    // The tight grid neighbors below have squares/fourth powers on
+    // opposite sides of the exact radicand. The returned interval may
+    // be wider, but must contain both neighbors and remain informative.
+    foreach ([
+        [[1, '1', 1], '11', 1, [1, '10110101', -6], [1, '1011011', -5], [1, '1011', -2], [1, '11', 0]],
+        [[1, '1', -1], '11', 1, [1, '10110101', -9], [1, '1011011', -8], [1, '1011', -5], [1, '11', -3]],
+        [[1, '1', 1], '1', 2, [1, '10011', -4], [1, '10011001', -7], [1, '1001', -3], [1, '101', -2]],
+        [[1, '1', -1], '1', 2, [1, '11010111', -8], [1, '11011', -5], [1, '11', -2], [1, '111', -3]],
+    ] as $index => [$base, $exponent, $roots, $lowerMax, $upperMin, $lowerMin, $upperMax]) {
+        $bounds = PowerInterval::calculate($base, $exponent, $roots, 8, 2048);
+        $label = "fractional binary order/$index";
+        yield [is_array($bounds), true, "$label enclosure"];
+        if (is_array($bounds)) {
+            yield [comparePositiveDyadics($bounds[0], $lowerMax) <= 0, true, "$label lower encloses"];
+            yield [comparePositiveDyadics($bounds[1], $upperMin) >= 0, true, "$label upper encloses"];
+            yield [comparePositiveDyadics($bounds[0], $lowerMin) >= 0, true, "$label lower accuracy"];
+            yield [comparePositiveDyadics($bounds[1], $upperMax) <= 0, true, "$label upper accuracy"];
+        }
+    }
+}

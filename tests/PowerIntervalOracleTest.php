@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use function Componenta\Number\Tests\Support\powerIntervalOracleCases;
 use function Componenta\Number\Tests\Support\powerRangeCertificateCases;
+use function Componenta\Number\Tests\Support\exactPowerOfTwoCases;
 
 require_once __DIR__.'/Support/PowerIntervalOracle.php';
 
@@ -21,6 +22,12 @@ it('certifies huge exponent ranges without narrowing exponent bits or materializ
 
 it('never certifies a binary range cutoff on the wrong side of an exact power', function (): void {
     foreach (powerRangeCertificateCases() as [$actual, $expected, $label]) {
+        expect($actual)->toBe($expected, $label);
+    }
+});
+
+it('encloses exact powers of two without narrowing large orders or losing fractional roots', function (): void {
+    foreach (exactPowerOfTwoCases() as [$actual, $expected, $label]) {
         expect($actual)->toBe($expected, $label);
     }
 });

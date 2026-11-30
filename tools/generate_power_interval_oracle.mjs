@@ -3,6 +3,46 @@
 import {writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
+function exactPowerOfTwoVectors(){
+    // Work entirely in arbitrary precision integer orders; the final
+    // value is 2^(e*n / 2^roots), with no floating-point logarithm.
+    const rows=[],seen=new Set();
+    function append(e,n,roots,p,limit){
+        if(n<0n)return;
+        const degree=1n<<BigInt(roots),numerator=BigInt(e)*n;
+        if(numerator%degree!==0n)throw Error('not an integral binary order');
+        const k=numerator/degree;
+        const key=[e,n,roots,p,limit].join(':');
+        if(seen.has(key))return;
+        seen.add(key);
+        const certificate=k>=BigInt(limit)?1:k<=-BigInt(limit)?-1:0;
+        // A result outside both native integer ranges must be certified
+        // without narrowing its exponent. Small out-of-range values
+        // still admit an exact interval.
+        const representable=k>=-2147483648n&&k<=2147483647n;
+        rows.push({base:[1,'1',e],exponent:n.toString(2),roots,precision:p,limit,
+            order:representable?Number(k):null,certificate});
+    }
+    for(const order of [-65,-3,-1,1,3,65]){
+        for(const [a,b] of [[0,0],[1,0],[0,1],[2,3],[3,2],[0,11],[4,53],[0,1074]]){
+            const base=order*2**a,roots=a+b,factor=1n<<BigInt(b);
+            for(const limit of [1,64,2048]){
+                const edge=BigInt(Math.floor((limit-1)/Math.abs(order)));
+                for(const n of [edge,edge+1n,edge+2n])append(base,n*factor,roots,128,limit);
+            }
+            append(base,((1n<<63n)+1n)*factor,roots,128,2048);
+        }
+    }
+    for(const e of [-1074,-1,0,1,1023]){
+        for(const n of [0n,1n,1n<<1023n])append(e,n,0,1,2048);
+    }
+    for(const roots of [1,64,1074]){
+        append(0,1n,roots,1,1);
+        append(1,0n,roots,1,1);
+    }
+    return rows;
+}
+
 function generatePowerIntervalOracle() {
     // Independent reference: compute exact base^n, then use integer
     // binary search to bracket its 2^rootSteps-th root on a p-bit grid.
@@ -83,7 +123,7 @@ function generatePowerIntervalOracle() {
     }
     extreme.push({base:canonical((1n<<52n)+1n,-52),exponent:"1"+"0".repeat(1023),roots:0,precision:128,limit:2048,expected:1});
     extreme.push({base:canonical((1n<<53n)-1n,-53),exponent:"1"+"0".repeat(1023),roots:0,precision:128,limit:2048,expected:-1});
-    return {normal,extreme};
+    return {normal,extreme,powerOfTwo:exactPowerOfTwoVectors()};
 }
 
 writeFileSync(fileURLToPath(new URL('../tests/Fixtures/power-interval-oracle.json', import.meta.url)), JSON.stringify(generatePowerIntervalOracle()) + '\n');

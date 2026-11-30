@@ -7,6 +7,7 @@ require __DIR__.'/../tests/Support/PowerIntervalOracle.php';
 
 use function Componenta\Number\Tests\Support\powerIntervalOracleCases;
 use function Componenta\Number\Tests\Support\powerRangeCertificateCases;
+use function Componenta\Number\Tests\Support\exactPowerOfTwoCases;
 
 $count = 0;
 foreach (['normal', 'extreme'] as $group) {
@@ -18,6 +19,12 @@ foreach (['normal', 'extreme'] as $group) {
     }
 }
 foreach (powerRangeCertificateCases() as [$actual, $expected, $label]) {
+    if ($actual !== $expected) {
+        throw new RuntimeException("Invalid power interval: $label");
+    }
+    ++$count;
+}
+foreach (exactPowerOfTwoCases() as [$actual, $expected, $label]) {
     if ($actual !== $expected) {
         throw new RuntimeException("Invalid power interval: $label");
     }
