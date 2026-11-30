@@ -28,7 +28,7 @@ function generatePercentageFloorOracle() {
     const result = {};
     for (const width of [32, 64]) {
         const maximum = (1n << BigInt(width - 1)) - 1n;
-        const groups = {decimal: [], boundary: [], limits: []};
+        const groups = {decimal: [], boundary: [], limits: [], scientific: []};
         const seen = new Set();
         function append(group, count, percentage) {
             if (count < 0n || count > maximum || !Number.isFinite(percentage)
@@ -87,6 +87,18 @@ function generatePercentageFloorOracle() {
             const count = ((BigInt(next()) << 32n) | BigInt(next())) % maximum + 1n;
             const target = BigInt(next()) * count / 0x100000000n;
             neighbors('boundary', count, Number(100n * target) / Number(count));
+        }
+        // Exact powers of ten below the short-decimal fast path, with
+        // scientific notation trailing zeros and neighboring binary64 values.
+        for (const exponent of [5, 6, 7, 8, 10, 12, 14, 16, 17]) {
+            const percentage = Number('1e-' + exponent);
+            const unitCount = 10n ** BigInt(exponent + 2);
+            for (const multiple of [1n, 2n, 10n]) {
+                const boundary = multiple * unitCount;
+                for (const offset of [-1n, 0n, 1n]) {
+                    neighbors('scientific', boundary + offset, percentage);
+                }
+            }
         }
         result[width] = groups;
     }

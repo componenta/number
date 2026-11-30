@@ -10,4 +10,4 @@ it('matches the independent exact decimal percentage floor in every tested preci
     foreach (percentageFloorCases($group, $precision) as [$actual, $expected, $label]) {
         expect($actual)->toBe($expected, $label);
     }
-})->with(['decimal', 'boundary', 'limits'])->with(['-1', '3', '17', '0']);
+})->with(['decimal', 'boundary', 'limits', 'scientific'])->with(['-1', '3', '17', '0']);
