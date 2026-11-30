@@ -200,7 +200,7 @@ final readonly class Number implements \Stringable, \JsonSerializable
      * @throws InvalidNumberException */
     public function compareTo(int|float|self $other): int
     {
-        return NumericComparator::compare($this->value, self::unwrap($other));
+        return NumericComparator::compareNative($this->value, self::unwrap($other));
     }
 
     /** @throws InvalidNumberException */

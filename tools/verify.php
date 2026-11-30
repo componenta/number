@@ -89,6 +89,19 @@ check(I::round(50,-2,RoundingMode::HalfOdd),100,'half odd zero');
 check(I::round(1,PHP_INT_MIN),0,'huge precision');
 throws(fn()=>I::round(PHP_INT_MAX,-1,RoundingMode::PositiveInfinity),NumberOverflowException::class,'round overflow');
 check((new Number(12))->add(2)->multiply(3)->subtract(4)->value,38,'number arithmetic');
+check(N::compareNative(PHP_INT_MIN,(float)PHP_INT_MIN),0,'native minimum ordering');
+check(N::compareNative(PHP_INT_MAX,-(float)PHP_INT_MIN),-1,'native exclusive maximum ordering');
+check(N::compareNative(0,-5e-324),1,'native negative subnormal ordering');
+check(N::compareNative(-1,-1.5),1,'native fractional ordering');
+check(N::tryCompareNative('1',1),null,'native comparison rejects strings');
+check(N::compareDecimal(0.3,'0.3'),0,'explicit decimal ordering');
+if (PHP_INT_SIZE === 8) {
+    $represented = 1000000000000000100.0;
+    $integer = (int)'1000000000000000128';
+    check((new Number($represented))->equals($integer),true,'native object equality');
+    check(N::compareNative($represented,$integer-1),1,'native adjacent integer ordering');
+    check(N::compareNative($represented,$integer+1),-1,'native adjacent integer reverse ordering');
+}
 check((new Number(5.5))->remainder(2)->value,1.5,'fraction remainder');
 check(F::cbrt(-8),-2.0,'negative cube root');
 check(F::lerp(-PHP_FLOAT_MAX,PHP_FLOAT_MAX,0.5),0.0,'bounded lerp');

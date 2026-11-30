@@ -9,8 +9,9 @@ use Componenta\Number\Internal\IntegerParity;
 use Componenta\Number\Internal\NumericValueComparator;
 
 /**
- * Exact decimal ordering. Finite floats use their shortest round-trip decimal;
- * parity of an actual float instead uses its represented binary integer.
+ * Two explicit numeric representations: decimal comparison (canonical
+ * round-trip text for floats), and exact comparison of native operands.
+ * Integrality and parity always use the represented native value.
  */
 final class NumericComparator
 {
@@ -25,16 +26,78 @@ final class NumericComparator
     /** @return -1|0|1|null */
     public static function tryCompare(mixed $left, mixed $right): ?int
     {
+        return self::tryCompareDecimal($left, $right);
+    }
+
+    /** @return -1|0|1|null */
+    public static function tryCompareDecimal(mixed $left, mixed $right): ?int
+    {
         return NumericValueComparator::compare($left, $right);
     }
 
-    /** @return -1|0|1
+    /** Decimal ordering (compatibility alias for compareDecimal).
+     * @return -1|0|1
      * @throws InvalidNumberException
      */
     public static function compare(int|float|string $left, int|float|string $right): int
     {
-        return self::tryCompare($left, $right)
+        return self::compareDecimal($left, $right);
+    }
+
+    /** Compare decimal values, using shortest round-trip decimal text for floats.
+     * @return -1|0|1
+     * @throws InvalidNumberException
+     */
+    public static function compareDecimal(int|float|string $left, int|float|string $right): int
+    {
+        return self::tryCompareDecimal($left, $right)
             ?? throw new InvalidNumberException('Expected finite decimal numbers.');
+    }
+
+    /** Exact order of represented native values, without integer-to-float rounding.
+     * @return -1|0|1
+     * @throws InvalidNumberException
+     */
+    public static function compareNative(int|float $left, int|float $right): int
+    {
+        return self::tryCompareNative($left, $right)
+            ?? throw new InvalidNumberException('Expected finite native numbers.');
+    }
+
+    /** @return -1|0|1|null */
+    public static function tryCompareNative(mixed $left, mixed $right): ?int
+    {
+        if ((!is_int($left) && (!is_float($left) || !is_finite($left)))
+            || (!is_int($right) && (!is_float($right) || !is_finite($right)))) {
+            return null;
+        }
+        if (is_int($left) && is_float($right)) {
+            return self::compareIntegerToFloat($left, $right);
+        }
+        if (is_float($left) && is_int($right)) {
+            return -self::compareIntegerToFloat($right, $left);
+        }
+        return $left <=> $right;
+    }
+
+    /** @return -1|0|1 */
+    private static function compareIntegerToFloat(int $integer, float $floating): int
+    {
+        // The lower bound and exclusive upper bound are exactly
+        // representable powers of two on both native integer widths.
+        if ($floating < (float) PHP_INT_MIN) {
+            return 1;
+        }
+        if ($floating >= -(float) PHP_INT_MIN) {
+            return -1;
+        }
+
+        // Truncation is safe in this interval. A nonintegral float has
+        // an exactly representable truncated integer, so the second
+        // comparison cannot lose information.
+        $truncated = (int) $floating;
+
+        return ($integer <=> $truncated) ?: ((float) $truncated <=> $floating);
     }
 
     public static function isIntegral(mixed $value): bool

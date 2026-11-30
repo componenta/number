@@ -60,7 +60,13 @@ it('distinguishes a decimal order from native integer conversion at large float 
     // value is exactly 1000000000000000128. These are separate contracts.
     $value = new Number(1000000000000000100.0);
     expect(NumericComparator::compare($value->value,'1000000000000000100'))->toBe(0)
-        ->and($value->equals(1000000000000000100))->toBeTrue()
+        ->and($value->equals(1000000000000000100))->toBeFalse()
+        ->and($value->compareTo(1000000000000000100))->toBe(1)
+        ->and($value->equals(1000000000000000128))->toBeTrue()
+        ->and($value->compareTo(1000000000000000127))->toBe(1)
+        ->and($value->compareTo(1000000000000000129))->toBe(-1)
+        ->and($value->subtract(1000000000000000128)->value)->toBe(0.0)
+        ->and($value->subtract(1000000000000000100)->value)->toBe(28.0)
         ->and($value->toInt())->toBe(1000000000000000128)
         ->and(NumberParser::parseInt('1000000000000000100'))->toBe(1000000000000000100)
         ->and((new NumericRange('1000000000000000100','1000000000000000100'))->contains($value->value))->toBeTrue();
