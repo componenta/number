@@ -17,6 +17,7 @@ DYADIC = 'src/Internal/DyadicArithmetic.php'
 DECIMAL = 'src/Internal/UnsignedDecimal.php'
 COMPARATOR = 'src/Internal/NumericValueComparator.php'
 BINARY64 = 'src/Internal/Binary64Arithmetic.php'
+POWER_INTERVAL = 'src/Internal/PowerInterval.php'
 ZERO_EXPONENT = "if ($magnitude === '') {\n            return [0, '0'];"
 FAULTS = (
     (BINARY64, 'zero percent loses its sign',
@@ -57,6 +58,38 @@ def run_contracts(width, path, source=None):
     return classify_result(result)
 
 
+def verify_liveness_fault(width, directory):
+    # This actual surviving Pest mutation reverses the root-loop
+    # counter. Require the PHP test guard to signal nontermination;
+    # neither a subprocess timeout nor an arbitrary crash is accepted.
+    available = subprocess.check_output(
+        ['php', '-r', "echo function_exists('pcntl_alarm') && function_exists('pcntl_signal') ? 'yes' : 'no';"],
+        text=True, cwd=ROOT).strip()
+    if available != 'yes':
+        print('Kernel liveness fault probe skipped: PCNTL unavailable.', flush=True)
+        return
+    original = (ROOT / POWER_INTERVAL).read_text(encoding='utf-8')
+    before = 'for ($step = 0; $step < $rootSteps; ++$step) {'
+    after = 'for ($step = 0; $step < $rootSteps; --$step) {'
+    if original.count(before) != 1:
+        raise RuntimeError('Stale or ambiguous power-loop fault')
+    baseline = run_contracts(width, POWER_INTERVAL)
+    if baseline['status'] != 'passed':
+        raise RuntimeError(f'Power-loop baseline failed: {baseline}')
+    mutated = directory / 'liveness-fault.php'
+    mutated.write_text(original.replace(before, after, 1), encoding='utf-8')
+    outcome = run_contracts(width, POWER_INTERVAL, mutated)
+    if (outcome['status'] != 'error'
+            or outcome.get('type') != r'Componenta\Number\Tests\Support\ArithmeticDeadlineExceeded'
+            or outcome.get('checks') != 0):
+        raise RuntimeError(f'Expected the explicit arithmetic deadline on the first bounded case: {outcome}')
+    restored = run_contracts(width, POWER_INTERVAL)
+    if restored != baseline:
+        raise RuntimeError(f'Power-loop baseline changed: {restored}')
+    print(f'Detected nonterminating power root loop by PHP deadline on {int(width) * 8}-bit PHP '
+          '(separate from numerical mismatches).', flush=True)
+
+
 def main():
     width = subprocess.check_output(['php', '-r', 'echo PHP_INT_SIZE;'],
                                     text=True, cwd=ROOT).strip()
@@ -83,6 +116,7 @@ def main():
             if outcome['status'] != 'mismatch':
                 raise RuntimeError(f'Expected an explicit numerical mismatch for {label}: {outcome}')
             print(f"Detected {label}: {outcome['label']} on {int(width) * 8}-bit PHP", flush=True)
+        verify_liveness_fault(width, directory)
         for path, count in baselines.items():
             restored = run_contracts(width, path)
             if restored['status'] != 'passed' or restored['checks'] != count:

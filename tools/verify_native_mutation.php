@@ -47,6 +47,8 @@ function nativeMutationCases(string $path): \Generator
         yield from explicitZeroExponentCases();
     } elseif ($path === 'src/Internal/Binary64Arithmetic.php') {
         yield from percentageZeroCases();
+    } elseif ($path === 'src/Internal/PowerInterval.php') {
+        yield from arithmeticCompletionCases('power');
     } else {
         throw new \LogicException('Unsupported mutation replay path.');
     }
@@ -71,6 +73,7 @@ $class = match ($path) {
     'src/Internal/DyadicArithmetic.php' => \Componenta\Number\Internal\DyadicArithmetic::class,
     'src/Internal/NumericValueComparator.php' => \Componenta\Number\Internal\NumericValueComparator::class,
     'src/Internal/Binary64Arithmetic.php' => \Componenta\Number\Internal\Binary64Arithmetic::class,
+    'src/Internal/PowerInterval.php' => \Componenta\Number\Internal\PowerInterval::class,
     default => null,
 };
 $expectedFile = $argv[2] ?? dirname(__DIR__) . '/' . $path;
