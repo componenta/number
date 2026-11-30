@@ -38,6 +38,7 @@ jobs:
       - run: php tools/verify_unsigned_decimal.php
       - run: php tools/verify_decimal_representation.php
       - run: php tools/verify_divisibility_tolerance.php
+      - run: python3 tools/verify_policy_mutations.py
       - run: php -d serialize_precision=3 tools/verify.php
       - run: php -d disable_functions=ini_get,ini_set tools/verify.php
       - run: php tools/verify_precision.php 2000
@@ -231,6 +232,7 @@ jobs:
           php tools/verify_unsigned_decimal.php
           php tools/verify_decimal_representation.php
           php tools/verify_divisibility_tolerance.php
+          php tools/verify_numeric_policy.php
           php -d serialize_precision=3 tools/verify.php
           php -d disable_functions=ini_get,ini_set tools/verify.php
           php tools/verify_precision.php 2000
