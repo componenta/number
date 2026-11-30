@@ -78,6 +78,7 @@ final class NumericAggregate
         }
 
         $bits = '1';
+        $pending = 1;
         $high = $low = $count = 0;
         $negative = $floating = $zero = $exhausted = false;
 
@@ -102,13 +103,34 @@ final class NumericAggregate
             }
 
             [, $factor, $scale] = DyadicArithmetic::decompose($number);
-            // Decomposition yields a normalized odd coefficient, so its
-            // product never shrinks unless a later factor is zero.
+            // Batch exact native factors to avoid repeatedly converting the
+            // growing binary coefficient to and from limbs. Never promote
+            // a native multiplication to float. A wide binary64 factor on
+            // 32-bit PHP must still be multiplied using binary strings.
             if ($factor !== '1') {
-                $bits = UnsignedBinary::multiply($bits, $factor);
+                if (strlen($factor) < PHP_INT_SIZE * 8) {
+                    $word = (int) bindec($factor);
+                    if ($pending <= intdiv(PHP_INT_MAX, $word)) {
+                        $pending *= $word;
+                    } else {
+                        $bits = UnsignedBinary::multiply($bits, decbin($pending));
+                        $pending = $word;
+                    }
+                } else {
+                    if ($pending !== 1) {
+                        $bits = UnsignedBinary::multiply($bits, decbin($pending));
+                        $pending = 1;
+                    }
+                    if (strlen($bits) <= $maxCoefficientBits) {
+                        $bits = UnsignedBinary::multiply($bits, $factor);
+                    }
+                }
+                // The odd coefficient cannot shrink before a zero factor.
+                // At most one native batch is retained beyond the budget.
                 if (strlen($bits) > $maxCoefficientBits) {
                     $exhausted = true;
                     $bits = '1';
+                    $pending = 1;
                     continue;
                 }
             }
@@ -127,6 +149,11 @@ final class NumericAggregate
 
         if ($zero) {
             return $floating ? ($negative ? -0.0 : 0.0) : 0;
+        }
+
+        if (!$exhausted && $pending !== 1) {
+            $bits = UnsignedBinary::multiply($bits, decbin($pending));
+            $exhausted = strlen($bits) > $maxCoefficientBits;
         }
 
         if ($exhausted) {
