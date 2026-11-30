@@ -152,9 +152,67 @@ function binary64Oracle() {
         return hex(value);
     };
     for(let i=0;i<32;i++)pair(randomBits(),randomBits());
+    const originalPairs = [...pairs.values()];
+    // In the normal range a hypothetical 64-bit-significand intermediate
+    // can round to a binary64 midpoint even when the exact result lies
+    // strictly on one side. Select witnesses using integer ratios only.
+    // The input coefficients represent numbers in [1, 2); multiplying
+    // the left operand by a power of two translates the same witness
+    // to other normal binades without changing significand rounding.
+    function normalDoubleRoundingPairs() {
+        const grid = 1n << 52n;
+        function order(n, d) {
+            let e = n.toString(2).length - d.toString(2).length;
+            if (e >= 0 ? n < (d << BigInt(e)) : (n << BigInt(-e)) < d) --e;
+            return e;
+        }
+        function nearest(n, d) {
+            const q = n / d, twice = 2n * (n % d);
+            return q + (twice > d || (twice === d && (q & 1n) !== 0n) ? 1n : 0n);
+        }
+        let seed = 0x9fe4315b;
+        const next = () => {
+            seed ^= seed << 13;
+            seed ^= seed >>> 17;
+            seed ^= seed << 5;
+            return seed >>> 0;
+        };
+        const coefficient = () => grid | ((BigInt(next()) << 32n | BigInt(next())) & (grid - 1n));
+        for (const op of ['multiply', 'divide']) {
+            const found = new Set();
+            for (let i = 0; i < 250000 && found.size < 12; ++i) {
+                const a = coefficient(), b = coefficient();
+                const n = op === 'multiply' ? a * b : a;
+                const d = op === 'multiply' ? grid * grid : b;
+                const shift = 52 - order(n, d);
+                const direct = nearest(n << BigInt(shift), d);
+                const intermediate = nearest(n << BigInt(shift + 11), d);
+                const indirect = nearest(intermediate, 1n << 11n);
+                if (direct === indirect) continue;
+                // Keep both orientations of the rounding error and a
+                // mix of parity and product/quotient binary orders.
+                const key = `${direct < indirect}/${order(n, d)}/${a}/${b}`;
+                if (found.has(key)) continue;
+                found.add(key);
+                for (const exponent of [-900, -1, 0, 1, 900]) {
+                    const left = hex((BigInt(1023 + exponent) << 52n) | (a - grid));
+                    const right = hex((1023n << 52n) | (b - grid));
+                    pair(left, right);
+                    pair(hex(BigInt('0x' + left) | (1n << 63n)), right);
+                }
+            }
+            if (found.size !== 12) throw Error(`Insufficient normal double-rounding witnesses: ${op}`);
+        }
+    }
+    normalDoubleRoundingPairs();
     const arithmetic=[];
-    for(const [a,b] of pairs.values())for(const op of ['add','subtract','multiply','divide','remainder'])arithmetic.push([op,a,b,expected(op,a,b)]);
+    for(const [a,b] of originalPairs)for(const op of ['add','subtract','multiply','divide','remainder'])arithmetic.push([op,a,b,expected(op,a,b)]);
     arithmetic.push(...doubleRoundingCases());
+    const originalKeys = new Set(originalPairs.map(([a,b])=>a+':'+b));
+    for (const [a,b] of pairs.values()) {
+        if (originalKeys.has(a+':'+b)) continue;
+        for (const op of ['multiply','divide']) arithmetic.push([op,a,b,expected(op,a,b)]);
+    }
     const parityBits=new Set([
         ...[0,-0,1,-1,2,-2,3,-3,4,-4,6,-6,0.5,-0.5,1.5,-1.5,unit,-unit,minimum,-minimum,maximum,-maximum,
             2**31-1,2**31,2**31+1,2**32-1,2**32,2**32+1,2**52-1,2**52-0.5,2**52,2**52+1,
