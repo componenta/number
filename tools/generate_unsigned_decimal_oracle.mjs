@@ -38,6 +38,21 @@ function correctionCases(){
         const n=d*q;
         add(n-1n,d);add(n,d);add(n+1n,d);
     }
+    // An add-back carry must propagate when a limb sum equals the
+    // limb base, not only when it is larger. For d = B^2+B+1,
+    // B^3 is congruent to one modulo d. Therefore each constructed
+    // extended prefix is an exact multiple with a nontrivial remainder
+    // in the preceding division step. Also test its adjacent integers.
+    for(const base of [10000n,1000000000n]){
+        const d=base*base+base+1n;
+        for(const q of [2n,3n,base/2n,base-1n]){
+            for(const blocks of [1n,2n,3n]){
+                const n=(q*d-1n)*base**(3n*blocks)+1n;
+                if(n%d!==0n)throw Error('invalid exact add-back fixture');
+                add(n-1n,d);add(n,d);add(n+1n,d);
+            }
+        }
+    }
     return rows;
 }
 
