@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from subprocess import CompletedProcess
-from replay_native32_mutations import classify_result
+from replay_native32_mutations import classify_result, validate_replay_count
 from mutation_report import (collect, meets_killed_threshold, meets_threshold, parse_report,
                              parse_survivors, partition, validate_survivors, validate_manifest)
 
@@ -108,18 +108,35 @@ class MutationReportTest(unittest.TestCase):
         def process(code, payload, stderr=''):
             return CompletedProcess([], code, json.dumps(payload), stderr)
         passed = dict(status='passed', checks=10)
-        mismatch = dict(status='mismatch', label='division/1', checks=2)
+        mismatch = dict(status='mismatch', label='division/1', checks=2, expected=True, actual=False)
         error = dict(status='error', type='TypeError', checks=0)
         self.assertEqual(classify_result(process(0, passed)), passed)
         self.assertEqual(classify_result(process(1, mismatch)), mismatch)
+        strict_type = {**mismatch, 'expected': 1, 'actual': True}
+        self.assertEqual(classify_result(process(1, strict_type)), strict_type)
         self.assertEqual(classify_result(process(2, error)), error)
         for result in (process(1, mismatch, 'PHP Warning: overflow'), process(255, mismatch),
                        process(0, mismatch), process(0, dict(status='passed', checks=0)),
+                       process(1, {**mismatch, 'actual': True}),
+                       process(1, dict(status='mismatch', checks=1)),
                        CompletedProcess([], 1, 'not json', '')):
             self.assertEqual(classify_result(result)['status'], 'error')
-        for code in (125, 126, 127):
+        for code in (3, 125, 126, 127):
             with self.assertRaises(RuntimeError):
                 classify_result(CompletedProcess([], code, '', 'container failed'))
+
+    def test_native_replay_requires_complete_passes_and_real_mismatch_positions(self):
+        validate_replay_count(dict(status='passed', checks=10), 10)
+        validate_replay_count(dict(status='mismatch', checks=1), 10)
+        validate_replay_count(dict(status='mismatch', checks=10), 10)
+        validate_replay_count(dict(status='timeout'), 10)
+        validate_replay_count(dict(status='error', checks=0), 10)
+        for invalid in (
+            dict(status='passed', checks=9), dict(status='passed', checks=11),
+            dict(status='mismatch', checks=0), dict(status='mismatch', checks=11),
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(RuntimeError):
+                validate_replay_count(invalid, 10)
 
     def test_partition_and_collection_fail_closed(self):
         with tempfile.TemporaryDirectory() as temp:

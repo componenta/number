@@ -43,12 +43,39 @@ if (PHP_INT_SIZE !== 4) {
     fwrite(STDERR, "Expected actual 32-bit PHP.\n");
     exit(3);
 }
+
+$path = $argv[1] ?? '';
+$class = match ($path) {
+    'src/Internal/UnsignedDecimal.php' => \Componenta\Number\Internal\UnsignedDecimal::class,
+    'src/Internal/UnsignedBinary.php' => \Componenta\Number\Internal\UnsignedBinary::class,
+    'src/Internal/DyadicArithmetic.php' => \Componenta\Number\Internal\DyadicArithmetic::class,
+    default => null,
+};
+$expectedFile = $argv[2] ?? dirname(__DIR__) . '/' . $path;
+$expectedHash = $argv[3] ?? null;
+if ($class === null || ($expectedHash !== null && hash_file('sha256', $expectedFile) !== $expectedHash)) {
+    fwrite(STDERR, "Mutation replay source identity mismatch.\n");
+    exit(3);
+}
+// A mutation that accidentally omits its class must not silently run
+// the original class from the autoloader and be reported as surviving.
+if ($expectedHash !== null && !class_exists($class, false)) {
+    fwrite(STDERR, "Expected the mutated class to be preloaded.\n");
+    exit(3);
+}
+$reflection = new \ReflectionClass($class);
+if ($reflection->getFileName() !== realpath($expectedFile)) {
+    fwrite(STDERR, "Mutation replay loaded a different class source.\n");
+    exit(3);
+}
+
 $count = 0;
 try {
-    foreach (nativeMutationCases($argv[1] ?? '') as [$actual, $expected, $label]) {
+    foreach (nativeMutationCases($path) as [$actual, $expected, $label]) {
         ++$count;
         if ($actual !== $expected) {
-            echo json_encode(['status' => 'mismatch', 'label' => $label, 'checks' => $count], JSON_THROW_ON_ERROR), PHP_EOL;
+            echo json_encode(['status' => 'mismatch', 'label' => $label, 'checks' => $count,
+                'expected' => $expected, 'actual' => $actual], JSON_THROW_ON_ERROR), PHP_EOL;
             exit(1);
         }
     }

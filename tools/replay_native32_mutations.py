@@ -6,6 +6,7 @@ Mismatches, runtime failures and timeouts are reported separately.
 None of these results changes the 64-bit Pest score or its 90% gate.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -18,15 +19,19 @@ IMAGE = 'php:8.4.28-cli-trixie'
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def execute(root, directory, path, source=None):
+def execute(root, directory, path, source=None, digest=None):
     name = 'number-mutant-' + uuid.uuid4().hex
     command = ['docker', 'run', '--rm', '--name', name, '--platform', 'linux/386',
                '--network', 'none', '--memory', '256m', '--pids-limit', '64',
                '-v', f'{root}:/number:ro', '-v', f'{directory}:/mutants:ro',
                '-w', '/number', IMAGE, 'php']
     if source is not None:
+        if digest is None:
+            raise ValueError('Replay requires the expected source digest')
         command += ['-d', f'auto_prepend_file=/mutants/{source}']
     command += ['/number/tools/verify_native_mutation.php', path]
+    if source is not None:
+        command += [f'/mutants/{source}', digest]
     try:
         result = subprocess.run(command, capture_output=True, text=True, errors='replace', timeout=30)
     except subprocess.TimeoutExpired:
@@ -36,8 +41,8 @@ def execute(root, directory, path, source=None):
 
 
 def classify_result(result):
-    if result.returncode in (125, 126, 127):
-        raise RuntimeError(f'Docker replay failed: {result.stderr[:1000]}')
+    if result.returncode in (3, 125, 126, 127):
+        raise RuntimeError(f'Replay infrastructure failed: {result.stderr[:1000]}')
     try:
         payload = json.loads(result.stdout)
     except ValueError:
@@ -46,7 +51,9 @@ def classify_result(result):
         status = payload.get('status')
         if result.returncode == 0 and status == 'passed' and payload['checks'] > 0 and not result.stderr:
             return payload
-        if result.returncode == 1 and status == 'mismatch' and payload['checks'] > 0 and not result.stderr:
+        if (result.returncode == 1 and status == 'mismatch' and payload['checks'] > 0 and not result.stderr
+                and 'expected' in payload and 'actual' in payload
+                and json.dumps(payload['expected'], sort_keys=True) != json.dumps(payload['actual'], sort_keys=True)):
             return payload
         if result.returncode == 2 and status == 'error':
             return payload
@@ -56,11 +63,81 @@ def classify_result(result):
             'diagnostic': (result.stderr + result.stdout)[:800]}
 
 
+
+def validate_replay_count(outcome, expected_count):
+    # A passing replay must execute the complete baseline contract set.
+    # A mismatch may stop early, but cannot occur after its end.
+    status = outcome['status']
+    if status == 'passed' and outcome['checks'] != expected_count:
+        raise RuntimeError('Passing replay did not execute the complete baseline')
+    if status == 'mismatch' and not 0 < outcome['checks'] <= expected_count:
+        raise RuntimeError('Mismatch outside baseline contract set')
+
+
+def smoke_check():
+    """Exercise the real preload and outcome validation independently of Pest."""
+    path = 'src/Internal/UnsignedDecimal.php'
+    source = (ROOT / path).read_text()
+    with tempfile.TemporaryDirectory(prefix='number-native-replay-smoke-') as temp:
+        directory = Path(temp)
+        baseline = execute(ROOT, directory, path)
+        if baseline['status'] != 'passed':
+            raise RuntimeError(f'Smoke baseline failed: {baseline}')
+        # Last occurrence selects the multiplication kernel's 32-bit
+        # limb base. This is a known source fault, not a Pest score.
+        before = ': [10_000, 4];'
+        after = ': [9_999, 4];'
+        head, separator, tail = source.rpartition(before)
+        if not separator:
+            raise RuntimeError('Stale native replay smoke fault')
+        for label, content in (
+            ('unchanged', source),
+            ('wrong-limb-base', head + after + tail),
+        ):
+            filename = label + '.php'
+            (directory / filename).write_text(content, encoding='utf-8')
+            digest = hashlib.sha256(content.encode()).hexdigest()
+            outcome = execute(ROOT, directory, path, filename, digest)
+            validate_replay_count(outcome, baseline['checks'])
+            expected = 'passed' if label == 'unchanged' else 'mismatch'
+            if outcome['status'] != expected:
+                raise RuntimeError(f'Native replay smoke {label}: {outcome}')
+            print(f"Native replay smoke {label}: {outcome['status']} ({outcome['checks']} checks)", flush=True)
+        try:
+            execute(ROOT, directory, path, 'unchanged.php', '0' * 64)
+        except RuntimeError as error:
+            if 'source identity mismatch' not in str(error):
+                raise
+            print('Native replay smoke: rejected an incorrect source digest', flush=True)
+        else:
+            raise RuntimeError('Native replay accepted incorrect source digest')
+        # A harmless PHP file with no class definition must never fall
+        # through to the original source through the autoloader.
+        missing = '<?php\n'
+        (directory / 'missing-class.php').write_text(missing, encoding='utf-8')
+        try:
+            execute(ROOT, directory, path, 'missing-class.php', hashlib.sha256(missing.encode()).hexdigest())
+        except RuntimeError as error:
+            if 'mutated class to be preloaded' not in str(error):
+                raise
+            print('Native replay smoke: rejected missing mutated class', flush=True)
+        else:
+            raise RuntimeError('Native replay accepted missing class')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--report', required=True, type=Path)
-    parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--report', type=Path)
+    parser.add_argument('--output', type=Path)
+    parser.add_argument('--smoke', action='store_true')
     args = parser.parse_args()
+    if args.smoke:
+        if args.report is not None or args.output is not None:
+            parser.error('--smoke is independent of report replay')
+        smoke_check()
+        return
+    if args.report is None or args.output is None:
+        parser.error('--report and --output are required for replay')
     report = json.loads(args.report.read_text())
     validate_manifest(ROOT, report['result'], report['manifest'], report['paths'], report['survivors'])
     candidates = [e for e in report['manifest']['entries'] if e['source'] is not None]
@@ -80,7 +157,8 @@ def main():
                 source = directory / filename
                 source.write_text(entry['source'], encoding='utf-8')
                 try:
-                    outcome = execute(ROOT, directory, entry['path'], filename)
+                    outcome = execute(ROOT, directory, entry['path'], filename, entry['source_sha256'])
+                    validate_replay_count(outcome, baselines[entry['path']])
                 finally:
                     source.unlink()
                 results.append({'id': entry['id'], 'path': entry['path'], 'line': entry['line'],

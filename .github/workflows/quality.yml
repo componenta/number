@@ -225,6 +225,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Pull official 32-bit PHP CLI
         run: docker pull --platform linux/386 php:8.4.28-cli-trixie
+      - name: Verify native mutation replay preload and mathematical mismatch
+        run: python3 tools/replay_native32_mutations.py --smoke
       - name: Execute independent contracts on actual 32-bit PHP
         shell: bash
         run: |
