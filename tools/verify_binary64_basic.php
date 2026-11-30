@@ -14,22 +14,34 @@ $fixture = json_decode(file_get_contents(__DIR__.'/../tests/Fixtures/binary64-ba
 foreach ($fixture['arithmetic'] as [$method, $left, $right, $expected]) {
     $a = unpack('Evalue', hex2bin($left))['value'];
     $b = unpack('Evalue', hex2bin($right))['value'];
-    try {
-        $actual = bin2hex(pack('E', FloatMath::$method($a, $b)));
-    } catch (NumberOverflowException) {
-        $actual = 'overflow';
-    } catch (NumberDivisionByZeroException) {
-        $actual = 'division_by_zero';
-    }
-    if ($actual !== $expected) {
-        throw new RuntimeException(json_encode([$method, $left, $right, $expected, $actual], JSON_THROW_ON_ERROR));
+    $number = new Number($a);
+    foreach ([
+        'FloatMath' => fn () => FloatMath::$method($a, $b),
+        'Number' => fn () => $number->$method($b)->value,
+        'Number wrapped operand' => fn () => $number->$method(new Number($b))->value,
+    ] as $api => $operation) {
+        try {
+            $value = $operation();
+            if (!is_float($value)) {
+                throw new RuntimeException("Expected float from $api::$method");
+            }
+            $actual = bin2hex(pack('E', $value));
+        } catch (NumberOverflowException) {
+            $actual = 'overflow';
+        } catch (NumberDivisionByZeroException) {
+            $actual = 'division_by_zero';
+        }
+        if ($actual !== $expected) {
+            throw new RuntimeException(json_encode([$api, $method, $left, $right, $expected, $actual], JSON_THROW_ON_ERROR));
+        }
     }
 }
 foreach ($fixture['parity'] as [$bits, $expected]) {
     $value = unpack('Evalue', hex2bin($bits))['value'];
-    if (NumericComparator::isIntegral($value) !== ($expected !== null)
-        || NumericComparator::isEven($value) !== ($expected === 0)
-        || NumericComparator::isOdd($value) !== ($expected === 1)) {
+    $number = new Number($value);
+    $wanted = [$expected !== null, $expected === 0, $expected === 1];
+    if ([NumericComparator::isIntegral($value), NumericComparator::isEven($value), NumericComparator::isOdd($value)] !== $wanted
+        || [$number->isIntegral(), $number->isEven(), $number->isOdd()] !== $wanted) {
         throw new RuntimeException("Incorrect parity for $bits");
     }
 }
@@ -49,4 +61,4 @@ foreach ($fixture['squareRoot'] as [$input, $expected]) {
     }
 }
 printf("PHP %s (%d-bit): %d independent binary64 arithmetic and parity checks passed.\n", PHP_VERSION, PHP_INT_SIZE * 8,
-    count($fixture['arithmetic']) + count($fixture['parity']) + 4 * count($fixture['squareRoot']));
+    3 * count($fixture['arithmetic']) + 6 * count($fixture['parity']) + 4 * count($fixture['squareRoot']));
