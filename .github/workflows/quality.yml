@@ -31,6 +31,7 @@ jobs:
       - run: php tools/verify_binary64_basic.php
       - run: php tools/verify_dyadic.php
       - run: php tools/verify_precision_invariants.php
+      - run: php tools/verify_intervals.php
       - run: php tools/verify_float_rounding_oracle.php
       - run: php tools/verify_percentage_floor.php
       - run: php tools/verify_native_power.php
@@ -66,6 +67,7 @@ jobs:
       - run: node tools/generate_divisibility_tolerance_oracle.mjs && git diff --exit-code -- tests/Fixtures/divisibility-tolerance-oracle.json
       - run: node tools/generate_native_contract_oracle.mjs && git diff --exit-code -- tests/Fixtures/native-contract-oracle.json
       - run: node tools/generate_native_power_oracle.mjs && git diff --exit-code -- tests/Fixtures/native-power-oracle.json
+      - run: node tools/generate_interval_oracle.mjs && git diff --exit-code -- tests/Fixtures/interval-oracle.json
       - run: node tools/generate_percentage_floor_oracle.mjs && git diff --exit-code -- tests/Fixtures/percentage-floor-oracle.json
       - run: node tools/generate_float_rounding_oracle.mjs && git diff --exit-code -- tests/Fixtures/float-rounding-oracle.json
       - run: node tools/generate_mixed_oracle.mjs && git diff --exit-code -- tests/Fixtures/mixed-arithmetic-oracle.json
@@ -225,6 +227,7 @@ jobs:
           php tools/verify_binary64_basic.php
           php tools/verify_dyadic.php
           php tools/verify_precision_invariants.php
+          php tools/verify_intervals.php
           php tools/verify_float_rounding_oracle.php
           php tools/verify_percentage_floor.php
           php tools/verify_native_power.php
