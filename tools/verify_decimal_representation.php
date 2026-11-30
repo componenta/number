@@ -6,6 +6,7 @@ require __DIR__.'/bootstrap.php';
 require __DIR__.'/../tests/Support/DecimalRepresentationOracle.php';
 
 use function Componenta\Number\Tests\Support\decimalRepresentationCases;
+use function Componenta\Number\Tests\Support\nativeDecimalCases;
 
 $count = 0;
 foreach (['normalize', 'parse', 'parity', 'comparison'] as $group) {
@@ -15,5 +16,11 @@ foreach (['normalize', 'parse', 'parity', 'comparison'] as $group) {
         }
         ++$count;
     }
+}
+foreach (nativeDecimalCases() as [$actual, $expected, $label]) {
+    if ($actual !== $expected) {
+        throw new RuntimeException(json_encode([$label, $expected, $actual], JSON_THROW_ON_ERROR));
+    }
+    ++$count;
 }
 printf("PHP %s (%d-bit): %d independent decimal representation checks passed.\n", PHP_VERSION, PHP_INT_SIZE * 8, $count);

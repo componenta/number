@@ -59,3 +59,31 @@ function powerIntervalOracleCases(string $group): \Generator
         }
     }
 }
+
+/** @return \Generator<int, array{bool, bool, string}> */
+function powerRangeCertificateCases(): \Generator
+{
+    // The exact result is 2^(k*n); the base is 2^(k*2^roots).
+    // For bounded exponents it is cheap to verify either an enclosure
+    // or a sound range certificate, without requiring the implementation
+    // to choose a particular early-return path.
+    foreach ([0, 1, 2] as $roots) {
+        foreach ([-3, -1, 1, 3] as $k) {
+            foreach ([2, 3, 5, 16] as $n) {
+                $exponent = $k * $n;
+                foreach ([abs($exponent) - 1, abs($exponent), abs($exponent) + 1, abs($exponent) + 2] as $limit) {
+                    $bounds = PowerInterval::calculate([1, '1', $k * (2 ** $roots)], decbin($n), $roots, 53, $limit);
+                    $label = "range certificate/$k/$n/$roots/$limit";
+                    if ($bounds === 1) {
+                        yield [$exponent >= $limit, true, "$label upper range is sound"];
+                    } elseif ($bounds === -1) {
+                        yield [$exponent < 1 - $limit, true, "$label lower range is sound"];
+                    } else {
+                        yield [canonicalDyadic($bounds[0]) === [1, '1', $exponent], true, "$label exact lower"];
+                        yield [canonicalDyadic($bounds[1]) === [1, '1', $exponent], true, "$label exact upper"];
+                    }
+                }
+            }
+        }
+    }
+}
