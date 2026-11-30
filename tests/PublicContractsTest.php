@@ -186,7 +186,7 @@ it('terminates native and floating sequences at either end without overshooting'
 it('validates deserialized data instead of trusting private cache or typed state', function (): void {
     foreach ([
         [Number::class, []], [Number::class, ['42']], [Number::class,[NAN]], [Number::class,['value'=>42]],
-        [Divisor::class, []], [Divisor::class, [0]], [Divisor::class, [1,2]], [Divisor::class, ['bad']],
+        [Divisor::class, []], [Divisor::class, [0]], [Divisor::class, [1,2,3]], [Divisor::class, [1,'2']], [Divisor::class, ['bad']],
         [R::class, [2,1,true,true]], [R::class, [0,1,1,true]], [R::class, [0,1,true,1]],
         [R::class, [0,NAN,true,true]], [R::class, [0,1,true]], [R::class, ['bad',1,true,true]],
         [S::class, [0,1,0]], [S::class, [0,1,1.0]], [S::class, [0.0,1.0,1]],
