@@ -155,7 +155,8 @@ jobs:
     needs: mutation-plan
     runs-on: ubuntu-latest
     concurrency:
-      group: number-mutation-${{ github.ref }}-shard-${{ matrix.shard }}
+      # Keep the new FIFO queue separate from already queued legacy jobs.
+      group: number-mutation-queue-v2-${{ github.ref }}-shard-${{ matrix.shard }}
       cancel-in-progress: false
       queue: max
     timeout-minutes: 45
