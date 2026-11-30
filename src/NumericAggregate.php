@@ -78,11 +78,15 @@ final class NumericAggregate
         }
 
         $bits = '1';
-        $high = $low = 0;
+        $high = $low = $count = 0;
         $negative = $floating = $zero = $exhausted = false;
 
         foreach ($values as $value) {
             $number = self::requireNumber($value);
+            if ($count === PHP_INT_MAX) {
+                throw new NumberResourceLimitException('Product item count exceeds the native integer range.');
+            }
+            ++$count;
             $floating = $floating || is_float($number);
             if ($number < 0 || (is_float($number) && $number === 0.0 && fdiv(1.0, $number) < 0.0)) {
                 $negative = !$negative;
@@ -109,21 +113,15 @@ final class NumericAggregate
                 }
             }
 
+            // The count limit bounds |high| below PHP_INT_MAX because each
+            // finite native operand contributes less than EXPONENT_BASE bits.
             $low += $scale;
             if ($low >= self::EXPONENT_BASE) {
                 $low -= self::EXPONENT_BASE;
-                if ($high === PHP_INT_MAX) {
-                    $exhausted = true;
-                } else {
-                    ++$high;
-                }
+                ++$high;
             } elseif ($low < 0) {
                 $low += self::EXPONENT_BASE;
-                if ($high === PHP_INT_MIN) {
-                    $exhausted = true;
-                } else {
-                    --$high;
-                }
+                --$high;
             }
         }
 
@@ -136,7 +134,7 @@ final class NumericAggregate
                 // Nonzero integer magnitudes never decrease.
                 throw new NumberOverflowException('Integer product exceeds the native range.');
             }
-            throw new NumberResourceLimitException('Exact product exceeds its coefficient or exponent budget.');
+            throw new NumberResourceLimitException('Exact product exceeds its coefficient budget.');
         }
 
         // Combine the exponent and bit length without expanding the
@@ -214,10 +212,11 @@ final class NumericAggregate
             }
             $floating = $floating || is_float($number);
             if ($exact === null && is_int($number)) {
-                $candidate = $native + $number;
-                if (is_int($candidate)) {
-                    $native = $candidate;
+                try {
+                    $native = IntegerMath::checkedAdd($native, $number);
                     continue;
+                } catch (NumberOverflowException) {
+                    // Preserve both original integer operands below.
                 }
             }
 

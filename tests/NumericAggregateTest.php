@@ -33,6 +33,8 @@ it('rounds exact represented floating sums and means only at the end', function 
         ->and(A::sum([1.0, 2.0 ** -53, $tiny]))->toBe(1.0 + 2.0 ** -52)
         ->and(A::sum([1, 0.0]))->toBe(1.0)
         ->and(A::sum([0.0]))->toBe(0.0)
+        ->and(A::sum([-1.0, 1.0]))->toBe(0.0)
+        ->and(A::sum([0, -0.0]))->toBe(0.0)
         ->and(A::average([PHP_FLOAT_MAX, PHP_FLOAT_MAX]))->toBe(PHP_FLOAT_MAX)
         ->and(A::average([PHP_INT_MAX, PHP_INT_MAX]))->toBe((float) PHP_INT_MAX)
         ->and(A::average([1e16, 1.0, -1e16]))->toBe(1.0 / 3.0)

@@ -5,7 +5,6 @@ declare(strict_types=1);
 require __DIR__ . '/bootstrap.php';
 
 use Componenta\Number\NumericAggregate as A;
-use Componenta\Number\Exception\NumberOverflowException;
 
 $checks = 0;
 $check = static function (mixed $actual, mixed $expected) use (&$checks): void {
