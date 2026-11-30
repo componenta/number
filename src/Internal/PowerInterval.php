@@ -41,7 +41,7 @@ final class PowerInterval
 
         // Consume the actual magnitude from its least significant bit.
         // In a canonical nonzero coefficient the highest bit is always one.
-        for ($position = strlen($exponent) - 1; $position >= 0; --$position) {
+        for ($position = strlen($exponent) - 1; ; --$position) {
             if ($exponent[$position] === '1') {
                 $lower = DyadicArithmetic::productBound($lower, $lowFactor, $precision, false);
                 $upper = DyadicArithmetic::productBound($upper, $highFactor, $precision, true);

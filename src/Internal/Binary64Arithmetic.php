@@ -192,6 +192,9 @@ final class Binary64Arithmetic
         }
         [$sign, $bits, $scale] = DyadicArithmetic::decompose($exponent);
 
+        // A represented nonintegral exponent necessarily has negative scale.
+        assert($scale < 0);
+
         return self::roundedPower($base, $bits, $sign < 0, 1, -$scale);
     }
 
