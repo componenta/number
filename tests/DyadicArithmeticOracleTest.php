@@ -35,3 +35,11 @@ it('rounds exact dyadic ratios and roots at independently constructed binary64 m
         expect($actual)->toBe($expected, $label);
     }
 })->with(['ratio', 'root']);
+
+it('computes exact unsigned binary quotient and remainder before any float rounding', function (): void {
+    foreach (dyadicOracleCases('division') as [$actual, $expected, $label]) {
+        expect($actual)->toBe($expected, $label);
+    }
+    expect(fn () => \Componenta\Number\Internal\UnsignedBinary::divide('101', '0'))
+        ->toThrow(\LogicException::class);
+});

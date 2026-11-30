@@ -4,7 +4,7 @@ import {writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
 function generateDyadicOracle(){
-    const rows={unsigned:[],sum:[],product:[],magnitude:[],productBound:[],rootBound:[],ratio:[],root:[],decompose:{"32":[],"64":[]}};
+    const rows={unsigned:[],sum:[],product:[],magnitude:[],productBound:[],rootBound:[],ratio:[],root:[],decompose:{"32":[],"64":[]},division:[]};
     const bits=n=>n.toString(2);
     const abs=n=>n<0n?-n:n;
     const dy=(n,e)=>{
@@ -156,6 +156,33 @@ function generateDyadicOracle(){
     appendRatio(raw(0n,0),raw(3n,7));
     appendRoot(raw(0n,0),raw(3n,7),2);
     appendRoot(raw(0n,0),raw(3n,7),3);
+    function divisionVectors(){
+        const rows=[],seen=new Set();
+        function append(n,d){
+            const bits=x=>x.toString(2),key=bits(n)+":"+bits(d);
+            if(seen.has(key))return;seen.add(key);
+            rows.push([bits(n),bits(d),bits(n/d),bits(n%d)]);
+        }
+        // Cover both native widths, leading zero quotient bits, a remainder
+        // of zero, and exact subtraction versus one-bit-lower numerators.
+        for(const width of [1,15,16,30,31,32,52,53,62,63,64,127,128,255,512,1024,2150]){
+            const d=(1n<<BigInt(width))+1n;
+            for(const q of [0n,1n,7n,(1n<<15n)+1n]){
+                for(const r of [0n,d-1n,d/2n])append(d*q+r,d);
+            }
+            append((1n<<BigInt(width))-1n,1n);
+            append((1n<<BigInt(width))-1n,3n);
+        }
+        let seed=0x5cfab7a1;
+        const next=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return seed>>>0};
+        const random=len=>{let n=1n;for(let i=1;i<len;i++)n=(n<<1n)|BigInt(next()&1);return n};
+        for(let i=0;i<32;i++){
+            const d=random(1+next()%128),q=random(1+next()%256);
+            append(d*q+BigInt(next())%d,d);
+        }
+        return rows;
+    }
+    rows.division=divisionVectors();
     return rows;
 }
 

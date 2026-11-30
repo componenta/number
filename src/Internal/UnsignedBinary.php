@@ -89,6 +89,37 @@ final class UnsignedBinary
         return self::trim($bits);
     }
 
+    /**
+     * Exact integer division with canonical quotient and remainder.
+     * Both operands are unsigned; the divisor must be nonzero.
+     * @param non-empty-string $numerator
+     * @param non-empty-string $denominator
+     * @return array{non-empty-string, non-empty-string}
+     */
+    public static function divide(string $numerator, string $denominator): array
+    {
+        if ($denominator === '0') {
+            throw new \LogicException('Expected a positive binary divisor.');
+        }
+        if (strlen($numerator) < PHP_INT_SIZE * 8 && strlen($denominator) < PHP_INT_SIZE * 8) {
+            $n = (int) bindec($numerator);
+            $d = (int) bindec($denominator);
+            return [decbin(intdiv($n, $d)), decbin($n % $d)];
+        }
+        $quotient = '';
+        for ($shift = strlen($numerator) - strlen($denominator); $shift >= 0; --$shift) {
+            $candidate = $denominator . str_repeat('0', $shift);
+            if (self::compare($numerator, $candidate) >= 0) {
+                $numerator = self::subtract($numerator, $candidate);
+                $quotient .= '1';
+            } else {
+                $quotient .= '0';
+            }
+        }
+
+        return [self::trim($quotient), $numerator];
+    }
+
     /** @return list<int> */
     private static function limbs(string $bits): array
     {

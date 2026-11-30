@@ -8,7 +8,7 @@ require __DIR__.'/../tests/Support/DyadicOracle.php';
 use function Componenta\Number\Tests\Support\dyadicOracleCases;
 
 $count = 0;
-foreach (['unsigned', 'decompose', 'sum', 'product', 'magnitude', 'productBound', 'rootBound', 'ratio', 'root'] as $group) {
+foreach (['unsigned', 'decompose', 'sum', 'product', 'magnitude', 'productBound', 'rootBound', 'ratio', 'root', 'division'] as $group) {
     foreach (dyadicOracleCases($group) as [$actual, $expected, $label]) {
         if ($actual !== $expected) {
             throw new RuntimeException(json_encode([$label, $expected, $actual], JSON_THROW_ON_ERROR));

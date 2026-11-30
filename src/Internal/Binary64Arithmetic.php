@@ -111,12 +111,7 @@ final class Binary64Arithmetic
         $scale = min($nScale, $dScale);
         $n .= str_repeat('0', $nScale - $scale);
         $d .= str_repeat('0', $dScale - $scale);
-        for ($shift = strlen($n) - strlen($d); $shift >= 0; --$shift) {
-            $candidate = $d . str_repeat('0', $shift);
-            if (UnsignedBinary::compare($n, $candidate) >= 0) {
-                $n = UnsignedBinary::subtract($n, $candidate);
-            }
-        }
+        [, $n] = UnsignedBinary::divide($n, $d);
         if ($n === '0') {
             return $sign < 0 ? -0.0 : 0.0;
         }

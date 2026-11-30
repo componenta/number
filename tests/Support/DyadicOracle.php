@@ -58,6 +58,10 @@ function dyadicOracleCases(string $group): \Generator
                 ];
                 yield [U::trim('000'.$a), $a, "$label normalize"];
                 break;
+            case 'division':
+                [$numerator, $denominator, $quotient, $remainder] = $row;
+                yield [U::divide($numerator, $denominator), [$quotient, $remainder], "$label exact quotient and remainder"];
+                break;
             case 'decompose':
                 [$kind, $input, $expected] = $row;
                 $value = $kind === 'int' ? (int) $input : unpack('Evalue', hex2bin($input))['value'];

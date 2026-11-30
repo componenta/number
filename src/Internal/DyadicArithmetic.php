@@ -262,16 +262,10 @@ final class DyadicArithmetic
             // Compare r with d-r instead of doubling a native integer.
             $half = $remainder <=> ($di - $remainder);
         } else {
-            $q = 0.0;
-            for ($i = strlen($n) - strlen($d); $i >= 0; --$i) {
-                $q *= 2.0;
-                $candidate = $d . str_repeat('0', $i);
-                if (UnsignedBinary::compare($n, $candidate) >= 0) {
-                    $n = UnsignedBinary::subtract($n, $candidate);
-                    $q += 1.0;
-                }
-            }
-            $half = $n === '0' ? -1 : UnsignedBinary::compare($n . '0', $d);
+            [$quotient, $remainder] = UnsignedBinary::divide($n, $d);
+            // The chosen output grid bounds the quotient to 53 bits.
+            $q = (float) bindec($quotient);
+            $half = $remainder === '0' ? -1 : UnsignedBinary::compare($remainder . '0', $d);
         }
         if ($half > 0 || ($half === 0 && fmod($q, 2.0) !== 0.0)) {
             $q += 1.0;
