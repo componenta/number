@@ -9,6 +9,7 @@ use Componenta\Number\Exception\NumberDivisionByZeroException;
 use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\Internal\Binary64Arithmetic;
 use Componenta\Number\Internal\FloatDecimalString;
+use Componenta\Number\Internal\UnsignedDecimal;
 
 final class Percentage
 {
@@ -110,23 +111,9 @@ final class Percentage
             return 0;
         }
 
-        $product = array_fill(0, $leftLength + $rightLength, 0);
-
-        for ($i = $leftLength - 1; $i >= 0; $i--) {
-            for ($j = $rightLength - 1; $j >= 0; $j--) {
-                $product[$i + $j + 1] += (ord($left[$i]) - 48) * (ord($digits[$j]) - 48);
-            }
-        }
-
-        for ($i = count($product) - 1; $i > 0; $i--) {
-            $product[$i - 1] += intdiv($product[$i], 10);
-            $product[$i] %= 10;
-        }
-
-        $number = ltrim(implode('', $product), '0');
+        $number = UnsignedDecimal::multiply($left, $digits);
         $length = strlen($number) - $decimalPlaces;
-
-        if ($length <= 0 || $number === '') {
+        if ($length <= 0) {
             return 0;
         }
 

@@ -76,12 +76,7 @@ final class UnsignedDecimal
             ++$count;
         }
 
-        $coefficient = (string) $limbs[0];
-        for ($i = 1, $length = count($limbs); $i < $length; ++$i) {
-            $coefficient .= str_pad((string) $limbs[$i], $digitsPerLimb, '0', STR_PAD_LEFT);
-        }
-
-        return [$count, $coefficient];
+        return [$count, self::limbsToDecimal($limbs, $digitsPerLimb)];
     }
 
     /** Exact integer divisibility. The denominator must be positive. */
@@ -232,6 +227,47 @@ final class UnsignedDecimal
         $result = ltrim(strrev($result), '0');
 
         return $result === '' ? '0' : $result;
+    }
+
+    /**
+     * Exact product of canonical unsigned decimal coefficients.
+     * Each multiply-accumulate intermediate is bounded by base^2 - 1,
+     * which fits the selected native width independently of input length.
+     */
+    public static function multiply(string $left, string $right): string
+    {
+        [$base, $digitsPerLimb] = PHP_INT_SIZE >= 8
+            ? [1_000_000_000, 9]
+            : [10_000, 4];
+        $a = self::decimalToLimbs($left, $digitsPerLimb);
+        $b = self::decimalToLimbs($right, $digitsPerLimb);
+        $result = array_fill(0, count($a) + count($b), 0);
+
+        for ($i = count($a) - 1; $i >= 0; --$i) {
+            $carry = 0;
+            for ($j = count($b) - 1; $j >= 0; --$j) {
+                $index = $i + $j + 1;
+                $word = $a[$i] * $b[$j] + $result[$index] + $carry;
+                $result[$index] = $word % $base;
+                $carry = intdiv($word, $base);
+            }
+            $result[$i] = $carry;
+        }
+
+        /** @var list<int> $result */
+        return self::limbsToDecimal($result, $digitsPerLimb);
+    }
+
+    /** @param list<int> $limbs */
+    private static function limbsToDecimal(array $limbs, int $digitsPerLimb): string
+    {
+        $coefficient = (string) $limbs[0];
+        for ($i = 1, $length = count($limbs); $i < $length; ++$i) {
+            $coefficient .= str_pad((string) $limbs[$i], $digitsPerLimb, '0', STR_PAD_LEFT);
+        }
+        $coefficient = ltrim($coefficient, '0');
+
+        return $coefficient === '' ? '0' : $coefficient;
     }
 
     /**

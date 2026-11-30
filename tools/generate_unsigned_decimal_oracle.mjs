@@ -4,7 +4,7 @@ import {writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
 function decimalIntegerOracle(){
-    const out={arithmetic:[],factors:[],division:[]};
+    const out={arithmetic:[],factors:[],division:[],products:[]};
     let state=0x79d2bc11;
     const next=()=>{state^=state<<13;state^=state>>>17;state^=state<<5;return state>>>0;};
     const nines=n=>10n**BigInt(n)-1n;
@@ -51,6 +51,17 @@ function decimalIntegerOracle(){
         }
         out.factors.push(["0",factor,null,0,"0"]);
     }
+    function products(arithmetic){
+        const rows=arithmetic.map(([a,b])=>[a,b,String(BigInt(a)*BigInt(b))]);
+        for(const n of [4,9,18,36,63,100,512]){
+            const a=10n**BigInt(n)-1n,b=10n**BigInt(n*2+1)+1n;
+            for(const [x,y] of [[a,a],[a,b],[b,b],[a,0n],[a,1n],[a,10n**BigInt(n)]]){
+                rows.push([String(x),String(y),String(x*y)]);
+            }
+        }
+        return rows;
+    }
+    out.products=products(out.arithmetic);
     return out;
 }
 

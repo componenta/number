@@ -28,6 +28,11 @@ function unsignedDecimalCases(string $group): \Generator
                     $difference, "$label subtract",
                 ];
                 break;
+            case 'products':
+                [$left, $right, $expected] = $row;
+                yield [D::multiply($left, $right), $expected, "$label exact product"];
+                yield [D::multiply($right, $left), $expected, "$label reverse product"];
+                break;
             case 'factors':
                 [$value, $factor, $limit, $count, $quotient] = $row;
                 yield [D::factorOut($value, $factor, $limit), [$count, $quotient], $label];

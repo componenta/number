@@ -23,3 +23,9 @@ it('decides exact integer divisibility across both native limb widths and near q
         expect($actual)->toBe($expected, $label);
     }
 });
+
+it('multiplies complete decimal coefficients exactly across both limb widths', function (): void {
+    foreach (unsignedDecimalCases('products') as [$actual, $expected, $label]) {
+        expect($actual)->toBe($expected, $label);
+    }
+});
