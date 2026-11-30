@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Componenta\Number\Tests\Support;
 
+use Componenta\Number\Exception\NumberDomainException;
 use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\FloatMath;
+use Componenta\Number\Internal\Binary64Arithmetic;
 use Componenta\Number\Internal\DyadicArithmetic;
 use Componenta\Number\Number;
 use Componenta\Number\NumberParser;
@@ -233,6 +235,132 @@ function precisionPowerCases(string $baseBits, string $exponentBits, string $exp
     yield [precisionFloatBits((new Number($base))->power($exponent)->value), $expected, "Number::power/$baseBits/$exponentBits"];
 }
 
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function integerRepresentabilityCases(): \Generator
+{
+    // An integer with k significant binary positions is representable
+    // exactly iff it is divisible by 2^max(0,k-53). This does not depend
+    // on native float casts or on the production round-trip test.
+    $values = [0, 1, 2, 3, PHP_INT_MIN + 1, PHP_INT_MAX - 1, PHP_INT_MAX];
+    for ($bit = 1; $bit < PHP_INT_SIZE * 8 - 1; ++$bit) {
+        $center = 1 << $bit;
+        $spacing = 1 << max(0, $bit - 52);
+        foreach ([-$spacing, -1, 0, 1, $spacing] as $offset) {
+            $magnitude = $center + $offset;
+            $values[] = $magnitude;
+            $values[] = -$magnitude;
+        }
+    }
+    foreach (array_unique($values) as $integer) {
+        $magnitude = abs($integer);
+        $spacing = 1 << max(0, strlen(decbin($magnitude)) - 53);
+        $expected = $magnitude % $spacing !== 0;
+        yield [Binary64Arithmetic::losesIntegerPrecision($integer), $expected, "integer precision/$integer"];
+    }
+    // The asymmetric signed minimum is itself a power of two.
+    yield [Binary64Arithmetic::losesIntegerPrecision(PHP_INT_MIN), false, 'integer precision/native minimum'];
+    foreach ([-PHP_FLOAT_MAX, -1.0, -0.0, 0.0, 5e-324, 1.0, PHP_FLOAT_MAX] as $value) {
+        yield [Binary64Arithmetic::losesIntegerPrecision($value), false, 'already binary64'];
+    }
+}
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function quotientToleranceKernelCases(): \Generator
+{
+    // The exact ratios are 9/8 and 7/8. Their distance from the
+    // positive integer candidate 1 is 1/8. These cases isolate each
+    // inclusive inequality and the max(1, quotient) relative scale.
+    $unit = 0.125;
+    $below = $unit - 2.0 ** -56;
+    $rows = [
+        [9.0, 8.0, $unit, $unit, 1.125, true],
+        [9.0, 8.0, $below, $unit, 1.125, false],
+        [9.0, 8.0, $unit, $unit, 1.125 - 2.0 ** -52, false],
+        [7.0, 8.0, $unit, $unit, 1.0, true],
+        [7.0, 8.0, $unit, $below, 1.0, false],
+        [7.0, 8.0, $below, $unit, 1.0, false],
+        [8.0, 8.0, 0.0, 0.0, 1.0, true],
+        // 1/(1-2^-53) exceeds 1+2^-53, while the rounded quotient
+        // alone need not expose the exact difference at the boundary.
+        [1.0, 1.0 - 2.0 ** -53, 2.0 ** -53, 1.0, 2.0, false],
+        [1.0, 1.0 + 2.0 ** -52, 2.0 ** -52, 1.0, 2.0, true],
+    ];
+    // Multiplying both operands by an exact power of two preserves
+    // the quotient. Include signs, subnormals, and huge finite values.
+    foreach ([-1074, -1022, -16, 0, 1000] as $power) {
+        $scale = 2.0 ** $power;
+        foreach ($rows as $i => [$value, $divisor, $absolute, $relative, $maximum, $expected]) {
+            // The final two ratios use adjacent mantissas and must not
+            // be rounded to a different ratio on the subnormal grid.
+            if ($power < -970 && $i >= 7) {
+                continue;
+            }
+            foreach ([-1.0, 1.0] as $sign) {
+                foreach ([-1.0, 1.0] as $divisorSign) {
+                    yield [
+                        Binary64Arithmetic::isWithinQuotientTolerance(
+                            $sign * $value * $scale,
+                            $divisorSign * $divisor * $scale,
+                            1.0,
+                            $absolute,
+                            $relative,
+                            $maximum,
+                        ),
+                        $expected,
+                        "quotient tolerance/$power/$i/$sign/$divisorSign",
+                    ];
+                }
+            }
+        }
+    }
+}
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function negativePowerDomainCases(): \Generator
+{
+    foreach ([-PHP_FLOAT_MAX, -2.0, -1.0, -0.5, -5e-324] as $base) {
+        foreach ([-1.5, -0.75, -0.5, 0.25, 0.5, 1.5, 5e-324] as $exponent) {
+            foreach ([
+                fn () => FloatMath::power($base, $exponent),
+                fn () => (new Number($base))->power($exponent)->value,
+            ] as $i => $operation) {
+                try {
+                    $operation();
+                    $rejected = false;
+                } catch (NumberDomainException) {
+                    $rejected = true;
+                }
+                yield [$rejected, true, "negative fractional power/$base/$exponent/$i"];
+            }
+        }
+    }
+}
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function distanceKernelCases(): \Generator
+{
+    // Exact Euclidean lengths of Pythagorean vectors. Equal coordinate
+    // pairs may occur anywhere, and the zero distance is positive zero.
+    foreach ([-1074, -1022, 0, 1000] as $power) {
+        $scale = 2.0 ** $power;
+        $cases = [
+            [[[0.0, 3.0 * $scale], [1.0, 1.0], [0.0, -4.0 * $scale]], 5.0 * $scale],
+            [[[PHP_FLOAT_MAX, PHP_FLOAT_MAX], [-0.0, 0.0]], 0.0],
+            [[[1.0, 1.0], [0.0, $scale], [0.0, 2.0 * $scale], [0.0, -2.0 * $scale]], 3.0 * $scale],
+        ];
+        foreach ($cases as $i => [$coordinates, $expected]) {
+            foreach ([null, 0.0, $expected, 1.0, INF] as $j => $estimate) {
+                yield [
+                    precisionFloatBits(Binary64Arithmetic::distance($coordinates, $estimate)),
+                    precisionFloatBits($expected),
+                    "exact distance/$power/$i/$j",
+                ];
+            }
+        }
+    }
+}
+
 /** @return \Generator<int, array{mixed, mixed, string}> */
 function precisionInvariantCases(): \Generator
 {
@@ -240,6 +368,10 @@ function precisionInvariantCases(): \Generator
     yield from precisionDecimalMidpointCases();
     yield from precisionRootEstimateCases();
     yield from precisionRootMidpointCases();
+    yield from integerRepresentabilityCases();
+    yield from quotientToleranceKernelCases();
+    yield from negativePowerDomainCases();
+    yield from distanceKernelCases();
     foreach (precisionPowerVectors() as [$base, $exponent, $expected]) {
         yield from precisionPowerCases($base, $exponent, $expected);
     }

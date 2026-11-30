@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+use function Componenta\Number\Tests\Support\integerRepresentabilityCases;
+use function Componenta\Number\Tests\Support\negativePowerDomainCases;
+use function Componenta\Number\Tests\Support\distanceKernelCases;
+use function Componenta\Number\Tests\Support\quotientToleranceKernelCases;
 use function Componenta\Number\Tests\Support\precisionComparisonCases;
 use function Componenta\Number\Tests\Support\precisionDecimalMidpointCases;
 use function Componenta\Number\Tests\Support\precisionPowerCases;
@@ -40,3 +44,27 @@ it('retains the represented result of sensitive powers close to one and at extre
         expect($actual)->toBe($wanted, $label);
     }
 })->with(precisionPowerVectors());
+
+it('detects native integers whose low bits cannot be retained in binary64', function (): void {
+    foreach (integerRepresentabilityCases() as [$actual, $expected, $label]) {
+        expect($actual)->toBe($expected, $label);
+    }
+});
+
+it('decides exact quotient tolerance with inclusive mathematical boundaries at every tested scale', function (): void {
+    foreach (quotientToleranceKernelCases() as [$actual, $expected, $label]) {
+        expect($actual)->toBe($expected, $label);
+    }
+});
+
+it('rejects fractional powers of every tested negative finite base', function (): void {
+    foreach (negativePowerDomainCases() as [$actual, $expected, $label]) {
+        expect($actual)->toBe($expected, $label);
+    }
+});
+
+it('computes exact Euclidean distances even with zero coordinate differences and inaccurate estimates', function (): void {
+    foreach (distanceKernelCases() as [$actual, $expected, $label]) {
+        expect($actual)->toBe($expected, $label);
+    }
+});
