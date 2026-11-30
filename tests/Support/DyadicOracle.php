@@ -117,3 +117,18 @@ function dyadicOracleCases(string $group): \Generator
         }
     }
 }
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function binaryProductCases(): \Generator
+{
+    $fixture = json_decode(
+        file_get_contents(__DIR__.'/../Fixtures/binary-product-oracle.json'),
+        true,
+        flags: JSON_THROW_ON_ERROR,
+    );
+
+    foreach ($fixture as $i => [$a, $b, $product]) {
+        yield [U::multiply($a, $b), $product, "binary product/$i"];
+        yield [U::multiply($b, $a), $product, "reverse binary product/$i"];
+    }
+}

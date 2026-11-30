@@ -62,6 +62,7 @@ jobs:
       - run: node tools/generate_boundary_oracle.mjs && git diff --exit-code -- tests/Fixtures/native-boundary-oracle.json
       - run: node tools/generate_binary64_basic_oracle.mjs && git diff --exit-code -- tests/Fixtures/binary64-basic-oracle.json
       - run: node tools/generate_dyadic_oracle.mjs && git diff --exit-code -- tests/Fixtures/dyadic-oracle.json
+      - run: node tools/generate_binary_product_oracle.mjs && git diff --exit-code -- tests/Fixtures/binary-product-oracle.json
       - run: node tools/generate_dyadic_boundary_oracle.mjs && git diff --exit-code -- tests/Fixtures/dyadic-boundary-oracle.json
       - run: node tools/generate_power_interval_oracle.mjs && git diff --exit-code -- tests/Fixtures/power-interval-oracle.json
       - run: node tools/generate_unsigned_decimal_oracle.mjs && git diff --exit-code -- tests/Fixtures/unsigned-decimal-oracle.json

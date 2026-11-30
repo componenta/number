@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use function Componenta\Number\Tests\Support\dyadicOracleCases;
+use function Componenta\Number\Tests\Support\binaryProductCases;
 
 require_once __DIR__.'/Support/DyadicOracle.php';
 
@@ -46,6 +47,12 @@ it('computes exact unsigned binary quotient and remainder before any float round
 
 it('propagates binary carries and borrows exactly across both native integer widths', function (): void {
     foreach (dyadicOracleCases('linear') as [$actual, $expected, $label]) {
+        expect($actual)->toBe($expected, $label);
+    }
+});
+
+it('multiplies binary coefficients across signed native limits and full-limb carry chains', function (): void {
+    foreach (binaryProductCases() as [$actual, $expected, $label]) {
         expect($actual)->toBe($expected, $label);
     }
 });

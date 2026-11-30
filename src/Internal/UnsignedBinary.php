@@ -89,23 +89,34 @@ final class UnsignedBinary
      */
     public static function multiply(string $a, string $b): string
     {
-        // Use 15-bit limbs for bounded significands of any supported size;
-        // multiply-accumulate intermediates also fit a signed 32-bit int.
-        $left = self::limbs($a);
-        $right = self::limbs($b);
+        // A product of coefficients whose combined bit length fits
+        // the positive native range needs no multi-limb arithmetic.
+        if (strlen($a) + strlen($b) < PHP_INT_SIZE * 8) {
+            /** @var non-empty-string $product */
+            $product = decbin((int) bindec($a) * (int) bindec($b));
+            return $product;
+        }
+
+        // For a limb base B = 2^width, the largest intermediate is
+        // (B - 1)^2 + 2*(B - 1) = B^2 - 1. Choose 15 or 31 bits
+        // so that this bound fits a signed 32- or 64-bit integer.
+        $width = PHP_INT_SIZE * 4 - 1;
+        $mask = (1 << $width) - 1;
+        $left = self::limbs($a, $width);
+        $right = self::limbs($b, $width);
         $result = array_fill(0, count($left) + count($right), 0);
         foreach ($left as $i => $x) {
             $carry = 0;
             foreach ($right as $j => $y) {
                 $word = $result[$i + $j] + $x * $y + $carry;
-                $result[$i + $j] = $word & 32767;
-                $carry = $word >> 15;
+                $result[$i + $j] = $word & $mask;
+                $carry = $word >> $width;
             }
             $result[$i + count($right)] = $carry;
         }
         $bits = '';
         foreach (array_reverse($result) as $word) {
-            $bits .= str_pad(decbin($word), 15, '0', STR_PAD_LEFT);
+            $bits .= str_pad(decbin($word), $width, '0', STR_PAD_LEFT);
         }
         return self::trim($bits);
     }
@@ -148,11 +159,11 @@ final class UnsignedBinary
     }
 
     /** @return list<int> */
-    private static function limbs(string $bits): array
+    private static function limbs(string $bits, int $width): array
     {
         $result = [];
-        for ($end = strlen($bits); $end > 0; $end -= 15) {
-            $start = max(0, $end - 15);
+        for ($end = strlen($bits); $end > 0; $end -= $width) {
+            $start = max(0, $end - $width);
             $result[] = (int) bindec(substr($bits, $start, $end - $start));
         }
         return $result;
