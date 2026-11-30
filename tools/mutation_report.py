@@ -95,7 +95,7 @@ def validate_survivors(result, survivors, paths):
 
 
 
-ARCHITECTURE_PATHS = {
+REPLAY_KERNEL_PATHS = {
     'src/Internal/UnsignedDecimal.php',
     'src/Internal/UnsignedBinary.php',
     'src/Internal/DyadicArithmetic.php',
@@ -179,16 +179,16 @@ def validate_manifest(root, result, manifest, paths, survivors):
             raise ValueError('Invalid timeout mutation diff')
         if status in ('untested', 'uncovered'):
             observed_survivors.append({key: entry[key] for key in ('id', 'path', 'line', 'mutator', 'status')})
-        span = '\n'.join(lines_by_path[path][line - 1:end])
-        expected_source = (status != 'tested' and path in ARCHITECTURE_PATHS
-                           and re.search(r'PHP_INT_SIZE|1_000_000_000|10_000', span) is not None)
+        # A width-dependent calculation can use a variable whose value
+        # was selected elsewhere. Retain all surviving kernel mutations.
+        expected_source = status != 'tested' and path in REPLAY_KERNEL_PATHS
         source = entry['source']
         if expected_source:
             if (not isinstance(source, str) or not source.startswith('<?php')
                     or digest != hashlib.sha256(source.encode()).hexdigest()):
-                raise ValueError('Missing or corrupt architecture mutation source')
+                raise ValueError('Missing or corrupt kernel mutation source')
         elif source is not None:
-            raise ValueError('Unexpected architecture mutation source')
+            raise ValueError('Unexpected kernel mutation source')
     if any(counts[key] != result[key] for key in LABELS):
         raise ValueError('Manifest statuses differ from Pest summary')
     def survivor_key(entry):

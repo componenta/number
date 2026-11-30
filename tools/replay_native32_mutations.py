@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay actual Pest width-dependent survivors on native linux/386 PHP.
+"""Replay all surviving Pest numerical-kernel mutations on native linux/386 PHP.
 
 Each candidate is executed in a fresh network-disabled container.
 Mismatches, runtime failures and timeouts are reported separately.
@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import uuid
 
-from mutation_report import validate_manifest
+from mutation_report import partition, validate_manifest
 
 IMAGE = 'php:8.4.28-cli-trixie'
 ROOT = Path(__file__).resolve().parents[1]
@@ -129,16 +129,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--report', type=Path)
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--revision')
+    parser.add_argument('--shard', type=int)
     parser.add_argument('--smoke', action='store_true')
     args = parser.parse_args()
     if args.smoke:
-        if args.report is not None or args.output is not None:
+        if any(value is not None for value in (args.report, args.output, args.revision, args.shard)):
             parser.error('--smoke is independent of report replay')
         smoke_check()
         return
-    if args.report is None or args.output is None:
-        parser.error('--report and --output are required for replay')
+    if any(value is None for value in (args.report, args.output, args.revision, args.shard)):
+        parser.error('--report, --output, --revision and --shard are required for replay')
     report = json.loads(args.report.read_text())
+    plan = partition(ROOT, 4)
+    if (args.shard not in range(len(plan)) or report['shard'] != args.shard
+            or report['revision'] != args.revision or report['paths'] != plan[args.shard]['paths']):
+        raise ValueError('Replay revision or shard identity mismatch')
     validate_manifest(ROOT, report['result'], report['manifest'], report['paths'], report['survivors'])
     candidates = [e for e in report['manifest']['entries'] if e['source'] is not None]
     results = []

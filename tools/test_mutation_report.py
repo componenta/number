@@ -91,7 +91,7 @@ class MutationReportTest(unittest.TestCase):
             tested = {**uncovered, 'ordinal': 1, 'id': '0000000000000002', 'status': 'tested',
                       'source': None}
             timeout = {**uncovered, 'ordinal': 2, 'id': '0000000000000003', 'line': 1, 'end_line': 1,
-                       'status': 'timeout', 'seconds': 12.5, 'timeout_diff': '-old\n+new', 'source': None}
+                       'status': 'timeout', 'seconds': 12.5, 'timeout_diff': '-old\n+new', 'source': source}
             manifest = make_manifest(root, [uncovered, tested, timeout])
             result = dict(generated=3, files=1, tested=1, untested=0, uncovered=1, timeout=1, pending=0)
             survivors = [{k: uncovered[k] for k in ('id', 'path', 'line', 'mutator', 'status')}]
@@ -113,6 +113,11 @@ class MutationReportTest(unittest.TestCase):
                 validate_manifest(root, result, {**manifest, 'entries': [uncovered, tested]}, [path], survivors)
             with self.assertRaises(ValueError):
                 validate_manifest(root, result, manifest, [path], [{**survivors[0], 'line': 1}])
+            # The timeout is on a line without architecture constants.
+            # Its source must still be retained for native replay.
+            with self.assertRaisesRegex(ValueError, 'kernel mutation source'):
+                validate_manifest(root, result, {**manifest, 'entries': [
+                    uncovered, tested, {**timeout, 'source': None}]}, [path], survivors)
 
     def test_native_replay_never_counts_crashes_or_warnings_as_numeric_mismatches(self):
         def process(code, payload, stderr=''):

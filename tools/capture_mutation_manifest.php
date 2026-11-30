@@ -42,23 +42,15 @@ register_shutdown_function(static function () use ($destination): void {
                 'source_sha256' => hash('sha256', $source),
             ];
 
-            // Only replay width-dependent arithmetic mutations not
-            // already killed on 64-bit. Select from the original node
-            // span; include both decimal-limb alternatives.
+            // Retain every survivor of the numerical kernels for actual
+            // native-width replay, including calculations that use values
+            // selected elsewhere rather than referring to PHP_INT_SIZE.
             if ($status !== 'tested' && in_array($path, [
                 'src/Internal/UnsignedDecimal.php',
                 'src/Internal/UnsignedBinary.php',
                 'src/Internal/DyadicArithmetic.php',
             ], true)) {
-                $lines = file($absolute);
-                if ($lines === false) {
-                    throw new \RuntimeException('Unable to read mutation source.');
-                }
-                $span = implode('', array_slice($lines, $mutation->startLine - 1,
-                    $mutation->endLine - $mutation->startLine + 1));
-                if (preg_match('/PHP_INT_SIZE|1_000_000_000|10_000/', $span) === 1) {
-                    $entry['source'] = $source;
-                }
+                $entry['source'] = $source;
             }
             $entries[] = $entry;
         }
