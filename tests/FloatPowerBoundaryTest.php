@@ -45,9 +45,9 @@ it('rounds exact powers of two to nearest-even across the representable limits',
 });
 
 it('handles integral float exponents outside the native integer range and preserves domain semantics', function (): void {
-    expect(F::power(1.0000000000000002, -1e300))->toBe(0.0)
+    expect(pack('E', F::power(1.0000000000000002, -1e300)))->toBe(pack('E', 0.0))
         ->and(fn () => F::power(0.9999999999999999, -1e300))->toThrow(NumberOverflowException::class)
-        ->and(F::power(0.9999999999999999, 1e300))->toBe(0.0)
+        ->and(pack('E', F::power(0.9999999999999999, 1e300)))->toBe(pack('E', 0.0))
         ->and(F::power(-1.0, 1e300))->toBe(1.0)
         ->and(F::power(-2.0, 0.0))->toBe(1.0)
         ->and(F::power(4.0, 0.5))->toBe(2.0)

@@ -12,7 +12,7 @@ it('does not erase small affine results when asymmetric intervals cross zero', f
         expect(F::map($value,-$source,2.0*$source,-$target,2.0*$target))->toBe($expected)
             ->and(F::map($value,-$source,2.0*$source,$target,-2.0*$target))->toBe(-$expected);
     }
-    expect(F::map(0.0,-$source,2.0*$source,-$target,2.0*$target))->toBe(0.0);
+    expect(pack('E', F::map(0.0,-$source,2.0*$source,-$target,2.0*$target)))->toBe(pack('E', 0.0));
 });
 
 it('matches independently rounded rational results near an affine zero crossing', function (string $operation, array $operands, string $expected): void {
@@ -90,8 +90,8 @@ it('preserves direct endpoint and constant selection even at subnormal scales', 
         ->and(F::lerp($unit,$unit,0.5))->toBe($unit)
         ->and(F::map(0.5,0,1,$unit,$unit))->toBe($unit)
         ->and(F::map(0.75,-1,1,-2*$unit,2*$unit))->toBe(2*$unit)
-        ->and(F::map(0.25,-1,1,-2*$unit,2*$unit))->toBe(0.0)
-        ->and(F::map(-0.25,-1,1,-2*$unit,2*$unit))->toBe(-0.0);
+        ->and(pack('E', F::map(0.25,-1,1,-2*$unit,2*$unit)))->toBe(pack('E', 0.0))
+        ->and(pack('E', F::map(-0.25,-1,1,-2*$unit,2*$unit)))->toBe(pack('E', -0.0));
 });
 
 it('recovers exact affine rounding on both sides of the normal-subnormal boundary', function (string $operation, array $operands, string $expected): void {

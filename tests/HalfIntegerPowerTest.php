@@ -49,7 +49,7 @@ it('retains real-domain and ordinary fractional power behavior', function (): vo
     expect(F::power(4.0, 1.5))->toBe(8.0)
         ->and(F::power(4.0, -1.5))->toBe(0.125)
         ->and(F::power(16.0, 0.25))->toBe(2.0)
-        ->and(F::power(0.0, 1.5))->toBe(0.0)
+        ->and(pack('E', F::power(0.0, 1.5)))->toBe(pack('E', 0.0))
         ->and(F::power(1.0, -1.5))->toBe(1.0)
         ->and(fn () => F::power(-4.0, 1.5))->toThrow(NumberDomainException::class)
         ->and(fn () => F::power(0.0, -1.5))->toThrow(NumberDivisionByZeroException::class);

@@ -51,7 +51,7 @@ it('rounds with explicit modes and distinguishes integral values from integer ty
 });
 
 it('interpolates and compares safely at extreme bounds', function (): void {
-    expect(F::lerp(-PHP_FLOAT_MAX,PHP_FLOAT_MAX,0.5))->toBe(0.0)
+    expect(pack('E', F::lerp(-PHP_FLOAT_MAX,PHP_FLOAT_MAX,0.5)))->toBe(pack('E', 0.0))
         ->and(F::map(0,-PHP_FLOAT_MAX,PHP_FLOAT_MAX,0,100))->toBe(50.0)
         ->and(F::map(5,0,10,10,0))->toBe(5.0)
         ->and(F::isApproximatelyEqual(0.1+0.2,0.3))->toBeTrue()
@@ -98,13 +98,13 @@ it('avoids cancellation near either interpolation endpoint', function (): void {
 it('rounds the canonical decimal and handles subnormal and extreme precisions', function (): void {
     expect(F::round(0.1+0.2,1,RoundingMode::PositiveInfinity))->toBe(0.4)
         ->and(F::round(0.1+0.2,1,RoundingMode::HalfEven))->toBe(0.3)
-        ->and(F::round(1e-310,309))->toBe(0.0)
+        ->and(pack('E', F::round(1e-310,309)))->toBe(pack('E', 0.0))
         ->and(F::round(1e-310,309,RoundingMode::AwayFromZero))->toBe(1e-309)
-        ->and(F::round(5e-324,323,RoundingMode::HalfEven))->toBe(0.0)
+        ->and(pack('E', F::round(5e-324,323,RoundingMode::HalfEven)))->toBe(pack('E', 0.0))
         ->and(F::round(5e-324,323,RoundingMode::HalfAwayFromZero))->toBe(1e-323)
-        ->and(F::round(1.0,PHP_INT_MIN,RoundingMode::TowardsZero))->toBe(0.0)
+        ->and(pack('E', F::round(1.0,PHP_INT_MIN,RoundingMode::TowardsZero)))->toBe(pack('E', 0.0))
         ->and(F::round(1.25,PHP_INT_MAX))->toBe(1.25)
-        ->and(F::round(-1.0,-309,RoundingMode::PositiveInfinity))->toBe(-0.0)
+        ->and(pack('E', F::round(-1.0,-309,RoundingMode::PositiveInfinity)))->toBe(pack('E', -0.0))
         ->and(fdiv(1.0,F::round(-0.1,0)))->toBe(-INF)
         ->and(fn () => F::round(1.0,-309,RoundingMode::AwayFromZero))->toThrow(NumberOverflowException::class)
         ->and(fn () => F::round(-1.0,PHP_INT_MIN,RoundingMode::NegativeInfinity))->toThrow(NumberOverflowException::class)
@@ -131,7 +131,7 @@ it('maps near the closer endpoint without rounding away its distance', function 
     $value = $sourceMaximum - 1e284;
     $expected = $sourceMaximum - $value;
     expect(F::isApproximatelyEqual(F::map($value,0,$sourceMaximum,$sourceMaximum,1.0),$expected,0,1e-15))->toBeTrue()
-        ->and(F::map(0.0,-PHP_FLOAT_MAX,PHP_FLOAT_MAX,-1,1))->toBe(0.0)
+        ->and(pack('E', F::map(0.0,-PHP_FLOAT_MAX,PHP_FLOAT_MAX,-1,1)))->toBe(pack('E', 0.0))
         ->and(F::map(0,0,10,20,30))->toBe(20.0)
         ->and(F::map(10,0,10,20,30))->toBe(30.0)
         ->and(fdiv(1.0,F::lerp(0.0,-0.0,1.0)))->toBe(-INF)
@@ -158,7 +158,7 @@ it('preserves exactly representable results near the center of symmetric interva
     expect(F::map($value,-$source,$source,-$target,$target))->toBe(2.0 ** -200)
         ->and(F::map(-$value,-$source,$source,-$target,$target))->toBe(-(2.0 ** -200))
         ->and(F::map($value,-$source,$source,$target,-$target))->toBe(-(2.0 ** -200))
-        ->and(F::map(0,-$source,$source,-$target,$target))->toBe(0.0)
+        ->and(pack('E', F::map(0,-$source,$source,-$target,$target)))->toBe(pack('E', 0.0))
         ->and(F::map($value,-$source,$source,-$source,$source))->toBe($value)
         ->and(F::map(1.0,-1e300,1e299,-1e300,1e299))->toBe(1.0)
         ->and(F::map(2.0 ** 899,-$source,$source,-(2.0 ** -175),2.0 ** -175))->toBe(2.0 ** -176)
@@ -182,5 +182,5 @@ it('preserves symmetric interpolation offsets around one half', function (): voi
     expect(F::lerp(-$magnitude,$magnitude,$before))->toBe(-(2.0 ** 847))
         ->and(F::lerp(-$magnitude,$magnitude,$after))->toBe(2.0 ** 848)
         ->and(F::lerp($magnitude,-$magnitude,$after))->toBe(-(2.0 ** 848))
-        ->and(F::lerp(-$magnitude,$magnitude,0.5))->toBe(0.0);
+        ->and(pack('E', F::lerp(-$magnitude,$magnitude,0.5)))->toBe(pack('E', 0.0));
 });

@@ -13,8 +13,8 @@ it('rounds dyadic midpoint coefficients to even throughout the represented range
         ->and(F::lerp(0.0, 5.0*$unit, 0.5))->toBe(2.0*$unit)
         ->and(F::lerp(1.0, 1.0 + 2.0**-52, 0.5))->toBe(1.0)
         ->and(F::lerp(1.0 + 2.0**-52, 1.0 + 2.0**-51, 0.5))->toBe(1.0 + 2.0**-51)
-        ->and(F::lerp(-PHP_FLOAT_MAX, PHP_FLOAT_MAX, 0.5))->toBe(0.0)
-        ->and(F::lerp(-0.0, -0.0, 0.5))->toBe(-0.0);
+        ->and(pack('E', F::lerp(-PHP_FLOAT_MAX, PHP_FLOAT_MAX, 0.5)))->toBe(pack('E', 0.0))
+        ->and(pack('E', F::lerp(-0.0, -0.0, 0.5)))->toBe(pack('E', -0.0));
 });
 
 it('rounds ratios exactly for power-of-two and non-dyadic denominators', function (): void {

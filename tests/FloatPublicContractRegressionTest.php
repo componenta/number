@@ -13,7 +13,7 @@ it('preserves the default rounding precision and mode without relying on native 
         ->and(F::round(14.6, -1))->toBe(10.0)
         ->and(F::round(1.1e308, -308))->toBe(1e308)
         ->and(F::round(-5.1e307, -308))->toBe(-1e308)
-        ->and(F::round(5e307, -308, RoundingMode::HalfEven))->toBe(0.0)
+        ->and(pack('E', F::round(5e307, -308, RoundingMode::HalfEven)))->toBe(pack('E', 0.0))
         ->and(F::round(5e307, -308, RoundingMode::HalfAwayFromZero))->toBe(1e308)
         ->and(pack('E', F::round(9.0, PHP_INT_MIN)))->toBe(pack('E', 0.0))
         ->and(pack('E', F::round(-9.0, PHP_INT_MIN)))->toBe(pack('E', -0.0))
