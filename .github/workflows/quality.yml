@@ -32,6 +32,7 @@ jobs:
       - run: php tools/verify_dyadic.php
       - run: php tools/verify_power_interval.php
       - run: php tools/verify_unsigned_decimal.php
+      - run: php tools/verify_decimal_representation.php
       - run: php -d serialize_precision=3 tools/verify.php
       - run: php -d disable_functions=ini_get,ini_set tools/verify.php
       - run: php tools/verify_precision.php 2000
@@ -55,6 +56,7 @@ jobs:
       - run: node tools/generate_dyadic_oracle.mjs && git diff --exit-code -- tests/Fixtures/dyadic-oracle.json
       - run: node tools/generate_power_interval_oracle.mjs && git diff --exit-code -- tests/Fixtures/power-interval-oracle.json
       - run: node tools/generate_unsigned_decimal_oracle.mjs && git diff --exit-code -- tests/Fixtures/unsigned-decimal-oracle.json
+      - run: node tools/generate_decimal_representation_oracle.mjs && git diff --exit-code -- tests/Fixtures/decimal-representation-oracle.json
       - run: node tools/generate_native_contract_oracle.mjs && git diff --exit-code -- tests/Fixtures/native-contract-oracle.json
       - run: node tools/generate_mixed_oracle.mjs && git diff --exit-code -- tests/Fixtures/mixed-arithmetic-oracle.json
       - run: composer validate --strict
@@ -173,6 +175,7 @@ jobs:
           php tools/verify_dyadic.php
           php tools/verify_power_interval.php
           php tools/verify_unsigned_decimal.php
+          php tools/verify_decimal_representation.php
           php -d serialize_precision=3 tools/verify.php
           php -d disable_functions=ini_get,ini_set tools/verify.php
           php tools/verify_precision.php 2000
