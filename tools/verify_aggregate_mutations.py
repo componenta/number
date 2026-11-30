@@ -59,6 +59,14 @@ def main():
         ('reversed product exponent', '$low += $scale;', '$low -= $scale;',
          'product', [2.0, 0.5, 2.0], None),
     )
+    if width == 32:
+        cases += (
+            ('lost pending coefficient before wide binary64 factor',
+             '$bits = UnsignedBinary::multiply($bits, decbin($pending));\n                        $pending = 1;',
+             '$pending = 1;', 'product', [3, near_one, 0.5], None),
+            ('lost wide binary64 coefficient', '$bits = UnsignedBinary::multiply($bits, $factor);',
+             '$bits = $bits;', 'product', [near_one, 0.5], None),
+        )
     rows = [[method, [encode(x) for x in values], budget, expected(method, values, budget, width)]
             for _, _, _, method, values, budget in cases]
     original = TARGET.read_text(encoding='utf-8')

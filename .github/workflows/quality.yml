@@ -297,7 +297,7 @@ jobs:
           php -r 'if (PHP_INT_SIZE !== 4) { throw new RuntimeException("Expected actual 32-bit PHP"); } echo PHP_VERSION," (",PHP_INT_SIZE*8,"-bit)",PHP_EOL;'
           php tools/verify.php
           php tools/verify_aggregate.php
-          python3 tools/verify_aggregate_oracle.py --samples 500
+          python3 tools/verify_aggregate_oracle.py --samples 500 --long-samples 50
           python3 tools/verify_aggregate_mutations.py
           php tools/verify_mixed.php
           php tools/verify_binary64_basic.php

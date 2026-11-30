@@ -124,16 +124,66 @@ def vectors(width, samples):
     return rows
 
 
+
+def long_vectors(width, samples):
+    """Use long, nonzero products with compensated exponents and late budget errors."""
+    rng = random.Random(652023)
+    rows = []
+    low, high = -(1 << (width - 1)), (1 << (width - 1)) - 1
+    tiny = 2.0**-1074
+    largest = sys.float_info.max
+    pool = [low, high, -1, 0, 1, -0.0, 0.0, tiny, -tiny, largest, -largest]
+
+    def add(values, methods, budget=None):
+        encoded = [encode(x) for x in values]
+        for method in methods:
+            rows.append([method, encoded, budget, expected(method, values, budget, width)])
+
+    for _ in range(samples):
+        # Long sums mix exact integers, cancelling magnitudes and subnormals.
+        values = [rng.choice([rng.randint(low, high), rng.randint(-7, 7),
+                              math.ldexp(rng.uniform(-1.0, 1.0), rng.randint(-1074, 1023)),
+                              rng.choice(pool)]) for _ in range(rng.randint(25, 150))]
+        add(values, OPERATIONS)
+        add(values[::-1], ('sum', 'product', 'average'))
+        add(values, ('product',), rng.randint(width, 2048))
+
+        # Keep the product nonzero and choose powers of two to bring it
+        # near a desired output magnitude. The exact product may require
+        # thousands of bits and would overflow or underflow if rounded
+        # after each native multiplication.
+        factors = [rng.choice([3, 5, 7, 9, 11, -3, 1.0 + 2.0**-52,
+                               1.0 - 2.0**-53, 0.5, 2, high, low])
+                   for _ in range(rng.randint(20, 250))]
+        exact = abs(math.prod(map(Fraction, factors), start=Fraction(1)))
+        order = exact.numerator.bit_length() - exact.denominator.bit_length()
+        if exact < Fraction(2)**order:
+            order -= 1
+        shift = rng.choice([-1076, -1075, -1074, -1022, -1, 0, 1023, 1024,
+                            rng.randint(-1075, 1024)]) - order
+        while shift:
+            part = max(-1000, min(1000, shift))
+            factors.append(2.0**part)
+            shift -= part
+        add(factors, ('product',))
+        rng.shuffle(factors)
+        add(factors, ('product', 'sum', 'average'))
+        add(factors, ('product',), rng.randint(width, 8192))
+    return rows
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--samples', type=int, default=2000)
+    parser.add_argument('--long-samples', type=int, default=100)
     args = parser.parse_args()
     if not 1 <= args.samples <= 10000:
         parser.error('--samples must be in [1,10000]')
+    if not 0 <= args.long_samples <= 2000:
+        parser.error('--long-samples must be in [0,2000]')
     width = int(subprocess.check_output(['php', '-r', 'echo PHP_INT_SIZE * 8;'], text=True))
     if width not in (32, 64):
         raise RuntimeError(f'Unsupported native integer width: {width}')
-    rows = vectors(width, args.samples)
+    rows = vectors(width, args.samples) + long_vectors(width, args.long_samples)
     subprocess.run(['php', str(Path(__file__).with_suffix('.php'))],
                    input=json.dumps(rows), text=True, check=True, timeout=180)
 
