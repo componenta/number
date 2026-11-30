@@ -31,6 +31,7 @@ def expected(method, values, budget, width):
     if method == 'average' and not values:
         return ['e', 'NumberDomainException']
     if method == 'product':
+        budget = 65536 if budget is None else budget
         if budget < width:
             return ['e', 'NumberDomainException']
         negative = sum(math.copysign(1, x) < 0 for x in values) % 2
@@ -71,7 +72,7 @@ def vectors(width, samples):
         pool += [2**53 - 1, 2**53 + 1, -2**53 - 1, 2.0**53]
     rows = []
 
-    def add(values, methods=OPERATIONS, budget=65536):
+    def add(values, methods=OPERATIONS, budget=None):
         encoded = [encode(x) for x in values]
         for method in methods:
             rows.append([method, encoded, budget, expected(method, values, budget, width)])
@@ -95,8 +96,12 @@ def vectors(width, samples):
             add(values, ('product',), budget)
     for n in (20, 39, 40, 100, 1000):
         add([3]*n + [2.0**-n], ('product',))
-    # The default budget is meaningful even when the real result is finite.
-    for values in ([near_one]*1260, [near_one]*1261, [near_one]*1261 + [-0.0]):
+    # The actual default, not an explicit argument: these nonzero odd
+    # coefficients straddle the inclusive 65536-bit budget by one bit.
+    # Scaling by a power of two keeps the mathematical product finite.
+    at_limit = [near_one]*1260 + [32769, 2.0**-15]
+    over_limit = [near_one]*1260 + [65537, 2.0**-16]
+    for values in (at_limit, over_limit, over_limit + [-0.0]):
         add(values, ('product',))
     for _ in range(samples):
         values = []

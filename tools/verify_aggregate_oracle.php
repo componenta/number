@@ -7,6 +7,16 @@ require __DIR__ . '/bootstrap.php';
 use Componenta\Number\Exception\NumberExceptionInterface;
 use Componenta\Number\NumericAggregate as A;
 
+// Fault-injection runs must load the exact mutated source, not fall back
+// to the original class through the autoloader.
+if (isset($argv[1], $argv[2])) {
+    if (!class_exists(A::class, false)
+        || (new ReflectionClass(A::class))->getFileName() !== realpath($argv[1])
+        || hash_file('sha256', $argv[1]) !== $argv[2]) {
+        throw new LogicException('Aggregate oracle loaded the wrong source.');
+    }
+}
+
 $rows = json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR);
 foreach ($rows as $index => [$method, $encoded, $budget, $expected]) {
     $values = (static function () use ($encoded): Generator {
@@ -22,7 +32,7 @@ foreach ($rows as $index => [$method, $encoded, $budget, $expected]) {
     try {
         $result = match ($method) {
             'sum' => A::sum($values),
-            'product' => A::product($values, $budget),
+            'product' => $budget === null ? A::product($values) : A::product($values, $budget),
             'average' => A::average($values),
             'min' => A::min($values),
             'max' => A::max($values),
@@ -33,7 +43,10 @@ foreach ($rows as $index => [$method, $encoded, $budget, $expected]) {
         $actual = ['e', (new ReflectionClass($error))->getShortName()];
     }
     if ($actual !== $expected) {
-        throw new RuntimeException(json_encode([$index, $method, $encoded, $budget, $actual, $expected], JSON_THROW_ON_ERROR));
+        fwrite(STDERR, 'NUMBER_AGGREGATE_MISMATCH ' . json_encode(
+            [$index, $method, $actual, $expected], JSON_THROW_ON_ERROR,
+        ) . PHP_EOL);
+        exit(1);
     }
 }
 printf("PHP %s (%d-bit): %d independent aggregate checks passed.\n", PHP_VERSION, PHP_INT_SIZE * 8, count($rows));

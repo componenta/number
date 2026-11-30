@@ -30,6 +30,7 @@ jobs:
       - run: php tools/verify.php
       - run: php tools/verify_aggregate.php
       - run: python3 tools/verify_aggregate_oracle.py --samples 2000
+      - run: python3 tools/verify_aggregate_mutations.py
       - run: php tools/verify_mixed.php
       - run: php tools/verify_binary64_basic.php
       - run: php tools/verify_dyadic.php
@@ -297,6 +298,7 @@ jobs:
           php tools/verify.php
           php tools/verify_aggregate.php
           python3 tools/verify_aggregate_oracle.py --samples 500
+          python3 tools/verify_aggregate_mutations.py
           php tools/verify_mixed.php
           php tools/verify_binary64_basic.php
           php tools/verify_dyadic.php
