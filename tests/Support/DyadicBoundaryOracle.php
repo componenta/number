@@ -1,0 +1,64 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Componenta\Number\Tests\Support;
+
+use Componenta\Number\Internal\DyadicArithmetic as D;
+
+require_once __DIR__.'/DyadicOracle.php';
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function dyadicZeroCases(): \Generator
+{
+    $zero = [0, '0', 0];
+    foreach ([[1, '1', 0], [1, '101', -1074], [1, '11101', 1023]] as $i => $positive) {
+        $negative = [-1, $positive[1], $positive[2]];
+        foreach ([$positive, $negative] as $value) {
+            yield [canonicalDyadic(D::product($zero, $value)), $zero, "zero product/$i"];
+            yield [canonicalDyadic(D::product($value, $zero)), $zero, "reverse zero product/$i"];
+            yield [canonicalDyadic(D::sum([$zero, $value, $zero])), canonicalDyadic($value), "zero identity/$i"];
+            yield [roundedBits(D::quotient($zero, $positive)), '0000000000000000', "zero quotient/$i"];
+        }
+
+        // These are nonnegative magnitudes, as required by the kernel.
+        yield [D::compareMagnitude($zero, $positive), -1, "zero magnitude/$i"];
+        yield [D::compareMagnitude($positive, $zero), 1, "reverse zero magnitude/$i"];
+    }
+    yield [D::compareMagnitude($zero, $zero), 0, 'equal zero magnitudes'];
+    yield [canonicalDyadic(D::product($zero, $zero)), $zero, 'zero squared'];
+}
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function dyadicBoundaryCases(string $group): \Generator
+{
+    $fixture = json_decode(
+        file_get_contents(__DIR__.'/../Fixtures/dyadic-boundary-oracle.json'),
+        true,
+        flags: JSON_THROW_ON_ERROR,
+    );
+
+    foreach ($fixture[$group] as $i => $row) {
+        $label = "$group/$i";
+        switch ($group) {
+            case 'ratio':
+                [$a, $b, $expected, $description] = $row;
+                yield [roundedBits(D::quotient($a, $b)), $expected, "$label/$description"];
+                break;
+            case 'rootBound':
+                [$a, $precision, $upward, $expected] = $row;
+                yield [D::rootBound($a, $precision, $upward), $expected, "$label/$precision"];
+                break;
+            case 'root':
+                [$a, $b, $degree, $hints, $expected] = $row;
+                yield [roundedBits(D::roundedRoot($a, $b, $degree, null)), $expected, "$label/no estimate"];
+                foreach ($hints as $hint) {
+                    $estimate = unpack('Evalue', hex2bin($hint))['value'];
+                    yield [roundedBits(D::roundedRoot($a, $b, $degree, $estimate)), $expected, "$label/$hint"];
+                }
+                break;
+            default:
+                throw new \LogicException("Unknown boundary oracle group: $group");
+        }
+    }
+}

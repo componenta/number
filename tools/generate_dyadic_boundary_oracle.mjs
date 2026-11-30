@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+// Independent exact dyadic rounding boundaries.
+import {writeFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+
+function generateDyadicBoundaryOracle(){
+    // The expected coefficients are obtained by exact quotient/remainder
+    // and integer root arithmetic, independent of PHP native casts,
+    // native-width dispatch and approximate root estimates.
+    const hex=n=>n.toString(16).padStart(16,'0');
+    const raw=(n,e)=>[n<0n?-1:n>0n?1:0,(n<0n?-n:n).toString(2),n===0n?0:e];
+    const canonical=(n,e)=>{
+        if(n===0n)return [0,'0',0];
+        const bits=n.toString(2), trimmed=bits.replace(/0+$/,'');
+        return [1,trimmed,e+bits.length-trimmed.length];
+    };
+    const gridBits=(q,scale,negative=false)=>{
+        const sign=negative?1n<<63n:0n;
+        if(!q)return hex(sign);
+        const length=q.toString(2).length;
+        const top=length-1+scale;
+        if(top>1023)return hex(sign|0x7ff0000000000000n);
+        if(top< -1022){
+            const shift=scale+1074;
+            if(shift<0)throw Error('non-grid value');
+            return hex(sign|(q<<BigInt(shift)));
+        }
+        const significand=length>53?q>>BigInt(length-53):q<<BigInt(53-length);
+        return hex(sign|(BigInt(top+1023)<<52n)|(significand-(1n<<52n)));
+    };
+    const roundIntegerRatio=(n,d)=>{
+        let q=n/d;
+        const twice=2n*(n%d);
+        if(twice>d||(twice===d&&(q&1n)))++q;
+        return q;
+    };
+    const rootFloor=n=>{
+        let low=0n,high=1n<<BigInt(Math.ceil(n.toString(2).length/2));
+        if(high*high<=n)high*=2n;
+        while(high-low>1n){
+            const mid=(low+high)/2n;
+            if(mid*mid<=n)low=mid;else high=mid;
+        }
+        return low;
+    };
+    const ratio=[],rootBound=[],root=[];
+    const seen=new Set();
+    function appendRatio(n,d,e,q,s,negative,label){
+        const a=raw(negative?-n:n,e),b=raw(d,0);
+        const key=JSON.stringify([a,b]);
+        if(seen.has(key))return;
+        seen.add(key);
+        ratio.push([a,b,gridBits(q,s,negative),label]);
+    }
+    // Both aligned operands can cross the signed native limit. Small
+    // subnormal quotients permit testing numerator and denominator
+    // boundaries independently, rather than only testing big/big inputs.
+    for(const width of [32,64]){
+        const edge=1n<<BigInt(width-1);
+        for(const n of [edge/2n-1n,edge/2n+1n,edge-1n,edge+1n,edge+3n,2n*edge-1n,2n*edge+1n]){
+            for(const d of [edge/4n+1n,edge/2n+1n,edge-1n,edge+1n,2n*edge-1n,2n*edge+1n]){
+                const q=roundIntegerRatio(n,d);
+                for(const negative of [false,true]){
+                    appendRatio(n,d,-1074,q,-1074,negative,`native ${width}-bit subnormal boundary`);
+                }
+            }
+        }
+    }
+    // Exactly half-way normal ratios with an aligned numerator of
+    // around 63, 64 or 65 bits and a small non-unit denominator.
+    for(const factor of [511n,513n,1023n,1025n,2047n,2049n]){
+        for(const q of [(1n<<52n)+1n,(1n<<52n)+2n]){
+            for(const delta of [-1n,0n,1n]){
+                for(const scale of [-52,971]){
+                    const rounded=q+(delta>0n||(delta===0n&&(q&1n))?1n:0n);
+                    for(const negative of [false,true]){
+                        appendRatio((2n*q+1n)*factor+delta,factor,scale-1,rounded,scale,negative,'normal rational midpoint');
+                    }
+                }
+            }
+        }
+    }
+
+    // An odd positive binary order requires floor(order/2), not
+    // nearest-integer order selection. Check both outward bounds.
+    for(const precision of [2,3,7,15,32,53,64,128]){
+        const values=[1n,2n,3n];
+        if(precision>=3)values.push(5n,7n);
+        for(const n of values){
+            for(const e of [-3,-1,0,1,3,5]){
+                const top=n.toString(2).length-1+e;
+                if(top%2===0)continue;
+                const scale=Math.floor(top/2)-precision+1;
+                const shift=e-2*scale;
+                if(shift<0)throw Error('unsupported radicand');
+                const radicand=n<<BigInt(shift);
+                const q=rootFloor(radicand);
+                for(const upward of [false,true]){
+                    rootBound.push([raw(n,e),precision,upward,canonical(q+(upward&&q*q!==radicand?1n:0n),scale)]);
+                }
+            }
+        }
+    }
+
+    // The exact square/cube of the midpoint separates the result from
+    // either neighboring representable root. An estimate one ULP too
+    // low must not be accepted as the lower bracketing coefficient.
+    for(const [scale,coefficients] of [
+        [-1074,[0n,1n,2n,(1n<<52n)-1n]],
+        [-52,[(1n<<52n)+1n,(1n<<52n)+2n]],
+        [971,[(1n<<53n)-3n,(1n<<53n)-1n]],
+    ]){
+        for(const q of coefficients){
+            for(const degree of [2,3]){
+                for(const delta of [-1n,0n,1n]){
+                    const factor=3n;
+                    const numerator=4n*factor*(2n*q+1n)**BigInt(degree)+delta;
+                    const expected=gridBits(q+(delta>0n||(delta===0n&&(q&1n))?1n:0n),scale);
+                    const hints=[...new Set([-2n,-1n,0n,1n,2n].map(offset=>gridBits(q+offset<0n?0n:q+offset,scale)))];
+                    root.push([raw(numerator,(scale-1)*degree-2),raw(factor,0),degree,hints,expected]);
+                }
+            }
+        }
+    }
+    return {ratio,rootBound,root};
+}
+
+writeFileSync(fileURLToPath(new URL('../tests/Fixtures/dyadic-boundary-oracle.json', import.meta.url)), JSON.stringify(generateDyadicBoundaryOracle()) + '\n');
