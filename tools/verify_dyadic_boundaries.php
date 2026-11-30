@@ -9,7 +9,7 @@ use function Componenta\Number\Tests\Support\dyadicBoundaryCases;
 use function Componenta\Number\Tests\Support\dyadicZeroCases;
 
 $count = 0;
-foreach (['zero', 'ratio', 'rootBound', 'root'] as $group) {
+foreach (['zero', 'ratio', 'rootBound', 'root', 'rootEstimate'] as $group) {
     $cases = $group === 'zero' ? dyadicZeroCases() : dyadicBoundaryCases($group);
     foreach ($cases as [$actual, $expected, $label]) {
         if ($actual !== $expected) {

@@ -57,6 +57,14 @@ function dyadicBoundaryCases(string $group): \Generator
                     yield [roundedBits(D::roundedRoot($a, $b, $degree, $estimate)), $expected, "$label/$hint"];
                 }
                 break;
+            case 'rootEstimate':
+                [$a, $b, $degree, $expected] = $row;
+                // The exact result must be independent of missing,
+                // invalid and deliberately inaccurate native estimates.
+                foreach ([null, NAN, INF, -1.0, $i % 2 === 0 ? 0.0 : PHP_FLOAT_MAX] as $j => $estimate) {
+                    yield [roundedBits(D::roundedRoot($a, $b, $degree, $estimate)), $expected, "$label/estimate/$j"];
+                }
+                break;
             default:
                 throw new \LogicException("Unknown boundary oracle group: $group");
         }

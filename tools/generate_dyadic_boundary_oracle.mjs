@@ -3,6 +3,39 @@
 import {writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
+function rootEstimateVectors(){
+    // Construct exact squared/cubed midpoints, retaining sticky bits
+    // far beyond binary64's precision and independently shifting both
+    // operands. The expected rounding follows the known output grid,
+    // not the estimated native root or production bracketing algorithm.
+    const raw=(n,e)=>[1,n.toString(2),e];
+    const hex=n=>n.toString(16).padStart(16,'0');
+    function gridBits(q,scale){
+        if(!q)return hex(0n);
+        const length=q.toString(2).length,top=length-1+scale;
+        if(top>1023)return '7ff0000000000000';
+        if(top< -1022)return hex(q<<BigInt(scale+1074));
+        const significand=length>53?q>>BigInt(length-53):q<<BigInt(53-length);
+        return hex((BigInt(top+1023)<<52n)|(significand-(1n<<52n)));
+    }
+    const rows=[];
+    for(const [scale,q] of [
+        [-1074,0n],[-1074,1n],[-1074,(1n<<52n)-1n],[-1074,1n<<52n],
+        [-52,(1n<<52n)+1n],[-52,(1n<<53n)-1n],[971,(1n<<53n)-1n],
+    ]){
+        for(const [factor,shift] of [[1n,0],[(1n<<52n)+1n,-819],[(1n<<53n)+3n,819],[(1n<<1023n)+(1n<<511n)+17n,-513]]){
+            for(const degree of [2,3]){
+                for(const delta of [-1n,0n,1n]){
+                    const n=16n*factor*(2n*q+1n)**BigInt(degree)+delta;
+                    const rounded=q+(delta>0n||(delta===0n&&(q&1n))?1n:0n);
+                    rows.push([raw(n,shift+(scale-1)*degree-4),raw(factor,shift),degree,gridBits(rounded,scale)]);
+                }
+            }
+        }
+    }
+    return rows;
+}
+
 function generateDyadicBoundaryOracle(){
     // The expected coefficients are obtained by exact quotient/remainder
     // and integer root arithmetic, independent of PHP native casts,
@@ -122,7 +155,7 @@ function generateDyadicBoundaryOracle(){
             }
         }
     }
-    return {ratio,rootBound,root};
+    return {ratio,rootBound,root,rootEstimate:rootEstimateVectors()};
 }
 
 writeFileSync(fileURLToPath(new URL('../tests/Fixtures/dyadic-boundary-oracle.json', import.meta.url)), JSON.stringify(generateDyadicBoundaryOracle()) + '\n');

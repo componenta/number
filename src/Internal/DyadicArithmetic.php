@@ -326,21 +326,22 @@ final class DyadicArithmetic
         // unless exact power comparisons certify the bracketing grid points.
         $q = 0.0;
         $verified = false;
-        if ($estimate !== null && is_finite($estimate) && $estimate >= 0.0) {
-            $guess = min(9_007_199_254_740_991.0, floor($estimate / (2.0 ** $scale)));
-            for ($attempt = 0; $attempt < 3; ++$attempt) {
-                if (self::compareRootCoefficient($guess, $scale, $degree, $value, $denominator) > 0) {
-                    $guess -= 1.0;
-                } elseif (self::compareRootCoefficient($guess + 1.0, $scale, $degree, $value, $denominator) <= 0) {
-                    $guess += 1.0;
-                } else {
-                    $q = $guess;
-                    $verified = true;
-                    break;
-                }
-                if ($guess < 0.0 || $guess >= 9_007_199_254_740_992.0) {
-                    break;
-                }
+        $guess = $estimate !== null && is_finite($estimate) && $estimate >= 0.0
+            ? $estimate / (2.0 ** $scale)
+            : self::estimateRootCoefficient($value, $denominator, $degree, $exponent, $scale);
+        $guess = min(9_007_199_254_740_991.0, floor($guess));
+        for ($attempt = 0; $attempt < 3; ++$attempt) {
+            if (self::compareRootCoefficient($guess, $scale, $degree, $value, $denominator) > 0) {
+                $guess -= 1.0;
+            } elseif (self::compareRootCoefficient($guess + 1.0, $scale, $degree, $value, $denominator) <= 0) {
+                $guess += 1.0;
+            } else {
+                $q = $guess;
+                $verified = true;
+                break;
+            }
+            if ($guess < 0.0 || $guess >= 9_007_199_254_740_992.0) {
+                break;
             }
         }
         if (!$verified) {
@@ -367,6 +368,30 @@ final class DyadicArithmetic
         }
 
         return $q * 2.0 ** $scale;
+    }
+
+    /**
+     * Estimate the root coefficient on its output grid without converting
+     * the unscaled ratio to binary64. The leading 53 bits of each operand
+     * give a bounded approximation; only the exact bracketing checks in
+     * roundedRoot may accept it. The residual exponent is between zero
+     * and degree, even for ratios outside the finite binary64 range.
+     *
+     * @param Dyadic $value
+     * @param Dyadic $denominator
+     * @param 2|3 $degree
+     */
+    private static function estimateRootCoefficient(array $value, array $denominator, int $degree, int $exponent, int $scale): float
+    {
+        $n = substr($value[1], 0, 53);
+        $d = substr($denominator[1], 0, 53);
+        $mantissa = ((float) bindec($n) / (float) bindec($d))
+            * 2.0 ** (strlen($d) - strlen($n));
+        $residual = strlen($value[1]) + $value[2] - strlen($denominator[1]) - $denominator[2] - $degree * $exponent;
+        $scaled = $mantissa * 2.0 ** $residual;
+        $root = $degree === 2 ? sqrt($scaled) : $scaled ** (1.0 / 3.0);
+
+        return $root * 2.0 ** ($exponent - $scale);
     }
 
     /**

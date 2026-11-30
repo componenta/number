@@ -17,4 +17,4 @@ it('rounds rational values at native-width, directed-root and binary64 midpoint 
     foreach (dyadicBoundaryCases($group) as [$actual, $expected, $label]) {
         expect($actual)->toBe($expected, $label);
     }
-})->with(['ratio', 'rootBound', 'root']);
+})->with(['ratio', 'rootBound', 'root', 'rootEstimate']);
