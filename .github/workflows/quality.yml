@@ -46,6 +46,7 @@ jobs:
       - run: python3 tools/verify_divisibility.py --samples 2000
       - run: node tools/generate_numeric_oracle.mjs && git diff --exit-code -- tests/Fixtures/extended-numeric-oracle.json
       - run: node tools/generate_divisibility_oracle.mjs && git diff --exit-code -- tests/Fixtures/divisibility-limbs-oracle.json
+      - run: node tools/generate_boundary_oracle.mjs && git diff --exit-code -- tests/Fixtures/native-boundary-oracle.json
       - run: node tools/generate_native_contract_oracle.mjs && git diff --exit-code -- tests/Fixtures/native-contract-oracle.json
       - run: node tools/generate_mixed_oracle.mjs && git diff --exit-code -- tests/Fixtures/mixed-arithmetic-oracle.json
       - run: composer validate --strict

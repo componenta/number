@@ -41,6 +41,16 @@ foreach ($fixture('divisibility-limbs-oracle') as [$value,$divisor,$expected,$la
     check($prepared->matches($value),$expected,$label);
     check($prepared->matches($value),$expected,$label.' prepared');
 }
+$nativeBoundaries=$fixture('native-boundary-oracle')[PHP_INT_SIZE*8];
+foreach ($nativeBoundaries['comparison'] as [$integer,$bits,$expected]) {
+    $integer=(int)$integer;
+    $floating=unpack('Evalue',hex2bin($bits))['value'];
+    check(N::compareNative($integer,$floating),$expected,'native boundary order');
+    check(N::compareNative($floating,$integer),-$expected,'native reverse boundary order');
+}
+foreach ($nativeBoundaries['percentage'] as [$count,$rate,$expected]) {
+    check(Percentage::floorOf((int)$count,(float)$rate),(int)$expected,'percentage floor boundary');
+}
 $decimal=$fixture('exact-numeric-vectors');
 foreach ($decimal['compare'] as [$a,$b,$expected]) {
     check(N::compare($a,$b),$expected,"compare $a $b");
