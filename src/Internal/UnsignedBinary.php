@@ -104,7 +104,13 @@ final class UnsignedBinary
         if (strlen($numerator) < PHP_INT_SIZE * 8 && strlen($denominator) < PHP_INT_SIZE * 8) {
             $n = (int) bindec($numerator);
             $d = (int) bindec($denominator);
-            return [decbin(intdiv($n, $d)), decbin($n % $d)];
+            // decbin always emits at least one digit, including for zero.
+            /** @var non-empty-string $quotient */
+            $quotient = decbin(intdiv($n, $d));
+            /** @var non-empty-string $remainder */
+            $remainder = decbin($n % $d);
+
+            return [$quotient, $remainder];
         }
         $quotient = '';
         for ($shift = strlen($numerator) - strlen($denominator); $shift >= 0; --$shift) {
