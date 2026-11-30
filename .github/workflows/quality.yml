@@ -28,6 +28,8 @@ jobs:
           coverage: none
       - run: find src tests tools benchmarks -name '*.php' -print0 | xargs -0 -n1 php -l
       - run: php tools/verify.php
+      - run: php tools/verify_aggregate.php
+      - run: python3 tools/verify_aggregate_oracle.py --samples 2000
       - run: php tools/verify_mixed.php
       - run: php tools/verify_binary64_basic.php
       - run: php tools/verify_dyadic.php
@@ -293,6 +295,8 @@ jobs:
           export PATH="$RUNNER_TEMP/php32-bin:$PATH"
           php -r 'if (PHP_INT_SIZE !== 4) { throw new RuntimeException("Expected actual 32-bit PHP"); } echo PHP_VERSION," (",PHP_INT_SIZE*8,"-bit)",PHP_EOL;'
           php tools/verify.php
+          php tools/verify_aggregate.php
+          python3 tools/verify_aggregate_oracle.py --samples 500
           php tools/verify_mixed.php
           php tools/verify_binary64_basic.php
           php tools/verify_dyadic.php
