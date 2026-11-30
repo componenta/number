@@ -102,12 +102,47 @@ ARCHITECTURE_PATHS = {
 }
 
 
+# These exact, reviewed empty declarations contain no executable body.
+# Never exclude them from the generator: zero is allowed only if Pest
+# actually generates no mutations and the original source is unchanged.
+EMPTY_DECLARATION_BLOBS = {
+    'src/Exception/InvalidNumberException.php': 'f22c6f9c9c9490a5a026f156d84a07b8ed6c4c5a',
+    'src/Exception/NumberDivisionByZeroException.php': 'ca221b4409548e9837242e7b0be99843737e5488',
+    'src/Exception/NumberDomainException.php': 'fb01cd08895f25c78679feab054ada9da3e2580a',
+    'src/Exception/NumberExceptionInterface.php': 'e3116e507e0214020fadb1384707d0559972d496',
+    'src/Exception/NumberOverflowException.php': '1e87be521a7a06da53f16ecbe034f68c48b53036',
+    'src/Exception/NumberResourceLimitException.php': 'c0cdb19a46c43fbb478bdfcec09b0c4e5fda376a',
+}
+
+
+def mutation_file_counts(root, result, entries, paths):
+    counts = dict.fromkeys(paths, 0)
+    for entry in entries:
+        counts[entry['path']] += 1
+    if sum(count > 0 for count in counts.values()) != result['files']:
+        raise ValueError('Mutation manifest file count differs from Pest generation')
+    for path, count in counts.items():
+        if count:
+            continue
+        source = (root / path).read_bytes()
+        blob = hashlib.sha1(f'blob {len(source)}\0'.encode() + source).hexdigest()
+        if EMPTY_DECLARATION_BLOBS.get(path) != blob:
+            raise ValueError(f'No generated mutations for nonempty or changed source: {path}')
+    return counts
+
+
 def validate_manifest(root, result, manifest, paths, survivors):
     """Cross-check every actual Pest mutation, including killed and timed-out."""
-    if not isinstance(manifest, dict) or set(manifest) != {'plugin_version', 'entries'}:
+    if not isinstance(manifest, dict) or set(manifest) != {'plugin_version', 'php_version', 'php_int_size', 'lock_sha256', 'entries'}:
         raise ValueError('Invalid mutation manifest')
     if not isinstance(manifest['plugin_version'], str) or not manifest['plugin_version']:
         raise ValueError('Missing mutation plugin version')
+    if (not isinstance(manifest['php_version'], str) or not manifest['php_version']
+            or type(manifest['php_int_size']) is not int or manifest['php_int_size'] != 8):
+        raise ValueError('Invalid mutation PHP runtime')
+    expected_lock = hashlib.sha256((root / 'composer.lock').read_bytes()).hexdigest()
+    if manifest['lock_sha256'] != expected_lock:
+        raise ValueError('Mutation dependency lock mismatch')
     entries = manifest['entries']
     if not isinstance(entries, list) or len(entries) != result['generated']:
         raise ValueError('Manifest size differs from generated mutation count')
@@ -160,6 +195,7 @@ def validate_manifest(root, result, manifest, paths, survivors):
         return tuple(entry[k] for k in ('id', 'path', 'line', 'mutator', 'status'))
     if Counter(map(survivor_key, observed_survivors)) != Counter(map(survivor_key, survivors)):
         raise ValueError('Manifest survivors differ from Pest detailed report')
+    mutation_file_counts(root, result, entries, paths)
     return set(identities)
 
 
@@ -171,6 +207,8 @@ def collect(root, directory, count, revision):
     by_shard = {}
     seen_survivors = set()
     seen_mutations = set()
+    toolchain = None
+    file_counts = {}
     for path in reports:
         report = json.loads(path.read_text())
         shard = report['shard']
@@ -192,6 +230,13 @@ def collect(root, directory, count, revision):
             raise ValueError('Duplicate survivor identity across shards')
         seen_survivors.update(identities)
         all_ids = validate_manifest(root, result, report['manifest'], expected[shard]['paths'], report['survivors'])
+        manifest = report['manifest']
+        current_toolchain = {key: manifest[key] for key in ('plugin_version', 'php_version', 'php_int_size', 'lock_sha256')}
+        if toolchain is None:
+            toolchain = current_toolchain
+        elif toolchain != current_toolchain:
+            raise ValueError('Mutation toolchain differs between shards')
+        file_counts.update(mutation_file_counts(root, result, manifest['entries'], expected[shard]['paths']))
         if seen_mutations & all_ids:
             raise ValueError('Duplicate mutation identity across shards')
         seen_mutations.update(all_ids)
@@ -199,6 +244,8 @@ def collect(root, directory, count, revision):
     totals = {key: sum(result[key] for result in by_shard.values()) for key in ('generated', 'files', *LABELS)}
     totals['distinct_ids'] = len(seen_mutations)
     totals['repeated_ids'] = totals['generated'] - totals['distinct_ids']
+    totals['file_counts'] = dict(sorted(file_counts.items()))
+    totals['toolchain'] = toolchain
     return totals
 
 
@@ -243,6 +290,8 @@ def run_shard(root, count, shard, revision, output):
     validate_survivors(result, survivors, group['paths'])
     manifest = json.loads(manifest_path.read_text())
     identities = validate_manifest(root, result, manifest, group['paths'], survivors)
+    for path, count in mutation_file_counts(root, result, manifest['entries'], group['paths']).items():
+        print(f'Mutation count {path}: {count}', flush=True)
     print(f"Mutation occurrences: {result['generated']}; distinct Pest IDs: {len(identities)}; "
           f"repeated IDs: {result['generated'] - len(identities)}", flush=True)
     timeouts = [e for e in manifest['entries'] if e['status'] == 'timeout']

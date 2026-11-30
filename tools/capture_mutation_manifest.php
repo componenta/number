@@ -64,8 +64,15 @@ register_shutdown_function(static function () use ($destination): void {
         }
     }
 
+    $lockHash = hash_file('sha256', $root . 'composer.lock');
+    if ($lockHash === false) {
+        throw new \RuntimeException('Unable to verify the mutation dependency lock.');
+    }
     $payload = json_encode([
         'plugin_version' => \Composer\InstalledVersions::getPrettyVersion('pestphp/pest-plugin-mutate'),
+        'php_version' => PHP_VERSION,
+        'php_int_size' => PHP_INT_SIZE,
+        'lock_sha256' => $lockHash,
         'entries' => $entries,
     ], JSON_THROW_ON_ERROR);
     if (file_put_contents($destination, $payload . PHP_EOL) === false) {

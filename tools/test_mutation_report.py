@@ -9,6 +9,14 @@ from mutation_report import (collect, meets_killed_threshold, meets_threshold, p
                              parse_survivors, partition, validate_survivors, validate_manifest)
 
 
+def make_manifest(root, entries, plugin_version='4.0.1'):
+    lock = root / 'composer.lock'
+    if not lock.exists():
+        lock.write_text('{}\n')
+    return dict(plugin_version=plugin_version, php_version='8.4.28', php_int_size=8,
+                lock_sha256=hashlib.sha256(lock.read_bytes()).hexdigest(), entries=entries)
+
+
 class MutationReportTest(unittest.TestCase):
     def test_counts_use_all_mutations_and_keep_timeout_separate(self):
         report = parse_report('\x1b[32m100 Mutations for 2 Files created\x1b[0m\n'
@@ -84,8 +92,8 @@ class MutationReportTest(unittest.TestCase):
                       'source': None}
             timeout = {**uncovered, 'ordinal': 2, 'id': '0000000000000003', 'line': 1, 'end_line': 1,
                        'status': 'timeout', 'seconds': 12.5, 'timeout_diff': '-old\n+new', 'source': None}
-            manifest = dict(plugin_version='4.0.1', entries=[uncovered, tested, timeout])
-            result = dict(generated=3, tested=1, untested=0, uncovered=1, timeout=1, pending=0)
+            manifest = make_manifest(root, [uncovered, tested, timeout])
+            result = dict(generated=3, files=1, tested=1, untested=0, uncovered=1, timeout=1, pending=0)
             survivors = [{k: uncovered[k] for k in ('id', 'path', 'line', 'mutator', 'status')}]
             self.assertEqual(validate_manifest(root, result, manifest, [path], survivors),
                              {e['id'] for e in manifest['entries']})
@@ -138,8 +146,8 @@ class MutationReportTest(unittest.TestCase):
                          timeout_diff=None, source=None, source_sha256='a' * 64)
             other = {**entry, 'ordinal': 1}
             survivors = [{k: entry[k] for k in ('id', 'path', 'line', 'mutator', 'status')}] * 2
-            result = dict(generated=2, tested=0, untested=2, uncovered=0, timeout=0, pending=0)
-            manifest = dict(plugin_version='4.0.1', entries=[entry, other])
+            result = dict(generated=2, files=1, tested=0, untested=2, uncovered=0, timeout=0, pending=0)
+            manifest = make_manifest(root, [entry, other])
             self.assertEqual(validate_survivors(result, survivors, [path]), {entry['id']})
             self.assertEqual(validate_manifest(root, result, manifest, [path], survivors), {entry['id']})
             for replacement in ({**other, 'source_sha256': 'b' * 64}, {**other, 'ordinal': 0}):
@@ -147,6 +155,29 @@ class MutationReportTest(unittest.TestCase):
                     validate_manifest(root, result, {**manifest, 'entries': [entry, replacement]}, [path], survivors)
             with self.assertRaises(ValueError):
                 validate_manifest(root, result, manifest, [path], survivors[:1])
+
+    def test_manifest_rejects_silently_omitted_sources(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'src/Exception').mkdir(parents=True)
+            a, b = 'src/A.php', 'src/B.php'
+            empty = 'src/Exception/NumberExceptionInterface.php'
+            for path in (a, b):
+                (root / path).write_text('<?php\nreturn 1;\n')
+            (root / empty).write_text('<?php\n\ndeclare(strict_types=1);\n\nnamespace Componenta\\Number\\Exception;\n\ninterface NumberExceptionInterface extends \\Throwable {}\n')
+            entry = dict(ordinal=0, id='0000000000000001', path=a, line=2, end_line=2,
+                         mutator='IncrementInteger', status='tested', seconds=0.1,
+                         timeout_diff=None, source=None, source_sha256='a' * 64)
+            result = dict(generated=1, files=1, tested=1, untested=0, uncovered=0, timeout=0, pending=0)
+            manifest = make_manifest(root, [entry])
+            self.assertEqual(validate_manifest(root, result, manifest, [a, empty], []), {entry['id']})
+            with self.assertRaisesRegex(ValueError, 'No generated mutations'):
+                validate_manifest(root, result, manifest, [a, b, empty], [])
+            with self.assertRaisesRegex(ValueError, 'file count differs'):
+                validate_manifest(root, {**result, 'files': 2}, manifest, [a, empty], [])
+            (root / empty).write_text('<?php\nreturn 2;\n')
+            with self.assertRaisesRegex(ValueError, 'No generated mutations'):
+                validate_manifest(root, result, manifest, [a, empty], [])
 
     def test_native_replay_requires_complete_passes_and_real_mismatch_positions(self):
         validate_replay_count(dict(status='passed', checks=10), 10)
@@ -172,20 +203,33 @@ class MutationReportTest(unittest.TestCase):
             paths = [path for shard in plan for path in shard['paths']]
             self.assertEqual(sorted(paths), sorted(p.relative_to(root).as_posix() for p in (root / 'src').rglob('*.php')))
             directory = root / 'reports'
-            result = parse_report('10 Mutations for 1 Files created\nMutations: 1 untested, 9 tested\nScore: 90.00%\n')
             for shard in plan:
+                result = parse_report(f"10 Mutations for {len(shard['paths'])} Files created\nMutations: 1 untested, 9 tested\nScore: 90.00%\n")
                 survivors = [dict(status='untested', path=shard['paths'][0], line=1,
                                   mutator='DecrementInteger', id=f"{shard['shard'] + 1:016x}")]
                 entries = [{**survivors[0], 'ordinal': 0, 'end_line': 1, 'seconds': 0.1, 'timeout_diff': None,
                             'source': None, 'source_sha256': 'a' * 64}]
                 for k in range(9):
                     entries.append({**entries[0], 'ordinal': k + 1,
-                                    'id': f"{100 + 10 * shard['shard'] + k:016x}", 'status': 'tested'})
-                manifest = dict(plugin_version='4.0.1', entries=entries)
+                                    'id': f"{100 + 10 * shard['shard'] + k:016x}", 'status': 'tested',
+                                    'path': shard['paths'][k % len(shard['paths'])]})
+                manifest = make_manifest(root, entries)
                 (directory / f"{shard['shard']}.json").write_text(json.dumps({
                     **shard, 'revision': 'abc', 'exit_code': 0, 'result': result, 'survivors': survivors, 'manifest': manifest,
                 }))
-            self.assertEqual(collect(root, directory, 2, 'abc')['tested'], 18)
+            totals = collect(root, directory, 2, 'abc')
+            self.assertEqual(totals['tested'], 18)
+            self.assertEqual(set(totals['file_counts']), set(paths))
+            self.assertEqual(sum(totals['file_counts'].values()), 20)
+            report = directory / '1.json'
+            original = json.loads(report.read_text())
+            report.write_text(json.dumps({**original, 'manifest': {**original['manifest'], 'plugin_version': '4.0.2'}}))
+            with self.assertRaisesRegex(ValueError, 'toolchain differs'):
+                collect(root, directory, 2, 'abc')
+            report.write_text(json.dumps({**original, 'manifest': {**original['manifest'], 'lock_sha256': '0' * 64}}))
+            with self.assertRaisesRegex(ValueError, 'dependency lock mismatch'):
+                collect(root, directory, 2, 'abc')
+            report.write_text(json.dumps(original))
             with self.assertRaises(ValueError):
                 collect(root, directory, 2, 'wrong')
             report = directory / '1.json'

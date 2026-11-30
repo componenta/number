@@ -154,6 +154,19 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify mutation report tooling
         run: python3 -m unittest discover -s tools -p test_mutation_report.py
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4.28'
+          tools: composer:v2
+          extensions: pcntl
+          coverage: xdebug
+      - name: Resolve one dependency lock for all mutation shards
+        run: composer update --no-install --no-interaction --prefer-dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mutation-composer-lock
+          path: composer.lock
+          if-no-files-found: error
       - name: Partition every source PHP file
         id: partition
         run: echo "matrix=$(python3 tools/mutation_report.py plan)" >> "$GITHUB_OUTPUT"
@@ -174,10 +187,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: '8.4.28'
           tools: composer:v2
           extensions: pcntl
           coverage: xdebug
+      - uses: actions/download-artifact@v4
+        with:
+          name: mutation-composer-lock
       - run: composer install --no-interaction --prefer-dist
       - name: Verify the arithmetic test deadline and diagnostic guard
         run: timeout 15s php tools/verify_arithmetic_completion.php --verify-guard
@@ -224,6 +240,9 @@ jobs:
           pattern: mutation-shard-*
           merge-multiple: true
           path: ${{ runner.temp }}/mutation-reports
+      - uses: actions/download-artifact@v4
+        with:
+          name: mutation-composer-lock
       - name: Enforce global 90% Pest and explicitly killed mutation gates
         run: python3 tools/mutation_report.py aggregate --revision "$GITHUB_SHA" --directory "$RUNNER_TEMP/mutation-reports"
 
