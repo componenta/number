@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use function Componenta\Number\Tests\Support\decimalRepresentationCases;
 use function Componenta\Number\Tests\Support\nativeDecimalCases;
+use function Componenta\Number\Tests\Support\longSignificandCases;
 
 require_once __DIR__.'/Support/DecimalRepresentationOracle.php';
 
@@ -33,6 +34,12 @@ it('keeps decimal ordering and singleton range membership consistent across equi
 
 it('preserves exact native decimal order and divisor factorization across scaled spellings', function (): void {
     foreach (nativeDecimalCases() as [$actual, $expected, $label]) {
+        expect($actual)->toBe($expected, $label);
+    }
+});
+
+it('orders long equal-order decimal coefficients without losing trailing-digit or range semantics', function (): void {
+    foreach (longSignificandCases() as [$actual, $expected, $label]) {
         expect($actual)->toBe($expected, $label);
     }
 });

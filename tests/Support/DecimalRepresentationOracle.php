@@ -148,3 +148,61 @@ function nativeDecimalCases(): \Generator
         yield [NumericComparator::isMultipleOf($value, $divisor), $expected, "decimal divisor scale/$divisor/$value"];
     }
 }
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function longSignificandCases(): \Generator
+{
+    // Each pair represents fractions with the same decimal order.
+    // The independently known order follows from the first differing
+    // decimal digit, including digits beyond the shorter coefficient.
+    foreach ([1, 2, 8, 9, 17, 18, 19, 63, 64, 127, 128, 1024, 4096, 10000] as $length) {
+        $prefix = substr(str_repeat('1234567890', intdiv($length, 10) + 1), 0, $length);
+        $zeros = str_repeat('0', $length);
+        $rows = [
+            [$prefix, $prefix, 0],
+            [$prefix, $prefix . '0', 0],
+            [$prefix, $prefix . $zeros, 0],
+            [$prefix . '1', $prefix . '2', -1],
+            [$prefix . '09', $prefix . '1', -1],
+            [$prefix, $prefix . $zeros . '1', -1],
+            [$prefix . '1', $prefix . '0' . $zeros, 1],
+            ['1' . $prefix . '9', '2' . $prefix, -1],
+            ['2' . $prefix, '1' . $prefix . '9', 1],
+        ];
+
+        foreach ($rows as $i => [$leftDigits, $rightDigits, $expected]) {
+            foreach (['', '-'] as $sign) {
+                $left = $sign . '0.' . $leftDigits;
+                $right = $sign . '0.' . $rightDigits;
+                $order = $sign === '-' ? -$expected : $expected;
+                $label = "significand/$length/$i/$sign";
+                yield [NumericComparator::compareDecimal($left, $right), $order, "$label order"];
+                yield [NumericComparator::compareDecimal($right, $left), -$order, "$label reverse"];
+
+                // A singleton range uses pre-normalized bounds; the
+                // selected bound or original value must retain its spelling.
+                $range = new NumericRange($left, $left);
+                yield [$range->contains($right), $expected === 0, "$label membership"];
+                yield [$range->clamp($right), $expected === 0 ? $right : $left, "$label clamp"];
+            }
+        }
+    }
+
+    // At very large positive/negative exponents, the significands
+    // determine the order without materializing either decimal value.
+    foreach (['999999999999999999999999999999', '-999999999999999999999999999999'] as $exponent) {
+        $left = '1.234e' . $exponent;
+        $equal = '1.2340000e' . $exponent;
+        $greater = '1.2340000001e' . $exponent;
+        yield [NumericComparator::compareDecimal($left, $equal), 0, "arbitrary scale/$exponent equal"];
+        yield [NumericComparator::compareDecimal($left, $greater), -1, "arbitrary scale/$exponent greater"];
+        yield [NumericComparator::compareDecimal('-' . $left, '-' . $greater), 1, "arbitrary scale/$exponent negative"];
+    }
+
+    // Equal-order divisibility takes the same comparison path. The
+    // non-equal positive ratio is strictly between zero and one.
+    $left = '1.' . str_repeat('0', 2048) . '1';
+    $right = '1.' . str_repeat('0', 2048) . '2';
+    yield [NumericComparator::isMultipleOf($left, $right), false, 'long near-equal divisor'];
+    yield [NumericComparator::isMultipleOf($left . '00', $left), true, 'long equal divisor'];
+}

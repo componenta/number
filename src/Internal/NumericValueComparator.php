@@ -378,17 +378,23 @@ final class NumericValueComparator
     {
         $leftLength = strlen($left);
         $rightLength = strlen($right);
-        $length = max($leftLength, $rightLength);
-
-        for ($i = 0; $i < $length; $i++) {
-            $leftDigit = $i < $leftLength ? ord($left[$i]) : 48;
-            $rightDigit = $i < $rightLength ? ord($right[$i]) : 48;
-
-            if ($leftDigit !== $rightDigit) {
-                return $leftDigit <=> $rightDigit;
-            }
+        if ($leftLength === $rightLength) {
+            return strcmp($left, $right) <=> 0;
         }
 
-        return 0;
+        // Equal decimal orders align the leading digits. Compare their
+        // common prefix, then treat missing trailing digits as zero.
+        // Native string operations avoid per-byte PHP loops and padding.
+        $commonLength = min($leftLength, $rightLength);
+        $order = strncmp($left, $right, $commonLength) <=> 0;
+        if ($order !== 0) {
+            return $order;
+        }
+
+        if ($leftLength > $rightLength) {
+            return strspn($left, '0', $commonLength) === $leftLength - $commonLength ? 0 : 1;
+        }
+
+        return strspn($right, '0', $commonLength) === $rightLength - $commonLength ? 0 : -1;
     }
 }
