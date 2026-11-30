@@ -58,6 +58,7 @@ jobs:
       - run: python3 tools/verify_cbrt.py --samples 1000
       - run: python3 tools/verify_power.py --samples 1000
       - run: python3 tools/verify_power_interior.py
+      - run: python3 tools/generate_power_near_one_oracle.py --check
       - run: python3 tools/verify_power_boundaries.py --samples 100
       - run: python3 tools/verify_half_power.py
       - run: python3 tools/verify_fractional_power.py --samples 25

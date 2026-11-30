@@ -194,7 +194,7 @@ function precisionPowerVectors(): array
 {
     // Independently certified with outward Decimal ln/exp intervals over
     // exact binary64 operands. Both bounds round to the same binary64.
-    return [
+    return array_merge([
         ['3fefffffffffffff', '4330000000000001', '3fe368b2fc6f9609'],
         ['3fefffffffffffff', 'c330000000000001', '3ffa61298e1e069d'],
         ['3fefffffffffffff', '3eb0000000000000', '3ff0000000000000'],
@@ -223,7 +223,11 @@ function precisionPowerVectors(): array
         ['3fdfffffffffffff', 'bfe8000000000000', '3ffae89f995ad3ae'],
         ['3ff0000000000001', '43b0000000000000', '57041c7a8814be19'],
         ['3fefffffffffffff', '43b0000000000000', '34642eb9f39afae3'],
-    ];
+    ], json_decode(
+        file_get_contents(__DIR__ . '/../Fixtures/power-near-one-oracle.json'),
+        true,
+        flags: JSON_THROW_ON_ERROR,
+    ));
 }
 
 /** @return \Generator<int, array{mixed, mixed, string}> */
