@@ -1,0 +1,246 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Componenta\Number\Tests\Support;
+
+use Componenta\Number\Exception\NumberOverflowException;
+use Componenta\Number\FloatMath;
+use Componenta\Number\Internal\DyadicArithmetic;
+use Componenta\Number\Number;
+use Componenta\Number\NumberParser;
+use Componenta\Number\NumericComparator;
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function precisionComparisonCases(): \Generator
+{
+    // All values are mathematically ordered by construction, including
+    // decimal strings that cannot be represented by native floats.
+    $ordered = ['-1e9999', -PHP_FLOAT_MAX, -1.0, '-0.00e999', '1e-10000', 1, '1e10000'];
+    foreach ($ordered as $i => $left) {
+        foreach ($ordered as $j => $right) {
+            yield [NumericComparator::tryCompare($left, $right), $i <=> $j, "comparison/$i/$j"];
+        }
+    }
+
+    foreach ([['0.30', 0.3], ['-0', -0.0], ['100e-2', 1], ['-12.5', -12.5]] as $i => [$left, $right]) {
+        yield [NumericComparator::tryCompare($left, $right), 0, "equivalent/$i"];
+        yield [NumericComparator::tryCompare($right, $left), 0, "equivalent/$i/reverse"];
+    }
+
+    foreach ([null, false, true, [], new \stdClass(), INF, -INF, NAN, '1e+', "1\0"] as $i => $invalid) {
+        yield [NumericComparator::tryCompare($invalid, 1), null, "invalid/$i/left"];
+        yield [NumericComparator::tryCompare(1, $invalid), null, "invalid/$i/right"];
+    }
+}
+
+/** Assert that a public floating-point result retains its type as well as its bits. */
+function precisionFloatBits(mixed $value): string
+{
+    if (!is_float($value)) {
+        throw new \RuntimeException('Expected a binary64 result, got ' . get_debug_type($value));
+    }
+
+    return bin2hex(pack('E', $value));
+}
+
+/** Classify only the documented range exception; all other errors must fail the test. */
+function precisionParserResult(callable $operation): string
+{
+    try {
+        return precisionFloatBits($operation());
+    } catch (NumberOverflowException) {
+        return 'overflow';
+    }
+}
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function precisionDecimalMidpointCases(): \Generator
+{
+    // Exact decimal coefficients from independent integer arithmetic:
+    // 2^-1075 = 5^1075 * 10^-1075;
+    // (2^53-1)*2^-1075 is the largest-subnormal/minimum-normal midpoint;
+    // (2^54-1)*2^970 is the maximum-finite/infinity midpoint.
+    // The zero result is an error for a nonzero strict parser input.
+    $vectors = [
+        ['24703282292062327208828439643411068618252990130716238221279284125033775363510437593264991818081799618989828234772285886546332835517796989819938739800539093906315035659515570226392290858392449105184435931802849936536152500319370457678249219365623669863658480757001585769269903706311928279558551332927834338409351978015531246597263579574622766465272827220056374006485499977096599470454020828166226237857393450736339007967761930577506740176324673600968951340535537458516661134223766678604162159680461914467291840300530057530849048765391711386591646239524912623653881879636239373280423891018672348497668235089863388587925628302755995657524455507255189313690836254779186948667994968324049705821028513185451396213837722826145437693412532098591327667236328125', -1075, ['overflow', 'overflow', '0000000000000001']],
+        ['222507385850720113605740979670913197593481954635164564802342610972482222202107694551652952390813508791414915891303962110687008643869459464552765720740782062174337998814106326732925355228688137214901298112245145188984905722230728525513315575501591439747639798341180199932396254828901710708185069063066665599493827577257201576306269066333264756530000924588831643303777979186961204949739037782970490505108060994073026293712895895000358379996720725430436028407889577179615094551674824347103070260914462157228988025818254518032570701886087211312807951223342628836862232150377566662250398253433597456888442390026549819838548794829220689472168983109969836584681402285424333066033985088644580400103493397042756718644338377048603786162277173854562306587467901408672332763671875', -1075, ['000fffffffffffff', '0010000000000000', '0010000000000000']],
+        ['179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497792', 0, ['7fefffffffffffff', 'overflow', 'overflow']],
+    ];
+
+    foreach ($vectors as $row => [$coefficient, $scale, $expected]) {
+        // Each stored coefficient ends in a nonzero decimal digit.
+        $previous = substr($coefficient, 0, -1) . ((int) substr($coefficient, -1) - 1);
+        foreach ([0, 1100] as $padding) {
+            $zeros = str_repeat('0', $padding);
+            $nines = str_repeat('9', $padding + 1);
+            $digits = [$previous . $nines, $coefficient . $zeros . '0', $coefficient . $zeros . '1'];
+            foreach ($digits as $i => $decimal) {
+                foreach (['', '-'] as $sign) {
+                    $input = $sign . $decimal . 'e' . ($scale - $padding - 1);
+                    // The padding does not change the decimal number. Test
+                    // both sides of the short/long parser dispatch boundary.
+                    $spellings = $padding === 0
+                        ? [$input, str_pad($input, 1024, ' ', STR_PAD_LEFT), str_pad($input, 1025, ' ', STR_PAD_LEFT)]
+                        : [$input];
+                    foreach ($spellings as $text) {
+                        $bits = $expected[$i];
+                        if ($bits !== 'overflow' && $sign === '-') {
+                            $bits = dechex(hexdec($bits[0]) ^ 8) . substr($bits, 1);
+                        }
+                        $label = "decimal midpoint/$row/$i/$sign/" . strlen($text);
+                        yield [precisionParserResult(fn () => NumberParser::parseFloat($text)), $bits, "$label parseFloat"];
+                        yield [precisionParserResult(fn () => Number::from($text)->value), $bits, "$label Number::from"];
+                        $nullable = NumberParser::tryParseFloat($text);
+                        yield [
+                            $nullable === null ? null : precisionFloatBits($nullable),
+                            $bits === 'overflow' ? null : $bits,
+                            "$label tryParseFloat",
+                        ];
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function precisionRootEstimateCases(): \Generator
+{
+    // The exact square/cube root of (3 * 5^degree * 2^(k*degree))/3
+    // is 5 * 2^k. No production arithmetic determines the expected root.
+    foreach ([2, 3] as $degree) {
+        foreach ([-1074, -1025, -3, 0, 1021] as $k) {
+            $numerator = [1, decbin(3 * 5 ** $degree), $k * $degree];
+            $denominator = [1, '11', 0];
+            $expected = 5.0 * 2.0 ** $k;
+            $ulp = 2.0 ** max(-1074, $k - 50);
+            $hints = [
+                null, -1.0, NAN, INF, -INF, 0.0, PHP_FLOAT_MAX, $expected,
+                $expected - $ulp, $expected + $ulp,
+                $expected - 2 * $ulp, $expected + 2 * $ulp,
+                $expected - 4 * $ulp, $expected + 4 * $ulp,
+            ];
+            foreach ($hints as $i => $hint) {
+                yield [
+                    precisionFloatBits(DyadicArithmetic::roundedRoot($numerator, $denominator, $degree, $hint)),
+                    precisionFloatBits($expected),
+                    "root estimate/$degree/$k/$i",
+                ];
+            }
+        }
+    }
+}
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function precisionRootMidpointCases(): \Generator
+{
+    // BigInt construction: numerator = 96 * (2*q+1)^degree + delta,
+    // denominator = 3, scale = (outputScale-1)*degree-5.
+    // delta in {-1,0,1} brackets the exact midpoint. Expected binary64
+    // is q or q+1 times 2^outputScale, choosing even q at a tie.
+    $vectors = [
+        [2, '1011111', -2155, '0000000000000000', '0000000000000000', '0000000000000001'],
+        [2, '1100000', -2155, '0000000000000000', '0000000000000000', '0000000000000001'],
+        [2, '1100001', -2155, '0000000000000001', '0000000000000000', '0000000000000001'],
+        [3, '1011111', -3230, '0000000000000000', '0000000000000000', '0000000000000001'],
+        [3, '1100000', -3230, '0000000000000000', '0000000000000000', '0000000000000001'],
+        [3, '1100001', -3230, '0000000000000001', '0000000000000000', '0000000000000001'],
+        [2, '1101011111', -2155, '0000000000000001', '0000000000000001', '0000000000000002'],
+        [2, '1101100000', -2155, '0000000000000002', '0000000000000001', '0000000000000002'],
+        [2, '1101100001', -2155, '0000000000000002', '0000000000000001', '0000000000000002'],
+        [3, '101000011111', -3230, '0000000000000001', '0000000000000001', '0000000000000002'],
+        [3, '101000100000', -3230, '0000000000000002', '0000000000000001', '0000000000000002'],
+        [3, '101000100001', -3230, '0000000000000002', '0000000000000001', '0000000000000002'],
+        [2, '11000000000000000000000000000000000000000000000000001100000000000000000000000000000000000000000000000000001011111', -111, '3ff0000000000000', '3ff0000000000000', '3ff0000000000001'],
+        [2, '11000000000000000000000000000000000000000000000000001100000000000000000000000000000000000000000000000000001100000', -111, '3ff0000000000000', '3ff0000000000000', '3ff0000000000001'],
+        [2, '11000000000000000000000000000000000000000000000000001100000000000000000000000000000000000000000000000000001100001', -111, '3ff0000000000001', '3ff0000000000000', '3ff0000000000001'],
+        [3, '1100000000000000000000000000000000000000000000000001001000000000000000000000000000000000000000000000000010010000000000000000000000000000000000000000000000000001011111', -164, '3ff0000000000000', '3ff0000000000000', '3ff0000000000001'],
+        [3, '1100000000000000000000000000000000000000000000000001001000000000000000000000000000000000000000000000000010010000000000000000000000000000000000000000000000000001100000', -164, '3ff0000000000000', '3ff0000000000000', '3ff0000000000001'],
+        [3, '1100000000000000000000000000000000000000000000000001001000000000000000000000000000000000000000000000000010010000000000000000000000000000000000000000000000000001100001', -164, '3ff0000000000001', '3ff0000000000000', '3ff0000000000001'],
+        [2, '11000000000000000000000000000000000000000000000000100100000000000000000000000000000000000000000000000001101011111', -111, '3ff0000000000001', '3ff0000000000001', '3ff0000000000002'],
+        [2, '11000000000000000000000000000000000000000000000000100100000000000000000000000000000000000000000000000001101100000', -111, '3ff0000000000002', '3ff0000000000001', '3ff0000000000002'],
+        [2, '11000000000000000000000000000000000000000000000000100100000000000000000000000000000000000000000000000001101100001', -111, '3ff0000000000002', '3ff0000000000001', '3ff0000000000002'],
+        [3, '1100000000000000000000000000000000000000000000000011011000000000000000000000000000000000000000000000010100010000000000000000000000000000000000000000000000101000011111', -164, '3ff0000000000001', '3ff0000000000001', '3ff0000000000002'],
+        [3, '1100000000000000000000000000000000000000000000000011011000000000000000000000000000000000000000000000010100010000000000000000000000000000000000000000000000101000100000', -164, '3ff0000000000002', '3ff0000000000001', '3ff0000000000002'],
+        [3, '1100000000000000000000000000000000000000000000000011011000000000000000000000000000000000000000000000010100010000000000000000000000000000000000000000000000101000100001', -164, '3ff0000000000002', '3ff0000000000001', '3ff0000000000002'],
+        [2, '1011111111111111111111111111111111111111111111111111101000000000000000000000000000000000000000000000000000001011111', 1935, '7fefffffffffffff', '7fefffffffffffff', '7ff0000000000000'],
+        [2, '1011111111111111111111111111111111111111111111111111101000000000000000000000000000000000000000000000000000001100000', 1935, '7ff0000000000000', '7fefffffffffffff', '7ff0000000000000'],
+        [2, '1011111111111111111111111111111111111111111111111111101000000000000000000000000000000000000000000000000000001100001', 1935, '7ff0000000000000', '7fefffffffffffff', '7ff0000000000000'],
+        [3, '1011111111111111111111111111111111111111111111111111011100000000000000000000000000000000000000000000000000100011111111111111111111111111111111111111111111111111110011111', 2905, '7fefffffffffffff', '7fefffffffffffff', '7ff0000000000000'],
+        [3, '1011111111111111111111111111111111111111111111111111011100000000000000000000000000000000000000000000000000100011111111111111111111111111111111111111111111111111110100000', 2905, '7ff0000000000000', '7fefffffffffffff', '7ff0000000000000'],
+        [3, '1011111111111111111111111111111111111111111111111111011100000000000000000000000000000000000000000000000000100011111111111111111111111111111111111111111111111111110100001', 2905, '7ff0000000000000', '7fefffffffffffff', '7ff0000000000000'],
+    ];
+
+    foreach ($vectors as $row => [$degree, $bits, $scale, $expected, $lower, $upper]) {
+        $numerator = [1, $bits, $scale];
+        $denominator = [1, '11', 0];
+        $lowHint = unpack('Evalue', hex2bin($lower))['value'];
+        $highHint = unpack('Evalue', hex2bin($upper))['value'];
+        foreach ([null, $lowHint, $highHint] as $i => $hint) {
+            yield [
+                precisionFloatBits(DyadicArithmetic::roundedRoot($numerator, $denominator, $degree, $hint)),
+                $expected,
+                "root midpoint/$row/$i",
+            ];
+        }
+    }
+}
+
+/** @return list<array{string, string, string}> */
+function precisionPowerVectors(): array
+{
+    // Independently certified with outward Decimal ln/exp intervals over
+    // exact binary64 operands. Both bounds round to the same binary64.
+    return [
+        ['3fefffffffffffff', '4330000000000001', '3fe368b2fc6f9609'],
+        ['3fefffffffffffff', 'c330000000000001', '3ffa61298e1e069d'],
+        ['3fefffffffffffff', '3eb0000000000000', '3ff0000000000000'],
+        ['3fefffffffffffff', 'beb0000000000000', '3ff0000000000000'],
+        ['3ff0000000000001', '4330000000000001', '4005bf0a8b14576a'],
+        ['3ff0000000000001', 'c330000000000001', '3fd78b56362cef37'],
+        ['3ff0000000000001', '3eb0000000000000', '3ff0000000000000'],
+        ['3ff0000000000001', 'beb0000000000000', '3ff0000000000000'],
+        ['0000000000000001', '3bf0000000000000', '3ff0000000000000'],
+        ['0000000000000001', 'bbf0000000000000', '3ff0000000000000'],
+        ['0000000000000001', '3c00000000000000', '3fefffffffffffff'],
+        ['0000000000000001', 'bc00000000000000', '3ff0000000000000'],
+        ['0000000000000001', '3c10000000000000', '3fefffffffffffff'],
+        ['0000000000000001', 'bc10000000000000', '3ff0000000000001'],
+        ['7fefffffffffffff', '3bf0000000000000', '3ff0000000000000'],
+        ['7fefffffffffffff', 'bbf0000000000000', '3ff0000000000000'],
+        ['7fefffffffffffff', '3c00000000000000', '3ff0000000000000'],
+        ['7fefffffffffffff', 'bc00000000000000', '3fefffffffffffff'],
+        ['7fefffffffffffff', '3c10000000000000', '3ff0000000000001'],
+        ['7fefffffffffffff', 'bc10000000000000', '3fefffffffffffff'],
+        ['3f847ae147ae147b', '3fc0000000000000', '3fe1feb33c1c381e'],
+        ['401c000000000000', 'bfe4000000000000', '3fd2f77f2875802c'],
+        ['4002666666666666', '3ff2000000000000', '40046b4187aad925'],
+        ['3ff0000a7c5ac472', '40d6e83000000000', '3ff43ad1e606ec8f'],
+        ['3fefffeb074a771d', 'c0d6e83000000000', '3ff43ad50225ad8e'],
+        ['3fdfffffffffffff', 'bfe8000000000000', '3ffae89f995ad3ae'],
+        ['3ff0000000000001', '43b0000000000000', '57041c7a8814be19'],
+        ['3fefffffffffffff', '43b0000000000000', '34642eb9f39afae3'],
+    ];
+}
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function precisionPowerCases(string $baseBits, string $exponentBits, string $expected): \Generator
+{
+    $base = unpack('Evalue', hex2bin($baseBits))['value'];
+    $exponent = unpack('Evalue', hex2bin($exponentBits))['value'];
+    yield [precisionFloatBits(FloatMath::power($base, $exponent)), $expected, "power/$baseBits/$exponentBits"];
+    yield [precisionFloatBits((new Number($base))->power($exponent)->value), $expected, "Number::power/$baseBits/$exponentBits"];
+}
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function precisionInvariantCases(): \Generator
+{
+    yield from precisionComparisonCases();
+    yield from precisionDecimalMidpointCases();
+    yield from precisionRootEstimateCases();
+    yield from precisionRootMidpointCases();
+    foreach (precisionPowerVectors() as [$base, $exponent, $expected]) {
+        yield from precisionPowerCases($base, $exponent, $expected);
+    }
+}
