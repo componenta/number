@@ -5,6 +5,7 @@ declare(strict_types=1);
 use function Componenta\Number\Tests\Support\decimalRepresentationCases;
 use function Componenta\Number\Tests\Support\nativeDecimalCases;
 use function Componenta\Number\Tests\Support\longSignificandCases;
+use function Componenta\Number\Tests\Support\explicitZeroExponentCases;
 
 require_once __DIR__.'/Support/DecimalRepresentationOracle.php';
 
@@ -40,6 +41,12 @@ it('preserves exact native decimal order and divisor factorization across scaled
 
 it('orders long equal-order decimal coefficients without losing trailing-digit or range semantics', function (): void {
     foreach (longSignificandCases() as [$actual, $expected, $label]) {
+        expect($actual)->toBe($expected, $label);
+    }
+});
+
+it('treats omitted and explicitly signed zero exponents identically in all numeric contracts', function (): void {
+    foreach (explicitZeroExponentCases() as [$actual, $expected, $label]) {
         expect($actual)->toBe($expected, $label);
     }
 });

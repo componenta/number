@@ -206,3 +206,43 @@ function longSignificandCases(): \Generator
     yield [NumericComparator::isMultipleOf($left, $right), false, 'long near-equal divisor'];
     yield [NumericComparator::isMultipleOf($left . '00', $left), true, 'long equal divisor'];
 }
+
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function explicitZeroExponentCases(): \Generator
+{
+    // An explicit signed zero exponent denotes the same integer as
+    // an omitted exponent. Exercise both orientations of divisibility:
+    // decimal order alone cannot detect an incorrect sign of the scale.
+    foreach ([0, 1, -1, 2, -3, 120, -7500, PHP_INT_MIN, PHP_INT_MAX] as $value) {
+        $plain = (string) $value;
+        foreach (['e0', 'E+0', 'e-0', 'E000', 'e+000', 'E-000',
+            'e+' . str_repeat('0', 128), 'E-' . str_repeat('0', 128)] as $i => $suffix) {
+            $input = $plain . $suffix;
+            $label = "zero exponent/$value/$i";
+            yield [NumberParser::parseInt($input), $value, "$label parse integer"];
+            yield [NumberParser::tryParseInt($input), $value, "$label nullable integer"];
+            yield [NumericComparator::compareDecimal($input, $plain), 0, "$label equal value"];
+            yield [NumericComparator::isIntegral($input), true, "$label integral"];
+            yield [NumericComparator::isEven($input), $value % 2 === 0, "$label even"];
+            yield [NumericComparator::isOdd($input), $value % 2 !== 0, "$label odd"];
+            yield [NumericComparator::isMultipleOf($input, 3), $value % 3 === 0, "$label multiple of three"];
+            if ($value !== 0) {
+                yield [NumericComparator::isMultipleOf($input, $plain), true, "$label explicit dividend"];
+                yield [NumericComparator::isMultipleOf($plain, $input), true, "$label explicit divisor"];
+            }
+        }
+    }
+
+    // Zero exponents cannot turn a nonintegral coefficient into an integer.
+    foreach (['1.25', '-0.125'] as $plain) {
+        foreach (['e0', 'e+000', 'E-000'] as $suffix) {
+            $input = $plain . $suffix;
+            yield [NumericComparator::compareDecimal($plain, $input), 0, "fraction/$input equal"];
+            yield [NumericComparator::isIntegral($input), false, "fraction/$input nonintegral"];
+            yield [NumberParser::tryParseInt($input), null, "fraction/$input rejected"];
+            yield [NumericComparator::isMultipleOf($input, $plain), true, "fraction/$input explicit dividend"];
+            yield [NumericComparator::isMultipleOf($plain, $input), true, "fraction/$input explicit divisor"];
+        }
+    }
+}

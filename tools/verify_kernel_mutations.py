@@ -15,7 +15,13 @@ from replay_native32_mutations import classify_result, validate_replay_count
 ROOT = Path(__file__).resolve().parents[1]
 DYADIC = 'src/Internal/DyadicArithmetic.php'
 DECIMAL = 'src/Internal/UnsignedDecimal.php'
+COMPARATOR = 'src/Internal/NumericValueComparator.php'
+ZERO_EXPONENT = "if ($magnitude === '') {\n            return [0, '0'];"
 FAULTS = (
+    (COMPARATOR, 'negative signed zero exponent', ZERO_EXPONENT,
+     ZERO_EXPONENT.replace("[0, '0']", "[-1, '0']")),
+    (COMPARATOR, 'positive signed zero exponent', ZERO_EXPONENT,
+     ZERO_EXPONENT.replace("[0, '0']", "[1, '0']")),
     (DYADIC, 'restoring root equality',
      'UnsignedBinary::compare($remainder, $trial) >= 0',
      'UnsignedBinary::compare($remainder, $trial) > 0'),

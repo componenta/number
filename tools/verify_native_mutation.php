@@ -8,12 +8,14 @@ require __DIR__.'/bootstrap.php';
 require __DIR__.'/../tests/Support/UnsignedDecimalOracle.php';
 require_once __DIR__.'/../tests/Support/DyadicOracle.php';
 require_once __DIR__.'/../tests/Support/DyadicBoundaryOracle.php';
+require_once __DIR__.'/../tests/Support/DecimalRepresentationOracle.php';
 
 use function Componenta\Number\Tests\Support\binaryProductCases;
 use function Componenta\Number\Tests\Support\dyadicBoundaryCases;
 use function Componenta\Number\Tests\Support\dyadicOracleCases;
 use function Componenta\Number\Tests\Support\dyadicZeroCases;
 use function Componenta\Number\Tests\Support\unsignedDecimalCases;
+use function Componenta\Number\Tests\Support\explicitZeroExponentCases;
 
 function nativeMutationCases(string $path): \Generator
 {
@@ -34,6 +36,8 @@ function nativeMutationCases(string $path): \Generator
         foreach (['ratio', 'rootBound', 'root', 'rootEstimate', 'rootSeed'] as $group) {
             yield from dyadicBoundaryCases($group);
         }
+    } elseif ($path === 'src/Internal/NumericValueComparator.php') {
+        yield from explicitZeroExponentCases();
     } else {
         throw new \LogicException('Unsupported mutation replay path.');
     }
@@ -56,6 +60,7 @@ $class = match ($path) {
     'src/Internal/UnsignedDecimal.php' => \Componenta\Number\Internal\UnsignedDecimal::class,
     'src/Internal/UnsignedBinary.php' => \Componenta\Number\Internal\UnsignedBinary::class,
     'src/Internal/DyadicArithmetic.php' => \Componenta\Number\Internal\DyadicArithmetic::class,
+    'src/Internal/NumericValueComparator.php' => \Componenta\Number\Internal\NumericValueComparator::class,
     default => null,
 };
 $expectedFile = $argv[2] ?? dirname(__DIR__) . '/' . $path;
