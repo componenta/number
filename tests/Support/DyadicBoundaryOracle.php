@@ -46,6 +46,7 @@ function dyadicBoundaryCases(string $group): \Generator
                 yield [roundedBits(D::quotient($a, $b)), $expected, "$label/$description"];
                 break;
             case 'rootBound':
+            case 'rootSeed':
                 [$a, $precision, $upward, $expected] = $row;
                 yield [D::rootBound($a, $precision, $upward), $expected, "$label/$precision"];
                 break;

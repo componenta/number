@@ -36,6 +36,54 @@ function rootEstimateVectors(){
     return rows;
 }
 
+function rootSeedVectors(){
+    // Calculate the expected directed root by exact integer binary
+    // search. Near-square prefixes can round upward in a native sqrt;
+    // their remaining digits must still participate in the final bound.
+    const rows=[],seen=new Set();
+    function append(n,e,p){
+        const bits=n.toString(2);
+        if(n<=0n||bits.length>p)return;
+        const key=[bits,e,p].join(':');
+        if(seen.has(key))return;
+        seen.add(key);
+        const scale=Math.floor((bits.length-1+e)/2)-p+1;
+        const shift=e-2*scale;
+        if(shift<0)throw Error('negative shift');
+        const r=n<<BigInt(shift);
+        let lo=0n,hi=1n<<BigInt(p+1);
+        while(hi-lo>1n){
+            const mid=(lo+hi)/2n;
+            if(mid*mid<=r)lo=mid;else hi=mid;
+        }
+        for(const up of [false,true]){
+            const q=lo+(up&&lo*lo!==r?1n:0n);
+            const b=q.toString(2),t=b.replace(/0+$/,'');
+            rows.push([[1,bits,e],p,up,[1,t,scale+b.length-t.length]]);
+        }
+    }
+    for(const width of [15,31]){
+        const edge=1n<<BigInt(width);
+        for(const q of [edge-1n,edge-2n,edge/2n+1n,edge]){
+            for(const delta of [-1n,0n,1n]){
+                const n=q*q+delta;
+                const len=n.toString(2).length;
+                for(const e of [-1,0,1])append(n,e,len);
+                append((n<<17n)|1n,0,128);
+                append((n<<18n)|((1n<<18n)-1n),1,128);
+            }
+        }
+        // Entire radicand fits one native seed, including both sides
+        // of a change in the radicand's even padded length.
+        for(const p of [width-1,width,width+1]){
+            for(const n of [1n,3n,(1n<<BigInt(p))-1n]){
+                append(n,0,p);append(n,-1,p);
+            }
+        }
+    }
+    return rows;
+}
+
 function generateDyadicBoundaryOracle(){
     // The expected coefficients are obtained by exact quotient/remainder
     // and integer root arithmetic, independent of PHP native casts,
@@ -155,7 +203,7 @@ function generateDyadicBoundaryOracle(){
             }
         }
     }
-    return {ratio,rootBound,root,rootEstimate:rootEstimateVectors()};
+    return {ratio,rootBound,root,rootEstimate:rootEstimateVectors(),rootSeed:rootSeedVectors()};
 }
 
 writeFileSync(fileURLToPath(new URL('../tests/Fixtures/dyadic-boundary-oracle.json', import.meta.url)), JSON.stringify(generateDyadicBoundaryOracle()) + '\n');

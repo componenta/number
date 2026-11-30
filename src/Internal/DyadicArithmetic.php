@@ -155,8 +155,22 @@ final class DyadicArithmetic
         // Restoring integer square root, consuming two binary digits
         // per iteration. If q is the partial root, the trial increment
         // for the next root bit is (2q+1)^2 - (2q)^2 = 4q+1.
-        $remainder = $root = '0';
-        for ($i = 0, $length = strlen($bits); $i < $length; $i += 2) {
+        // Seed the restoring algorithm with the largest even-length
+        // prefix fitting a positive native integer. Verify the native
+        // square-root estimate with exact integer products before use.
+        $length = strlen($bits);
+        $prefixLength = min($length, PHP_INT_SIZE * 8 - 2);
+        $prefix = (int) bindec(substr($bits, 0, $prefixLength));
+        $seed = (int) sqrt((float) $prefix);
+        while ($seed * $seed > $prefix) {
+            --$seed;
+        }
+        while (($seed + 1) * ($seed + 1) <= $prefix) {
+            ++$seed;
+        }
+        $root = decbin($seed);
+        $remainder = decbin($prefix - $seed * $seed);
+        for ($i = $prefixLength; $i < $length; $i += 2) {
             $remainder = UnsignedBinary::trim($remainder . substr($bits, $i, 2));
             $trial = UnsignedBinary::trim($root . '01');
             $root = UnsignedBinary::trim($root . '0');
