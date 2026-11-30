@@ -3,6 +3,44 @@
 import {writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
+function correctionCases(){
+    // Construct a prefix one less than a multiple of a normalized
+    // divisor with at least three limbs. Its truncated leading digits
+    // can overestimate the true quotient by one. Appending a complete
+    // divisor-width suffix makes an exact multiple, so skipping the
+    // add-back may turn a mathematically true result into false.
+    const rows=[],seen=new Set();
+    function add(n,d){
+        const key=String(n)+":"+String(d);
+        if(seen.has(key))return;
+        seen.add(key);
+        rows.push([String(n),String(d),n%d===0n]);
+    }
+    for(const base of [10000n,1000000000n]){
+        for(const length of [3,4,6,9]){
+            const scale=base**BigInt(length-1),suffix=base**BigInt(length);
+            const divisors=[base/2n*scale+1n,(base/2n+1n)*scale+(base-1n)*base+1n,(base-1n)*scale+scale-1n];
+            for(const d of divisors)for(const q of [1n,base/2n-1n,base-2n]){
+                const prefix=(q+1n)*d-1n;
+                const extended=prefix*suffix;
+                const exact=extended+(d-extended%d)%d;
+                for(const n of [prefix,exact-1n,exact,exact+1n])add(n,d);
+            }
+        }
+    }
+    // Maximum default public operand length; sparse coefficients and
+    // long carry/borrow chains are independently evaluated by BigInt.
+    for(const [d,q] of [
+        [10n**2048n-17n,10n**2048n-1n],
+        [10n**2047n+10n**1024n+97n,10n**2048n-1n],
+        [10n**2048n-1n,10n**2047n+10n**1024n+1n],
+    ]){
+        const n=d*q;
+        add(n-1n,d);add(n,d);add(n+1n,d);
+    }
+    return rows;
+}
+
 function decimalIntegerOracle(){
     const out={arithmetic:[],factors:[],division:[],products:[]};
     let state=0x79d2bc11;
@@ -62,6 +100,7 @@ function decimalIntegerOracle(){
         return rows;
     }
     out.products=products(out.arithmetic);
+    out.correction=correctionCases();
     return out;
 }
 

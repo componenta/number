@@ -38,6 +38,7 @@ function unsignedDecimalCases(string $group): \Generator
                 yield [D::factorOut($value, $factor, $limit), [$count, $quotient], $label];
                 break;
             case 'division':
+            case 'correction':
                 [$numerator, $denominator, $expected] = $row;
                 yield [D::isDivisible($numerator, $denominator), $expected, $label];
                 break;

@@ -29,3 +29,9 @@ it('multiplies complete decimal coefficients exactly across both limb widths', f
         expect($actual)->toBe($expected, $label);
     }
 });
+
+it('preserves exact divisibility after correcting an overestimated quotient digit and long carry chains', function (): void {
+    foreach (unsignedDecimalCases('correction') as [$actual, $expected, $label]) {
+        expect($actual)->toBe($expected, $label);
+    }
+});

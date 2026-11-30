@@ -147,14 +147,7 @@ final class UnsignedDecimal
                 continue;
             }
 
-            $product = self::multiplyLimbsBySmallFixed($divisor, $quotient, $base);
-
-            while (self::compareLimbSegment($dividend, $offset, $product) < 0) {
-                $quotient--;
-                $product = self::multiplyLimbsBySmallFixed($divisor, $quotient, $base);
-            }
-
-            self::subtractLimbSegment($dividend, $offset, $product, $base);
+            self::subtractQuotientDigit($dividend, $offset, $divisor, $quotient, $base);
         }
 
         for ($i = count($dividend) - $divisorLength; $i < count($dividend); $i++) {
@@ -336,63 +329,40 @@ final class UnsignedDecimal
     }
 
     /**
-     * @param list<int> $limbs
-     * @return list<int>
+     * Subtract the estimated quotient digit in place. Normalization and
+     * the leading two divisor limbs ensure that the estimate is exact
+     * or at most one too large. A borrow out of the segment therefore
+     * requires adding the divisor back exactly once (Algorithm D).
+     *
+     * @param list<int> $dividend
+     * @param list<int> $divisor
      */
-    private static function multiplyLimbsBySmallFixed(array $limbs, int $multiplier, int $base): array
+    private static function subtractQuotientDigit(array &$dividend, int $offset, array $divisor, int $quotient, int $base): void
     {
-        $result = array_fill(0, count($limbs) + 1, 0);
         $carry = 0;
-
-        for ($i = count($limbs) - 1; $i >= 0; $i--) {
-            $product = ($limbs[$i] * $multiplier) + $carry;
-            $result[$i + 1] = $product % $base;
+        $length = count($divisor);
+        for ($i = $length - 1; $i >= 0; --$i) {
+            $index = $offset + $i + 1;
+            $product = $quotient * $divisor[$i] + $carry;
             $carry = intdiv($product, $base);
-        }
-
-        $result[0] = $carry;
-
-        // All writes are inside the preallocated contiguous array.
-        /** @var list<int> $result */
-        return $result;
-    }
-
-    /**
-     * @param array<int, int> $value Contiguous at the inspected segment.
-     * @param list<int> $other
-     * @return -1|0|1
-     */
-    private static function compareLimbSegment(array $value, int $offset, array $other): int
-    {
-        foreach ($other as $i => $limb) {
-            if ($value[$offset + $i] !== $limb) {
-                return $value[$offset + $i] <=> $limb;
-            }
-        }
-
-        return 0;
-    }
-
-    /**
-     * @param array<int, int> $value Contiguous at the updated segment.
-     * @param list<int> $subtrahend
-     */
-    private static function subtractLimbSegment(array &$value, int $offset, array $subtrahend, int $base): void
-    {
-        $borrow = 0;
-
-        for ($i = count($subtrahend) - 1; $i >= 0; $i--) {
-            $index = $offset + $i;
-            $difference = $value[$index] - $subtrahend[$i] - $borrow;
-
+            $difference = $dividend[$index] - ($product % $base);
             if ($difference < 0) {
                 $difference += $base;
-                $borrow = 1;
-            } else {
-                $borrow = 0;
+                ++$carry;
             }
-
-            $value[$index] = $difference;
+            $dividend[$index] = $difference;
         }
+        $leading = $dividend[$offset] - $carry;
+        if ($leading < 0) {
+            $carry = 0;
+            for ($i = $length - 1; $i >= 0; --$i) {
+                $index = $offset + $i + 1;
+                $sum = $dividend[$index] + $divisor[$i] + $carry;
+                $carry = (int) ($sum >= $base);
+                $dividend[$index] = $sum - $carry * $base;
+            }
+            $leading += $carry;
+        }
+        $dividend[$offset] = $leading;
     }
 }
