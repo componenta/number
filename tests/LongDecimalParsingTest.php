@@ -55,7 +55,7 @@ it('preserves signed zero and distinguishes malformed long strings from unrepres
 it('uses the same floating conversion for equivalent divisors regardless of decimal spelling', function (): void {
     $long = '1' . str_repeat('0', 20000) . 'e-20000';
     $value = 1.0 + PHP_FLOAT_EPSILON;
-    $divisor = new Divisor($long);
+    $divisor = new Divisor($long, maxInputLength: null);
     expect($divisor->matches(3))->toBeTrue()
         ->and($divisor->matches($value))->toBeFalse()
         ->and($divisor->matchesApproximately($value))->toBeTrue()

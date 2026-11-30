@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Number;
 
 use Componenta\Number\Exception\InvalidNumberException;
+use Componenta\Number\Exception\NumberResourceLimitException;
 use Componenta\Number\Internal\IntegerParity;
 use Componenta\Number\Internal\NumericValueComparator;
 
@@ -115,9 +116,12 @@ final class NumericComparator
         return IntegerParity::of($value) === 1;
     }
 
-    /** @throws InvalidNumberException */
-    public static function isMultipleOf(mixed $value, int|float|string $divisor): bool
-    {
-        return (new Divisor($divisor))->matches($value);
+    /** @throws InvalidNumberException|NumberResourceLimitException */
+    public static function isMultipleOf(
+        mixed $value,
+        int|float|string $divisor,
+        ?int $maxInputLength = Divisor::DEFAULT_MAX_INPUT_LENGTH,
+    ): bool {
+        return (new Divisor($divisor, $maxInputLength))->matches($value);
     }
 }

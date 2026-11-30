@@ -62,12 +62,14 @@ ASCII decimal digits, optional sign, optional decimal point and scientific notat
 | `isNumeric(mixed $value): bool` | Valid finite decimal value, regardless of native representability. |
 | `isIntegral(mixed $value): bool` | Mathematical integer, regardless of native representability. |
 | `isEven(mixed $value): bool`, `isOdd(mixed $value): bool` | Integral parity; false for invalid or fractional values. |
-| `isMultipleOf(mixed $value, int\|float\|string $divisor): bool` | Exact decimal divisibility; invalid or zero divisor throws. |
-| `Divisor::__construct(int\|float\|string $divisor)` | Validates and retains a nonzero decimal divisor for repeated checks. |
+| `isMultipleOf(mixed $value, int\|float\|string $divisor, ?int $maxInputLength = Divisor::DEFAULT_MAX_INPUT_LENGTH): bool` | Exact decimal divisibility with a configurable string-byte limit; invalid/zero divisor or exceeded limit throws. |
+| `Divisor::__construct(int\|float\|string $divisor, ?int $maxInputLength = Divisor::DEFAULT_MAX_INPUT_LENGTH)` | Retains a nonzero decimal divisor and input-length budget for repeated checks. |
 | `Divisor::matches(mixed $value): bool` | Exact decimal divisibility. |
 | `Divisor::matchesApproximately(mixed $value): bool` | Exact decimal match first, then strictly bounded binary64 quotient tolerance; never relaxes string/integer inputs. |
 
 Decimal comparisons, NumericRange, and divisibility interpret finite floats using their shortest round-trip decimal representation. This is intentional decimal validation semantics, not the order of actual represented native numbers. Integrality and parity of actual floats instead use the represented binary64 value, not its rounded decimal text. Decimal strings are compared without converting through floats, including very large exponents. Decimal comparisons involving two finite native floats use their equivalent native ordering; mixed decimal comparisons retain the decimal path. Use compareNative (or Number::compareTo/equals) for arithmetic-consistent native ordering. Consequently `0.3` and `'0.3'` compare equal, but the computed float `0.1 + 0.2` is not necessarily exactly equal to either. No ambient locale or PHP precision configuration is modified.
+
+Divisibility can require quadratic work for long decimal coefficients (factorization and long division). The default limit is 4096 bytes **per original string operand**, including exponent and whitespace, checked before normalization. Native ints/floats do not consume the string budget. A positive custom limit is supported; explicitly pass null only for trusted, unlimited inputs. Exceeding the limit raises NumberResourceLimitException, not false or an approximation. Both matches and matchesApproximately enforce it. The limit is serialized with the divisor. For example, `new Divisor('0.125', maxInputLength: 256)` rejects a candidate longer than 256 bytes. This is a coarse input bound, not a wall-clock timeout; applications should still impose request-level resource limits.
 
 Approximate divisibility is a separate, explicitly numerical predicate. After an unsuccessful exact decimal check, it accepts only a finite native float and a divisor whose shortest decimal representation survives conversion to float unchanged. Let `q` be the absolute exact quotient of those represented binary64 operands. Acceptance requires `0 < q <= 2^53`, a positive integer `n`, and `abs(q - n) <= min(1e-9, 8 * PHP_FLOAT_EPSILON * max(1, q))`. Constants are their represented binary64 values. Rounded division selects a candidate; exact bounded arithmetic makes the decision. A rounded integral quotient or equality with a rounded reconstructed product is not sufficient. This intentionally tightens the former Filter-style approximate shortcut at large magnitudes. `matches()` and `isMultipleOf()` retain their exact decimal semantics.
 
@@ -121,7 +123,7 @@ Catch `Componenta\Number\Exception\NumberExceptionInterface` for library-defined
 
 PHP object serialization of Number, Divisor, NumericRange and NumericSequence preserves the exact binary64 representation of floating-point fields, even when serialize_precision is reduced; native integers and strings retain their types. The serialized layout is internal, and earlier native-scalar payloads are still accepted. Constructors revalidate restored values and cached arithmetic state is never trusted. Do not deserialize untrusted PHP objects.
 
-The Internal namespace is not public API. Input sizes and sequence length are deliberately not restricted by an application-specific maximum; callers handling untrusted inputs should impose their own resource limits.
+The Internal namespace is not public API. Divisibility has a configurable input-length bound (see Divisor). Other input sizes and sequence lengths are not restricted by an application-specific maximum; callers handling untrusted inputs should impose their own resource limits.
 
 ### Development
 
