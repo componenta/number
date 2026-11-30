@@ -1,0 +1,59 @@
+<?php
+
+declare(strict_types=1);
+
+use Componenta\Number\NumericSequence as S;
+use Componenta\Number\Exception\NumberDomainException;
+
+it('rounds each float progression term from the original represented operands without accumulating output error', function (float $start, float $end, float $step, array $expected): void {
+    // Expected bit patterns from independent Python Fraction:
+    // float(Fraction(start) + i * Fraction(step)), not repeated float add.
+    $sequence = S::floats($start, $end, $step);
+    $bits = static fn (float $value): string => bin2hex(pack('E', $value));
+    expect(array_map($bits, iterator_to_array($sequence)))->toBe($expected)
+        ->and(array_map($bits, iterator_to_array($sequence)))->toBe($expected);
+})->with([
+    [0.0, 1.0, 0.1, [
+        '0000000000000000','3fb999999999999a','3fc999999999999a','3fd3333333333334',
+        '3fd999999999999a','3fe0000000000000','3fe3333333333334','3fe6666666666667',
+        '3fe999999999999a','3feccccccccccccd','3ff0000000000000',
+    ]],
+    [1.0, 0.0, -0.1, [
+        '3ff0000000000000','3feccccccccccccd','3fe999999999999a','3fe6666666666666',
+        '3fe3333333333333','3fe0000000000000','3fd9999999999999','3fd3333333333332',
+        '3fc9999999999998','3fb9999999999996',
+    ]],
+    [-1.0, 0.0, 0.1, [
+        'bff0000000000000','bfeccccccccccccd','bfe999999999999a','bfe6666666666666',
+        'bfe3333333333333','bfe0000000000000','bfd9999999999999','bfd3333333333332',
+        'bfc9999999999998','bfb9999999999996',
+    ]],
+    [-0.3, 0.3, 0.1, [
+        'bfd3333333333333','bfc9999999999999','bfb9999999999998','3c80000000000000',
+        '3fb999999999999c','3fc999999999999b',
+    ]],
+]);
+
+it('does not insert a decimal endpoint when the represented progression crosses it', function (): void {
+    expect(iterator_to_array(S::floats(0.0, 0.3, 0.1)))->toBe([0.0, 0.1, 0.2])
+        ->and(iterator_to_array(S::floats(0.0, 0.31, 0.1)))->toBe([0.0, 0.1, 0.2, 0.30000000000000004]);
+});
+
+it('preserves finite terms even when an indexed multiplication alone would overflow', function (): void {
+    $max = PHP_FLOAT_MAX;
+    expect(iterator_to_array(S::floats(-$max, $max, $max)))->toBe([-$max, 0.0, $max])
+        ->and(iterator_to_array(S::floats($max, -$max, -$max)))->toBe([$max, 0.0, -$max])
+        ->and(iterator_to_array(S::floats(0.0, 3*5e-324, 5e-324)))->toBe([0.0, 5e-324, 2*5e-324, 3*5e-324])
+        ->and(bin2hex(pack('E', iterator_to_array(S::floats(-0.0, 0.0, 1.0))[0])))->toBe('8000000000000000');
+});
+
+it('remains lazy and raises the domain exception at the first nonadvancing rounded term', function (): void {
+    $sequence = S::floats(1.0, 2.0, 2.0 ** -54);
+    $iterator = $sequence->getIterator();
+    expect($iterator->current())->toBe(1.0)
+        ->and(fn () => $iterator->next())->toThrow(NumberDomainException::class);
+    $ascending = S::floats(0.0, PHP_FLOAT_MAX, 0.1)->getIterator();
+    expect($ascending->current())->toBe(0.0);
+    $ascending->next();
+    expect($ascending->current())->toBe(0.1);
+});

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\Number\Internal;
 
+use Componenta\Number\Exception\NumberDomainException;
+
 /**
  * Bounded binary64 arithmetic for sensitive floating-point boundaries.
  *
@@ -19,6 +21,41 @@ namespace Componenta\Number\Internal;
 final class Binary64Arithmetic
 {
     private function __construct() {}
+
+    /**
+     * Round each term of start + i*step from an exact dyadic accumulator.
+     * The previous rounded term is never fed back into the progression.
+     * Only finite, validated, direction-compatible operands reach here.
+     * @return \Generator<int, float>
+     * @throws NumberDomainException
+     */
+    public static function floatingSequence(float $start, float $end, float $step): \Generator
+    {
+        $state = self::decompose($start);
+        $increment = self::decompose($step);
+        $value = $start;
+        $ascending = $step > 0.0;
+
+        while ($ascending ? $value <= $end : $value >= $end) {
+            yield $value;
+            if ($value === $end) {
+                return;
+            }
+
+            // Retain the exact sum, including low bits below the output ULP.
+            // Its width stays bounded by the binary64 exponent range while
+            // yielded values are finite; no native index can overflow.
+            $state = self::sum([$state, $increment]);
+            $next = self::quotient($state, [1, '1', 0]);
+            if (!is_finite($next)) {
+                return;
+            }
+            if ($next === $value) {
+                throw new NumberDomainException('Float step no longer advances the sequence.');
+            }
+            $value = $next;
+        }
+    }
 
     /** Whether native integer-to-binary64 conversion would discard bits. */
     public static function losesIntegerPrecision(int|float $value): bool

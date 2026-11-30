@@ -6,12 +6,14 @@ namespace Componenta\Number;
 
 use Componenta\Number\Exception\InvalidNumberException;
 use Componenta\Number\Internal\NumericEncoding;
+use Componenta\Number\Internal\Binary64Arithmetic;
 use Componenta\Number\Exception\NumberDomainException;
 use Componenta\Number\Exception\NumberOverflowException;
 
 /**
  * Lazy finite arithmetic progression with inclusive endpoint if reached.
- * Each iterator owns its traversal state. Float mode uses repeated binary64 addition.
+ * Each iterator owns its traversal state. Float mode rounds each term
+ * of the exact represented progression independently.
  * @implements \IteratorAggregate<int, int|float>
  */
 final readonly class NumericSequence implements \IteratorAggregate
@@ -43,30 +45,27 @@ final readonly class NumericSequence implements \IteratorAggregate
      * @throws NumberDomainException If a floating-point step ceases to advance before the endpoint. */
     public function getIterator(): \Generator
     {
+        if (is_float($this->start)) {
+            // Both factories and deserialization enforce homogeneous types.
+            yield from Binary64Arithmetic::floatingSequence($this->start, (float) $this->end, (float) $this->step);
+            return;
+        }
+
         $value = $this->start;
-        $ascending = $this->step > 0;
-        while ($ascending ? $value <= $this->end : $value >= $this->end) {
+        $end = (int) $this->end;
+        $step = (int) $this->step;
+        $ascending = $step > 0;
+        while ($ascending ? $value <= $end : $value >= $end) {
             yield $value;
-            if ($value === $this->end) {
+            if ($value === $end) {
                 return;
             }
-            if (is_int($value) && is_int($this->step)) {
-                try {
-                    $next = IntegerMath::checkedAdd($value, $this->step);
-                } catch (NumberOverflowException) {
-                    // An overflowing step has crossed the finite native endpoint.
-                    return;
-                }
-            } else {
-                $next = $value + $this->step;
-                if (!is_finite($next)) {
-                    return;
-                }
-                if ($next === $value) {
-                    throw new NumberDomainException('Float step no longer advances the sequence.');
-                }
+            try {
+                $value = IntegerMath::checkedAdd($value, $step);
+            } catch (NumberOverflowException) {
+                // An overflowing step has crossed the finite native endpoint.
+                return;
             }
-            $value = $next;
         }
     }
 
