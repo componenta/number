@@ -157,6 +157,7 @@ jobs:
     concurrency:
       group: number-mutation-${{ github.ref }}-shard-${{ matrix.shard }}
       cancel-in-progress: false
+      queue: max
     timeout-minutes: 45
     strategy:
       fail-fast: false
