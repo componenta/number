@@ -63,3 +63,27 @@ it('uses the same floating conversion for equivalent divisors regardless of deci
         ->and($divisor->matchesApproximately('1.0000000000000002'))->toBeFalse()
         ->and((new Divisor('1e' . str_repeat('9', 1025)))->matchesApproximately($value))->toBeFalse();
 });
+
+it('accepts long compensated finite boundary decimals and rejects true rounding overflow or underflow', function (): void {
+    $zeros = str_repeat('0', 1100);
+    foreach ([
+        ['1.7976931348623157' . $zeros . 'e308', '7fefffffffffffff'],
+        ['1.7976931348623158' . $zeros . 'e308', '7fefffffffffffff'],
+        ['-1.7976931348623157' . $zeros . 'e308', 'ffefffffffffffff'],
+        ['5' . $zeros . 'e-1424', '0000000000000001'],
+        ['-5' . $zeros . 'e-1424', '8000000000000001'],
+        ['2.4703282292062328' . $zeros . 'e-324', '0000000000000001'],
+        ['-2.4703282292062328' . $zeros . 'e-324', '8000000000000001'],
+    ] as [$input, $bits]) {
+        expect(bin2hex(pack('E', P::parseFloat($input))))->toBe($bits)
+            ->and(bin2hex(pack('E', P::tryParseFloat($input))))->toBe($bits);
+    }
+    foreach ([
+        '1.7976931348623159' . $zeros . 'e308',
+        '2.4703282292062327' . $zeros . 'e-324',
+        '-2.4703282292062327' . $zeros . 'e-324',
+    ] as $input) {
+        expect(fn () => P::parseFloat($input))->toThrow(NumberOverflowException::class)
+            ->and(P::tryParseFloat($input))->toBeNull();
+    }
+});

@@ -28,6 +28,7 @@ jobs:
       - run: find src tests tools benchmarks -name '*.php' -print0 | xargs -0 -n1 php -l
       - run: php tools/verify.php
       - run: php tools/verify_mixed.php
+      - run: php tools/verify_binary64_basic.php
       - run: php -d serialize_precision=3 tools/verify.php
       - run: php -d disable_functions=ini_get,ini_set tools/verify.php
       - run: php tools/verify_precision.php 2000
@@ -47,6 +48,7 @@ jobs:
       - run: node tools/generate_numeric_oracle.mjs && git diff --exit-code -- tests/Fixtures/extended-numeric-oracle.json
       - run: node tools/generate_divisibility_oracle.mjs && git diff --exit-code -- tests/Fixtures/divisibility-limbs-oracle.json
       - run: node tools/generate_boundary_oracle.mjs && git diff --exit-code -- tests/Fixtures/native-boundary-oracle.json
+      - run: node tools/generate_binary64_basic_oracle.mjs && git diff --exit-code -- tests/Fixtures/binary64-basic-oracle.json
       - run: node tools/generate_native_contract_oracle.mjs && git diff --exit-code -- tests/Fixtures/native-contract-oracle.json
       - run: node tools/generate_mixed_oracle.mjs && git diff --exit-code -- tests/Fixtures/mixed-arithmetic-oracle.json
       - run: composer validate --strict
@@ -161,6 +163,7 @@ jobs:
           php -r 'if (PHP_INT_SIZE !== 4) { throw new RuntimeException("Expected actual 32-bit PHP"); } echo PHP_VERSION," (",PHP_INT_SIZE*8,"-bit)",PHP_EOL;'
           php tools/verify.php
           php tools/verify_mixed.php
+          php tools/verify_binary64_basic.php
           php -d serialize_precision=3 tools/verify.php
           php -d disable_functions=ini_get,ini_set tools/verify.php
           php tools/verify_precision.php 2000

@@ -101,3 +101,9 @@ it('rounds to a representable power of ten larger than the operand', function ()
         ->and(M::round(0,PHP_INT_MIN,RoundingMode::AwayFromZero))->toBe(0)
         ->and(fn () => M::round(1,-$places-1,RoundingMode::AwayFromZero))->toThrow(NumberOverflowException::class);
 });
+
+it('keeps exact native integer values when the default rounding precision is omitted', function (): void {
+    foreach ([15, -15, 123, -123, PHP_INT_MAX, PHP_INT_MIN] as $value) {
+        expect(\Componenta\Number\IntegerMath::round($value))->toBe($value);
+    }
+});
