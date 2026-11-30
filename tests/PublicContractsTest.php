@@ -26,9 +26,10 @@ it('exposes strict parser variants and rejects malformed signed grammar', functi
         ->and(P::parseInt((float)PHP_INT_MIN))->toBe(PHP_INT_MIN)
         ->and(P::tryParseInt(INF))->toBeNull()
         ->and(P::parseInt('  +42.000e0 '))->toBe(42)
-        ->and(P::parseFloat('.0'))->toBe(0.0)
+        ->and(pack('E', P::parseFloat('.0')))->toBe(pack('E', 0.0))
         ->and(P::parse('2.'))->toBe(2.0)
-        ->and(P::parse('0E1000000000'))->toBe(0.0);
+        ->and(P::parse('0E1000000000'))->toBe(0.0)
+        ->and(pack('E', P::parse('0E1000000000')))->toBe(pack('E', 0.0));
     foreach (['+', '-', '+.', '-.', '1e+', '1e-', '1..0', '1e+2x', '1 2', "4\0", "\0".'42'] as $bad) {
         expect(P::tryParse($bad))->toBeNull()
             ->and(C::isNumeric($bad))->toBeFalse();
@@ -116,7 +117,7 @@ it('rejects invalid mathematical domains through the common exception contract',
     expect(I::abs(-4))->toBe(4)
         ->and(I::abs(4))->toBe(4)
         ->and(I::checkedPower(2,0))->toBe(1)
-        ->and(F::cbrt(0.0))->toBe(0.0)
+        ->and(pack('E', F::cbrt(0.0)))->toBe(pack('E', 0.0))
         ->and(F::cbrt(8.0))->toBe(2.0)
         ->and(F::isApproximatelyEqual(1,1,0,0))->toBeTrue()
         ->and(F::isApproximatelyEqual(1.0,1.5,0.5,0))->toBeTrue()

@@ -32,7 +32,7 @@ it('distinguishes native overflow from invalid syntax', function (): void {
     expect(fn () => P::parse((string)PHP_INT_MAX.'0'))->toThrow(NumberOverflowException::class)
         ->and(fn () => P::parseFloat('1e10000'))->toThrow(NumberOverflowException::class)
         ->and(fn () => P::parseFloat('1e-10000'))->toThrow(NumberOverflowException::class)
-        ->and(P::parseFloat('0e-10000'))->toBe(0.0)
+        ->and(pack('E', P::parseFloat('0e-10000')))->toBe(pack('E', 0.0))
         ->and(P::parseFloat('5e-324'))->toBeGreaterThan(0.0);
 });
 

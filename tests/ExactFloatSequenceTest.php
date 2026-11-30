@@ -53,7 +53,8 @@ it('remains lazy and raises the domain exception at the first nonadvancing round
     expect($iterator->current())->toBe(1.0)
         ->and(fn () => $iterator->next())->toThrow(NumberDomainException::class);
     $ascending = S::floats(0.0, PHP_FLOAT_MAX, 0.1)->getIterator();
-    expect($ascending->current())->toBe(0.0);
+    expect($ascending->current())->toBe(0.0)
+        ->and(pack('E', $ascending->current()))->toBe(pack('E', 0.0));
     $ascending->next();
     expect($ascending->current())->toBe(0.1);
 });
