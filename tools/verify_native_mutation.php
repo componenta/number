@@ -39,8 +39,15 @@ function nativeMutationCases(string $path): \Generator
     }
 }
 
-if (PHP_INT_SIZE !== 4) {
-    fwrite(STDERR, "Expected actual 32-bit PHP.\n");
+// The i386 replay retains its strict default. The independent
+// selected-fault verifier can also run the same contracts on 64-bit PHP.
+$width = 4;
+if (($argv[1] ?? '') === '--width=8') {
+    $width = 8;
+    array_splice($argv, 1, 1);
+}
+if (PHP_INT_SIZE !== $width) {
+    fwrite(STDERR, 'Expected actual ' . ($width * 8) . "-bit PHP.\n");
     exit(3);
 }
 

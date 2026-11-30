@@ -27,6 +27,10 @@ function dyadicZeroCases(): \Generator
     }
     yield [D::compareMagnitude($zero, $zero), 0, 'equal zero magnitudes'];
     yield [canonicalDyadic(D::product($zero, $zero)), $zero, 'zero squared'];
+    // The default denominator represents one, not a rescaling of the
+    // radicand. The exact square root of nine is three on every width.
+    yield [roundedBits(D::squareRoot([1, '1001', 0])), '4008000000000000', 'default unit denominator'];
+    yield [D::decompose(0), $zero, 'zero decomposition'];
 }
 
 /** @return \Generator<int, array{mixed, mixed, string}> */

@@ -32,6 +32,7 @@ jobs:
       - run: php tools/verify_binary64_basic.php
       - run: php tools/verify_dyadic.php
       - run: php tools/verify_dyadic_boundaries.php
+      - run: python3 tools/verify_kernel_mutations.py
       - run: php tools/verify_precision_invariants.php
       - run: timeout 15s php tools/verify_arithmetic_completion.php --verify-guard
       - run: python3 tools/verify_parser_mutations.py
@@ -294,6 +295,7 @@ jobs:
           php tools/verify_binary64_basic.php
           php tools/verify_dyadic.php
           php tools/verify_dyadic_boundaries.php
+          python3 tools/verify_kernel_mutations.py
           php tools/verify_precision_invariants.php
           php tools/verify_arithmetic_completion.php
           php tools/verify_long_decimal_boundaries.php
