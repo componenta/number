@@ -39,6 +39,7 @@ jobs:
       - run: php tools/verify_intervals.php
       - run: php tools/verify_float_rounding_oracle.php
       - run: php tools/verify_percentage_floor.php
+      - run: php tools/verify_percentage_zero.php
       - run: php tools/verify_native_power.php
       - run: php tools/verify_power_interval.php
       - run: php tools/verify_unsigned_decimal.php
@@ -303,6 +304,7 @@ jobs:
           php tools/verify_intervals.php
           php tools/verify_float_rounding_oracle.php
           php tools/verify_percentage_floor.php
+          php tools/verify_percentage_zero.php
           php tools/verify_native_power.php
           php tools/verify_power_interval.php
           php tools/verify_unsigned_decimal.php

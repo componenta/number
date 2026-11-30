@@ -16,8 +16,12 @@ ROOT = Path(__file__).resolve().parents[1]
 DYADIC = 'src/Internal/DyadicArithmetic.php'
 DECIMAL = 'src/Internal/UnsignedDecimal.php'
 COMPARATOR = 'src/Internal/NumericValueComparator.php'
+BINARY64 = 'src/Internal/Binary64Arithmetic.php'
 ZERO_EXPONENT = "if ($magnitude === '') {\n            return [0, '0'];"
 FAULTS = (
+    (BINARY64, 'zero percent loses its sign',
+     'if ($a == 0.0 || $b == 0.0) {',
+     'if ($a == 0.0 || $b == 1.0) {'),
     (COMPARATOR, 'negative signed zero exponent', ZERO_EXPONENT,
      ZERO_EXPONENT.replace("[0, '0']", "[-1, '0']")),
     (COMPARATOR, 'positive signed zero exponent', ZERO_EXPONENT,
