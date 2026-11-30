@@ -160,7 +160,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Verify mutation report tooling
-        run: python3 -m unittest discover -s tools -p test_mutation_report.py
+        run: python3 -m unittest discover -s tools -p 'test_*.py'
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4.28'

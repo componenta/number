@@ -51,6 +51,14 @@ foreach ($rows as $index => [$method, $encoded, $budget, $expected]) {
         $actual = is_int($result) ? ['i', (string) $result] : ['f', bin2hex(pack('E', $result))];
     } catch (NumberExceptionInterface $error) {
         $actual = ['e', (new ReflectionClass($error))->getShortName()];
+    } catch (ErrorException $error) {
+        // Report PHP diagnostics independently of mathematical mismatches.
+        // A non-mutated run must still fail on every such diagnostic.
+        fwrite(STDERR, 'NUMBER_AGGREGATE_DIAGNOSTIC ' . json_encode(
+            [$index, $method, $error->getSeverity(), $error->getFile(), $error->getLine(), $error->getMessage()],
+            JSON_THROW_ON_ERROR,
+        ) . PHP_EOL);
+        exit(2);
     }
     if ($actual !== $expected) {
         fwrite(STDERR, 'NUMBER_AGGREGATE_MISMATCH ' . json_encode(

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Require exact public-contract mismatches for selected aggregate faults.
+"""Require explicit public-contract failures for selected aggregate faults.
 
-This independent diagnostic does not change the Pest score or count
-crashes, warnings or timeouts as killed numerical mutants.
+Numerical mismatches and PHP 8.5 out-of-range cast warnings are reported
+separately. No warning, crash or timeout is counted as a numerical
+mismatch, and neither diagnostic changes the Pest score.
 """
 import hashlib
 import json
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -16,6 +18,12 @@ ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / 'src/NumericAggregate.php'
 ORACLE = ROOT / 'tools/verify_aggregate_oracle.php'
 MARKER = 'NUMBER_AGGREGATE_MISMATCH '
+DIAGNOSTIC = 'NUMBER_AGGREGATE_DIAGNOSTIC '
+CAST_WARNING_CASES = frozenset({
+    'included exclusive native upper bound',
+    'accepted float below native minimum',
+})
+CAST_SITE = '$native = IntegerMath::checkedAdd($native, (int) $number);'
 
 
 def run(rows, source=None):
@@ -27,6 +35,41 @@ def run(rows, source=None):
         command += [str(source), hashlib.sha256(source.read_bytes()).hexdigest()]
     return subprocess.run(command, input=json.dumps(rows), text=True, capture_output=True,
                           cwd=ROOT, timeout=30, check=False)
+
+
+def require_baseline(result, width, count):
+    pattern = rf'PHP \S+ \({width}-bit\): {count} independent aggregate checks passed\.\n'
+    if result.returncode != 0 or result.stderr or not re.fullmatch(pattern, result.stdout):
+        raise RuntimeError(f'Aggregate baseline failed: {result.stdout}\n{result.stderr}')
+
+
+def classify_fault(result, label, row, source):
+    """Accept only the expected typed mismatch or precisely located cast warning."""
+    lines = result.stderr.splitlines()
+    if not result.stdout and len(lines) == 1:
+        line = lines[0]
+        if result.returncode == 1 and line.startswith(MARKER):
+            row_index, method, actual, wanted = json.loads(line[len(MARKER):])
+            if (type(row_index) is int and row_index == 0 and method == row[0]
+                    and wanted == row[3] and actual != wanted and isinstance(actual, list)
+                    and len(actual) == 2 and actual[0] in ('i', 'f', 'e')
+                    and isinstance(actual[1], str) and actual[1]):
+                return 'numerical mismatch', f'{actual} != {wanted}'
+        if result.returncode == 2 and line.startswith(DIAGNOSTIC) and label in CAST_WARNING_CASES:
+            index, method, severity, file, lineno, message = json.loads(line[len(DIAGNOSTIC):])
+            source_lines = source.read_text(encoding='utf-8').splitlines()
+            # PHP 8.5 emits E_WARNING (2) for the out-of-range explicit
+            # cast. Require the exact mutant file and cast site; never
+            # treat a generic PHP diagnostic as evidence of this defect.
+            if (type(index) is int and index == 0 and method == row[0]
+                    and type(severity) is int and severity == 2 and file == str(source.resolve())
+                    and type(lineno) is int and 1 <= lineno <= len(source_lines)
+                    and source_lines[lineno-1].strip() == CAST_SITE
+                    and isinstance(message, str)
+                    and re.fullmatch(r'The float [-+]?[0-9]+(?:\.[0-9]+)?(?:[Ee][-+]?[0-9]+)? is not representable as an int, cast occurred', message)):
+                return 'out-of-range cast warning', message
+    raise RuntimeError(f'Expected an explicit contract failure for {label}:\n'
+                       f'exit={result.returncode}\n{result.stdout}\n{result.stderr}')
 
 
 def main():
@@ -81,8 +124,8 @@ def main():
             for _, _, _, method, values, budget in cases]
     original = TARGET.read_text(encoding='utf-8')
     baseline = run(rows)
-    if baseline.returncode != 0 or baseline.stderr:
-        raise RuntimeError(f'Unmodified aggregate baseline failed: {baseline.stdout}\n{baseline.stderr}')
+    require_baseline(baseline, width, len(rows))
+    counts = {'numerical mismatch': 0, 'out-of-range cast warning': 0}
     # The workspace-local directory remains visible inside the i386 CI wrapper.
     with tempfile.TemporaryDirectory(prefix='.number-aggregate-faults-', dir=ROOT) as temp:
         for index, (label, before, after, *_rest) in enumerate(cases):
@@ -91,18 +134,14 @@ def main():
             source = Path(temp) / f'fault-{index}.php'
             source.write_text(original.replace(before, after, 1), encoding='utf-8')
             result = run([rows[index]], source)
-            lines = result.stderr.splitlines()
-            if result.returncode != 1 or result.stdout or len(lines) != 1 or not lines[0].startswith(MARKER):
-                raise RuntimeError(f'Expected an explicit mismatch for {label}:\n'
-                                   f'exit={result.returncode}\n{result.stdout}\n{result.stderr}')
-            row_index, method, actual, wanted = json.loads(lines[0][len(MARKER):])
-            if row_index != 0 or method != rows[index][0] or wanted != rows[index][3] or actual == wanted:
-                raise RuntimeError(f'Invalid numerical mismatch for {label}: {lines[0]}')
-            print(f'Detected {label}: {actual} != {wanted}', flush=True)
+            kind, detail = classify_fault(result, label, rows[index], source)
+            counts[kind] += 1
+            print(f'Detected {label} ({kind}): {detail}', flush=True)
     restored = run(rows)
-    if restored.returncode != 0 or restored.stderr or restored.stdout != baseline.stdout:
-        raise RuntimeError(f'Restored aggregate baseline failed: {restored.stdout}\n{restored.stderr}')
-    print(f'{len(cases)} selected aggregate faults detected on {width}-bit PHP (separate from Pest score).')
+    require_baseline(restored, width, len(rows))
+    print(f'{len(cases)} selected aggregate faults detected on {width}-bit PHP (separate from Pest score): '
+          f'{counts["numerical mismatch"]} numerical mismatches, '
+          f'{counts["out-of-range cast warning"]} out-of-range cast warnings.')
 
 
 if __name__ == '__main__':
