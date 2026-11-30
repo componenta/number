@@ -81,6 +81,23 @@ function rootSeedVectors(){
             }
         }
     }
+    // An odd root with more than 31 bits cannot be fully contained in
+    // either native sqrt seed. For exact squares, the restoring
+    // algorithm must accept equality at its final nonzero root bit.
+    // The adjacent radicands distinguish an exact root from both
+    // directed rounding decisions, including carry across a limb.
+    for(const width of [16,32,33,53,63,64,127,255]){
+        const edge=1n<<BigInt(width);
+        for(const q of [edge-1n,edge+1n,edge+(edge>>2n)+1n]){
+            for(const delta of [-1n,0n,1n]){
+                const n=q*q+delta;
+                const len=n.toString(2).length;
+                for(const e of [-2,0,2])append(n,e,len);
+                append(n,-1074,len+7);
+                append(n,1024,len+7);
+            }
+        }
+    }
     return rows;
 }
 
