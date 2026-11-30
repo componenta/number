@@ -219,6 +219,38 @@ def boundary_vectors(width, samples):
     return rows
 
 
+def integral_sum_vectors(width, samples):
+    """Bracket native casts and exercise exact cancellation before later values."""
+    rng = random.Random(37651)
+    minimum, maximum = -(1 << (width - 1)), (1 << (width - 1)) - 1
+    upper = float(-minimum)
+    lower = float(minimum)
+    pool = [lower, upper, math.nextafter(lower, -math.inf),
+            math.nextafter(lower, math.inf), math.nextafter(upper, 0.0),
+            math.nextafter(upper, math.inf), 2*lower, 2*upper,
+            minimum, maximum, 0, -0.0, 0.0, -0.25, 0.25, -1.5, 1.5]
+    rows = []
+
+    def add(values):
+        encoded = [encode(x) for x in values]
+        for method in ('sum', 'average'):
+            rows.append([method, encoded, None, expected(method, values, None, width)])
+
+    for _ in range(samples):
+        values = [rng.choice([rng.randint(minimum, maximum), float(rng.randint(minimum, maximum)),
+                              float(rng.randint(-10000, 10000)), rng.choice(pool)])
+                  for _ in range(rng.randint(1, 25))]
+        add(values)
+        add(values[::-1])
+        # Both integer overflow and fractional promotion may cancel
+        # exactly. The next values must not reuse a stale accumulator.
+        prefix = rng.choice([[maximum, 1, minimum], [7, 0.125, -7, -0.125],
+                             [upper, minimum], [lower, maximum, 1]])
+        add(prefix + values)
+        add([*values, *prefix])
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--samples', type=int, default=2000)
@@ -235,7 +267,8 @@ def main():
     if width not in (32, 64):
         raise RuntimeError(f'Unsupported native integer width: {width}')
     rows = (vectors(width, args.samples) + long_vectors(width, args.long_samples)
-            + boundary_vectors(width, args.boundary_samples))
+            + boundary_vectors(width, args.boundary_samples)
+            + integral_sum_vectors(width, args.samples))
     subprocess.run(['php', str(Path(__file__).with_suffix('.php'))],
                    input=json.dumps(rows), text=True, check=True, timeout=180)
 

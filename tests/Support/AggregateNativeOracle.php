@@ -25,6 +25,8 @@ function aggregateNativeCases(): \Generator
     $overflow = ['e', 'NumberOverflowException'];
     $negativeZero = ['f', '8000000000000000'];
     $wideBoundary = ['f', '3ff0020000000001'];
+    $inside = -(float) $minimum - ($native64 ? 1024.0 : 1.0);
+    $below = (float) $minimum - ($native64 ? 2048.0 : 2.0 ** -21);
     $cases = [
         ['wide factor after pending at inclusive limit', 'product', [2049, $wide, 2.0 ** -11], 64, $wideBoundary],
         ['pending after wide factor at inclusive limit', 'product', [$wide, 2049, 2.0 ** -11], 64, $wideBoundary],
@@ -44,6 +46,30 @@ function aggregateNativeCases(): \Generator
         ['exact binary64 overflow midpoint', 'product', [(1 << 27) - 1, (1 << 27) + 1, 2.0 ** 970], null, $overflow],
         ['below binary64 overflow midpoint', 'product', [(1 << 27) - 1, 1 << 27, 2.0 ** 970], null,
             ['f', '7feffffffc000000']],
+        ['integral float at native minimum', 'sum', [(float) $minimum, $maximum], null, ['f', 'bff0000000000000']],
+        ['mean with integral float at native minimum', 'average', [(float) $minimum, $maximum], null, ['f', 'bfe0000000000000']],
+        ['exclusive positive native bound', 'sum', [-(float) $minimum, $minimum, 1], null, ['f', '3ff0000000000000']],
+        ['mean at exclusive positive native bound', 'average', [-(float) $minimum, $minimum, 1], null, ['f', '3fd5555555555555']],
+        ['integral float below positive native bound', 'sum', [$inside, $minimum], null,
+            ['f', $native64 ? 'c090000000000000' : 'bff0000000000000']],
+        ['float below native minimum', 'sum', [$below, $maximum, 1], null,
+            ['f', $native64 ? 'c0a0000000000000' : 'bea0000000000000']],
+        ['integral float below native minimum', 'sum', [2.0 * (float) $minimum, $maximum, 1], null,
+            ['f', $native64 ? 'c3e0000000000000' : 'c1e0000000000000']],
+        ['fractional inputs must never be truncated by native accumulation', 'sum', [0.5, 0.25], null, ['f', '3fe8000000000000']],
+        ['nonzero exact mean is not reset prematurely', 'average', [0.125, 0.25, 0.5], null, ['f', '3fd2aaaaaaaaaaab']],
+        ['signed float zero retains result type even on integer overflow', 'sum', [-0.0, $maximum, $maximum], null,
+            ['f', $native64 ? '43f0000000000000' : '41efffffffc00000']],
+        ['signed float zero contributes to the mean count', 'average', [-0.0, 3, 4, 0], null, ['f', '3ffc000000000000']],
+        ['exact cancellation discards prior nonzero native state', 'sum', [7, 0.125, -7, -0.125, 3], null, ['f', '4008000000000000']],
+        ['mean after exact cancellation counts all operands', 'average', [7, 0.125, -7, -0.125, 3], null, ['f', '3fe3333333333333']],
+        ['fractional result after exact cancellation', 'sum', [7, 0.125, -7, -0.125, 0.25, 2], null, ['f', '4002000000000000']],
+        ['integer result after overflow cancellation', 'sum', [$maximum, 1, $minimum, 1], null, ['i', '1']],
+        ['exact integer cancellation keeps native zero', 'sum', [$maximum, 1, $minimum], null, ['i', '0']],
+        ['native overflow with integral float recovers', 'sum', [(float) $minimum, -1, 1], null,
+            ['f', $native64 ? 'c3e0000000000000' : 'c1e0000000000000']],
+        ['fractional cancellation of positive native boundary', 'sum', [-(float) $minimum, -0.5, $minimum], null, ['f', 'bfe0000000000000']],
+        ['rounding sticky bit after integer cancellation', 'sum', [$maximum, 1, $minimum, 1.0, 2.0 ** -53, $tiny], null, ['f', '3ff0000000000001']],
         ['exact rational mean avoids double rounding', 'average', [1.0, 2.0 ** -53, 0.0], null,
             ['f', '3fd5555555555556']],
         ['cancellation after native integer overflow', 'sum', [$maximum, $maximum, -$maximum, -$maximum, 1, 0.0], null,

@@ -58,6 +58,16 @@ def main():
          'min', [-0.0, 0.0], None),
         ('reversed product exponent', '$low += $scale;', '$low -= $scale;',
          'product', [2.0, 0.5, 2.0], None),
+        ('truncated fractional accumulator operand', '&& floor($number) === $number))) {', '))) {',
+         'sum', [0.5, 0.25], None),
+        ('included exclusive native upper bound', '$number < -(float) PHP_INT_MIN', '$number <= -(float) PHP_INT_MIN',
+         'sum', [float(1 << (width-1)), -(1 << (width-1)), 1], None),
+        ('accepted float below native minimum', '$number >= (float) PHP_INT_MIN', '$number >= -PHP_FLOAT_MAX',
+         'sum', [-(1 << (width-1)) * 2.0, (1 << (width-1))-1, 1], None),
+        ('restored stale native value after exact cancellation', '$native = 0;\n                    $exact = null;', '$exact = null;',
+         'sum', [7, 0.125, -7, -0.125, 3], None),
+        ('reset nonzero exact sum', 'if ($exact[0] === 0) {', 'if ($exact[0] !== 0) {',
+         'average', [0.125, 0.25, 0.5], None),
     )
     if width == 32:
         cases += (

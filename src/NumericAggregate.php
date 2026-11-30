@@ -238,12 +238,16 @@ final class NumericAggregate
                 ++$count;
             }
             $floating = $floating || is_float($number);
-            if ($exact === null && is_int($number)) {
+            // The native minimum and exclusive positive bound are exactly
+            // representable in binary64 on either integer width. Retain the
+            // original operand and float flag for the exact fallback.
+            if ($exact === null && (is_int($number) || ($number >= (float) PHP_INT_MIN
+                && $number < -(float) PHP_INT_MIN && floor($number) === $number))) {
                 try {
-                    $native = IntegerMath::checkedAdd($native, $number);
+                    $native = IntegerMath::checkedAdd($native, (int) $number);
                     continue;
                 } catch (NumberOverflowException) {
-                    // Preserve both original integer operands below.
+                    // Preserve both original operands below.
                 }
             }
 
@@ -251,6 +255,12 @@ final class NumericAggregate
             $term = DyadicArithmetic::decompose($number);
             if ($term[0] !== 0) {
                 $exact = $exact[0] === 0 ? $term : DyadicArithmetic::sum([$exact, $term]);
+                // Complete cancellation restores the native accumulator.
+                // The previous native value is stale after promotion.
+                if ($exact[0] === 0) {
+                    $native = 0;
+                    $exact = null;
+                }
             }
         }
 
