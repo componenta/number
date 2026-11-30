@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Replay selected mathematical parser faults independently of line coverage.
+
+The results are a separate contract-sensitivity check, not an addition
+to Pest's mutation score. In particular, changing the 800-digit cap by
+one is not expected to change any correct binary64 rounding decision.
+"""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+TARGET = Path('src/NumberParser.php')
+MARKER = 'NUMBER_PARSER_MISMATCH '
+MUTATIONS = (
+    ('discard distant nonzero tail',
+     "$digits = substr($digits, 0, $limit) . ($sticky ? '1' : '');",
+     "$digits = substr($digits, 0, $limit);"),
+    ('insufficient significant digit retention',
+     'ROUNDING_SIGNIFICANT_DIGITS = 800;',
+     'ROUNDING_SIGNIFICANT_DIGITS = 700;'),
+    ('reject finite values at maximum decimal order',
+     "self::compareMagnitude($orderMagnitude, '309') > 0",
+     "self::compareMagnitude($orderMagnitude, '308') > 0"),
+    ('reject finite subnormal values',
+     "self::compareMagnitude($orderMagnitude, '323') > 0",
+     "self::compareMagnitude($orderMagnitude, '322') > 0"),
+    ('lose negative decimal zero',
+     """return str_starts_with(ltrim($value, " \\t\\n\\r\\v\\f"), '-') ? -0.0 : 0.0;""",
+     'return 0.0;'),
+)
+
+
+def run_oracle(root):
+    return subprocess.run(['php', str(root / 'tools/verify_long_decimal_boundaries.php')],
+                          cwd=root, text=True, capture_output=True, timeout=30, check=False)
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix='number-parser-mutations-') as directory:
+        root = Path(directory)
+        shutil.copytree(ROOT / 'src', root / 'src')
+        for path in ('tools/bootstrap.php', 'tools/verify_long_decimal_boundaries.php',
+                     'tests/Support/LongDecimalBoundaryOracle.php',
+                     'tests/Fixtures/decimal-midpoint-oracle.json'):
+            destination = root / path
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / path, destination)
+        target = root / TARGET
+        original = target.read_text(encoding='utf-8')
+        baseline = run_oracle(root)
+        if baseline.returncode != 0:
+            raise RuntimeError(f'Unmodified baseline failed:\n{baseline.stdout}\n{baseline.stderr}')
+        print(baseline.stdout, end='', flush=True)
+        for label, before, after in MUTATIONS:
+            if original.count(before) != 1 or before == after:
+                raise RuntimeError(f'Mutation is stale or ambiguous: {label}')
+            try:
+                target.write_text(original.replace(before, after, 1), encoding='utf-8')
+                result = run_oracle(root)
+            finally:
+                target.write_text(original, encoding='utf-8')
+            lines = result.stderr.splitlines()
+            if result.returncode != 1 or len(lines) != 1 or not lines[0].startswith(MARKER):
+                raise RuntimeError(f'Expected an explicit numerical mismatch for {label}:\n'
+                                   f'exit={result.returncode}\n{result.stdout}\n{result.stderr}')
+            print(f'Detected {label}: {lines[0][len(MARKER):]}', flush=True)
+        restored = run_oracle(root)
+        if restored.returncode != 0:
+            raise RuntimeError(f'Restored baseline failed:\n{restored.stdout}\n{restored.stderr}')
+        print(f'{len(MUTATIONS)} selected parser faults detected by numerical assertions.')
+
+
+if __name__ == '__main__':
+    main()
