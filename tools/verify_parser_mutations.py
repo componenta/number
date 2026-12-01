@@ -6,6 +6,8 @@ to Pest's mutation score. In particular, changing the 800-digit cap by
 one is not expected to change any correct binary64 rounding decision.
 """
 from pathlib import Path
+import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -38,7 +40,8 @@ def run_oracle(root):
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix='number-parser-mutations-') as directory:
+    # The native i386 runner mounts only the checkout; keep isolated sources inside it.
+    with tempfile.TemporaryDirectory(prefix='.number-parser-mutations-', dir=ROOT) as directory:
         root = Path(directory)
         shutil.copytree(ROOT / 'src', root / 'src')
         for path in ('tools/bootstrap.php', 'tools/verify_long_decimal_boundaries.php',
@@ -50,7 +53,8 @@ def main():
         target = root / TARGET
         original = target.read_text(encoding='utf-8')
         baseline = run_oracle(root)
-        if baseline.returncode != 0:
+        if (baseline.returncode != 0 or baseline.stderr
+                or not re.fullmatch(r'PHP \S+ \((32|64)-bit\): [1-9]\d* exact long-decimal boundary checks passed\.\n', baseline.stdout)):
             raise RuntimeError(f'Unmodified baseline failed:\n{baseline.stdout}\n{baseline.stderr}')
         print(baseline.stdout, end='', flush=True)
         for label, before, after in MUTATIONS:
@@ -62,12 +66,18 @@ def main():
             finally:
                 target.write_text(original, encoding='utf-8')
             lines = result.stderr.splitlines()
-            if result.returncode != 1 or len(lines) != 1 or not lines[0].startswith(MARKER):
+            if (result.returncode != 1 or result.stdout or len(lines) != 1
+                    or not lines[0].startswith(MARKER)):
                 raise RuntimeError(f'Expected an explicit numerical mismatch for {label}:\n'
                                    f'exit={result.returncode}\n{result.stdout}\n{result.stderr}')
+            mismatch = json.loads(lines[0][len(MARKER):])
+            if (not isinstance(mismatch, list) or len(mismatch) != 3
+                    or not isinstance(mismatch[0], str) or not mismatch[0]
+                    or json.dumps(mismatch[-2], sort_keys=True) == json.dumps(mismatch[-1], sort_keys=True)):
+                raise RuntimeError(f'Invalid numerical mismatch for {label}: {mismatch!r}')
             print(f'Detected {label}: {lines[0][len(MARKER):]}', flush=True)
         restored = run_oracle(root)
-        if restored.returncode != 0:
+        if restored.returncode != 0 or restored.stderr or restored.stdout != baseline.stdout:
             raise RuntimeError(f'Restored baseline failed:\n{restored.stdout}\n{restored.stderr}')
         print(f'{len(MUTATIONS)} selected parser faults detected by numerical assertions.')
 

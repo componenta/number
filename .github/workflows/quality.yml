@@ -308,6 +308,7 @@ jobs:
           php tools/verify_precision_invariants.php
           php tools/verify_arithmetic_completion.php
           php tools/verify_long_decimal_boundaries.php
+          python3 tools/verify_parser_mutations.py
           php tools/verify_intervals.php
           php tools/verify_float_rounding_oracle.php
           php tools/verify_percentage_floor.php
@@ -318,6 +319,7 @@ jobs:
           php tools/verify_decimal_representation.php
           php tools/verify_divisibility_tolerance.php
           php tools/verify_numeric_policy.php
+          python3 tools/verify_policy_mutations.py
           php -d serialize_precision=3 tools/verify.php
           php -d disable_functions=ini_get,ini_set tools/verify.php
           php tools/verify_precision.php 2000

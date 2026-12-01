@@ -30,7 +30,10 @@
         "bench": "@php vendor/bin/phpbench run --report=aggregate",
         "bench:standalone": "@php tools/benchmark.php",
         "coverage": "@php vendor/bin/pest --coverage --min=95",
-        "mutate": "python3 tools/mutation_report.py local",
+        "mutate": [
+            "Composer\\Config::disableProcessTimeout",
+            "python3 tools/mutation_report.py local"
+        ],
         "test:aggregate": "@php tools/verify_aggregate.php"
     },
     "extra": {

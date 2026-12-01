@@ -39,7 +39,7 @@ CI executes these contracts on actual PHP 8.4/8.5 and on a separate linux/386 PH
 
 CI partitions every PHP source file, shares one Composer dependency lock and requires matching runtime/plugin metadata. It validates the complete captured mutation manifest against Pest counts, including survivor identities, duplicate occurrences, modified source fingerprints and timeout diagnostics. Zero generated mutations are permitted only for unchanged reviewed empty declarations.
 
-Locally, `composer mutate` runs the same validated shard and aggregation pipeline, requiring stable source/test/tool inputs and retaining reports in the printed temporary directory. Both local and CI summaries include per-file status counts and detection scores (excluding timeouts); these are diagnostics, not separate release thresholds.
+Locally, `composer mutate` runs the same validated 64-bit shard and aggregation pipeline, requiring stable source/test/tool inputs and retaining reports in the printed temporary directory. Ensure that `php` on PATH is the intended 64-bit interpreter. Composer's ordinary process timeout is disabled for this long-running command. Both local and CI summaries include per-file status counts and detection scores (excluding timeouts); these are diagnostics, not separate release thresholds.
 
 The global gate requires both the official Pest score and at least 90% explicitly detected mutations across all generated occurrences. Timeouts contribute only to the official score, never to the independent gate. Mutation shards use a bounded FIFO queue; results are revision-specific.
 
@@ -49,7 +49,7 @@ Selected numerical fault checks are independent of Pest:
 
 - `python3 tools/verify_aggregate_mutations.py`: aggregate arithmetic and budget faults, including precisely located PHP 8.5 out-of-range integer cast diagnostics.
 - `python3 tools/verify_kernel_mutations.py`: arithmetic kernel faults, including a bounded-operation termination guard when PCNTL is available.
-- `python3 tools/verify_parser_mutations.py` and `python3 tools/verify_policy_mutations.py`: parser and divisibility policy faults.
+- `python3 tools/verify_parser_mutations.py` and `python3 tools/verify_policy_mutations.py`: parser and divisibility policy faults, exercised on both native integer widths using isolated copies within the checkout.
 
 These probes require specific contract failures; generic warnings, crashes or timeouts are not counted as numerical mismatches. The arithmetic completion deadline is a test-only guard, not a public latency guarantee.
 
