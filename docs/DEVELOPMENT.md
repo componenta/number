@@ -39,6 +39,8 @@ CI executes these contracts on actual PHP 8.4/8.5 and on a separate linux/386 PH
 
 CI partitions every PHP source file, shares one Composer dependency lock and requires matching runtime/plugin metadata. It validates the complete captured mutation manifest against Pest counts, including survivor identities, duplicate occurrences, modified source fingerprints and timeout diagnostics. Zero generated mutations are permitted only for unchanged reviewed empty declarations.
 
+Locally, `composer mutate` runs the same validated shard and aggregation pipeline, requiring stable source/test/tool inputs and retaining reports in the printed temporary directory. Both local and CI summaries include per-file status counts and detection scores (excluding timeouts); these are diagnostics, not separate release thresholds.
+
 The global gate requires both the official Pest score and at least 90% explicitly detected mutations across all generated occurrences. Timeouts contribute only to the official score, never to the independent gate. Mutation shards use a bounded FIFO queue; results are revision-specific.
 
 Native linux/386 replay separately exercises survivors of the unsigned binary, unsigned decimal, dyadic and aggregate kernels in network-disabled containers. It verifies the loaded class and exact source digest, and distinguishes mathematical mismatches from execution errors and timeouts. Replay never changes either 64-bit Pest score.

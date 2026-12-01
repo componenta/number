@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import sys
 import subprocess
+import tempfile
 
 
 MINIMUM_SCORE = 90
@@ -210,6 +211,7 @@ def collect(root, directory, count, revision):
     seen_mutations = set()
     toolchain = None
     file_counts = {}
+    file_status_counts = {}
     for path in reports:
         report = json.loads(path.read_text())
         shard = report['shard']
@@ -238,6 +240,10 @@ def collect(root, directory, count, revision):
         elif toolchain != current_toolchain:
             raise ValueError('Mutation toolchain differs between shards')
         file_counts.update(mutation_file_counts(root, result, manifest['entries'], expected[shard]['paths']))
+        for source in expected[shard]['paths']:
+            file_status_counts[source] = dict.fromkeys(LABELS, 0)
+        for entry in manifest['entries']:
+            file_status_counts[entry['path']][entry['status']] += 1
         if seen_mutations & all_ids:
             raise ValueError('Duplicate mutation identity across shards')
         seen_mutations.update(all_ids)
@@ -246,6 +252,7 @@ def collect(root, directory, count, revision):
     totals['distinct_ids'] = len(seen_mutations)
     totals['repeated_ids'] = totals['generated'] - totals['distinct_ids']
     totals['file_counts'] = dict(sorted(file_counts.items()))
+    totals['file_status_counts'] = dict(sorted(file_status_counts.items()))
     totals['toolchain'] = toolchain
     return totals
 
@@ -269,7 +276,7 @@ def run_shard(root, count, shard, revision, output):
     manifest_path = output.with_suffix('.manifest')
     manifest_path.unlink(missing_ok=True)
     capture = (root / 'tools/capture_mutation_manifest.php').resolve()
-    env = {**os.environ, 'NUMBER_MUTATION_MANIFEST': str(manifest_path.resolve())}
+    env = {**os.environ, 'XDEBUG_MODE': 'coverage', 'NUMBER_MUTATION_MANIFEST': str(manifest_path.resolve())}
     command = ['php', '-d', f'auto_prepend_file={capture}', 'vendor/bin/pest', '--mutate', '--everything', '--parallel',
                '--path=' + ','.join(group['paths'])]
     print('Mutation shard paths: ' + ', '.join(group['paths']), flush=True)
@@ -307,12 +314,62 @@ def run_shard(root, count, shard, revision, output):
     manifest_path.unlink()
 
 
+def snapshot(root):
+    """Fingerprint local source, tests, scripts, fixtures and dependency lock."""
+    digest = hashlib.sha256()
+    paths = [root / name for name in ('composer.json', 'composer.lock', 'phpunit.xml')]
+    for directory in ('src', 'tests', 'tools'):
+        paths.extend(p for p in (root / directory).rglob('*')
+                     if p.is_file() and p.suffix in ('.php', '.json', '.py', '.mjs'))
+    for path in sorted(paths):
+        relative = path.relative_to(root).as_posix().encode()
+        digest.update(len(relative).to_bytes(4, 'big'))
+        digest.update(relative)
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def run_local(root, count):
+    """Use exactly the same validated shard manifests and gates as CI."""
+    root = root.resolve()
+    revision = 'local-' + snapshot(root)
+    directory = Path(tempfile.mkdtemp(prefix='number-mutation-'))
+    print(f'Local mutation reports: {directory}', flush=True)
+    for shard in partition(root, count):
+        index = shard['shard']
+        run_shard(root, count, index, revision, directory / f'mutation-{index}.json')
+        if revision != 'local-' + snapshot(root):
+            raise ValueError('Local inputs changed during mutation testing; rerun against a stable tree')
+    return collect(root, directory, count, revision)
+
+
+def report_totals(totals):
+    print(json.dumps(totals, indent=2))
+    print('Per-file mutation scores (timeouts excluded):')
+    for path, counts in totals['file_status_counts'].items():
+        generated = sum(counts.values())
+        score = f"{100 * counts['tested'] / generated:.2f}%" if generated else 'n/a'
+        print(f"  {path}: {score} ({counts['tested']}/{generated}; "
+              f"{counts['untested']} untested, {counts['uncovered']} uncovered, {counts['timeout']} timeout)")
+    official = totals['tested'] + totals['timeout']
+    print(f"Pest mutation score: {100 * official / totals['generated']:.2f}%")
+    print(f"Explicitly killed (excluding timeouts): {100 * totals['tested'] / totals['generated']:.2f}%")
+    official_pass = meets_threshold(totals)
+    killed_pass = meets_killed_threshold(totals)
+    if not official_pass:
+        print(f'Pest mutation score below {MINIMUM_SCORE}%', file=sys.stderr)
+    if not killed_pass:
+        print(f'Explicitly killed mutation score below {MINIMUM_SCORE}% (timeouts excluded)', file=sys.stderr)
+    return 0 if official_pass and killed_pass else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path('.'))
     parser.add_argument('--count', type=int, default=4)
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('plan')
+    sub.add_parser('local')
     report = sub.add_parser('run')
     report.add_argument('--shard', type=int, required=True)
     report.add_argument('--revision', required=True)
@@ -328,18 +385,9 @@ def main():
         if args.command == 'run':
             run_shard(args.root, args.count, args.shard, args.revision, args.output)
             return 0
-        totals = collect(args.root, args.directory, args.count, args.revision)
-        print(json.dumps(totals, indent=2))
-        official = totals['tested'] + totals['timeout']
-        print(f"Pest mutation score: {100 * official / totals['generated']:.2f}%")
-        print(f"Explicitly killed (excluding timeouts): {100 * totals['tested'] / totals['generated']:.2f}%")
-        official_pass = meets_threshold(totals)
-        killed_pass = meets_killed_threshold(totals)
-        if not official_pass:
-            print(f'Pest mutation score below {MINIMUM_SCORE}%', file=sys.stderr)
-        if not killed_pass:
-            print(f'Explicitly killed mutation score below {MINIMUM_SCORE}% (timeouts excluded)', file=sys.stderr)
-        return 0 if official_pass and killed_pass else 1
+        if args.command == 'local':
+            return report_totals(run_local(args.root, args.count))
+        return report_totals(collect(args.root, args.directory, args.count, args.revision))
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f'Mutation report error: {error}', file=sys.stderr)
         return 1

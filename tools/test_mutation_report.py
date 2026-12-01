@@ -3,10 +3,14 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+from contextlib import redirect_stdout, redirect_stderr
+from io import StringIO
 from subprocess import CompletedProcess
 from replay_native32_mutations import classify_result, validate_replay_count
 from mutation_report import (collect, meets_killed_threshold, meets_threshold, parse_report,
-                             parse_survivors, partition, validate_survivors, validate_manifest)
+                             parse_survivors, partition, validate_survivors, validate_manifest,
+                             report_totals, run_local, snapshot)
 
 
 def make_manifest(root, entries, plugin_version='4.0.1'):
@@ -244,6 +248,11 @@ class MutationReportTest(unittest.TestCase):
             self.assertEqual(totals['tested'], 18)
             self.assertEqual(set(totals['file_counts']), set(paths))
             self.assertEqual(sum(totals['file_counts'].values()), 20)
+            self.assertEqual(set(totals['file_status_counts']), set(paths))
+            self.assertEqual(sum(c['tested'] for c in totals['file_status_counts'].values()), 18)
+            self.assertEqual(sum(c['untested'] for c in totals['file_status_counts'].values()), 2)
+            for path, counts in totals['file_status_counts'].items():
+                self.assertEqual(sum(counts.values()), totals['file_counts'][path])
             report = directory / '1.json'
             original = json.loads(report.read_text())
             report.write_text(json.dumps({**original, 'manifest': {**original['manifest'], 'plugin_version': '4.0.2'}}))
@@ -270,6 +279,51 @@ class MutationReportTest(unittest.TestCase):
             report.unlink()
             with self.assertRaises(ValueError):
                 collect(root, directory, 2, 'abc')
+
+    def test_reporting_uses_strict_gate_and_per_file_timeout_counts(self):
+        for tested, timeout, expected in ((89, 1, 1), (90, 0, 0)):
+            totals = dict(generated=100, tested=tested, timeout=timeout,
+                          file_status_counts={
+                              'src/Kernel.php': dict(tested=tested, timeout=timeout,
+                                                     untested=10, uncovered=0, pending=0),
+                              'src/Exception/Empty.php': dict(tested=0, timeout=0,
+                                                               untested=0, uncovered=0, pending=0),
+                          })
+            stdout, stderr = StringIO(), StringIO()
+            with redirect_stdout(stdout), redirect_stderr(stderr):
+                self.assertEqual(report_totals(totals), expected)
+            self.assertIn(f'src/Kernel.php: {tested}.00%', stdout.getvalue())
+            self.assertIn('src/Exception/Empty.php: n/a', stdout.getvalue())
+
+    def test_local_snapshot_detects_changes_and_uses_validated_collect(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'src').mkdir()
+            (root / 'tests').mkdir()
+            for name in ('composer.json', 'composer.lock', 'phpunit.xml'):
+                (root / name).write_text(name)
+            (root / 'src/A.php').write_text('<?php return 1;')
+            (root / 'tests/A.php').write_text('<?php return 1;')
+            original = snapshot(root)
+            reports = root / 'reports'
+            reports.mkdir()
+            with patch('mutation_report.tempfile.mkdtemp', return_value=str(reports)), \
+                    patch('mutation_report.run_shard') as shard, \
+                    patch('mutation_report.collect', return_value={'tested': 1}) as collect_mock, \
+                    redirect_stdout(StringIO()):
+                self.assertEqual(run_local(root, 1), {'tested': 1})
+                shard.assert_called_once_with(root.resolve(), 1, 0, 'local-' + original,
+                                              reports / 'mutation-0.json')
+                collect_mock.assert_called_once_with(root.resolve(), reports, 1, 'local-' + original)
+            def change(*args):
+                (root / 'tests/A.php').write_text('<?php return 2;')
+            with patch('mutation_report.tempfile.mkdtemp', return_value=str(reports)), \
+                    patch('mutation_report.run_shard', side_effect=change), \
+                    patch('mutation_report.collect') as collect_mock, redirect_stdout(StringIO()):
+                with self.assertRaisesRegex(ValueError, 'inputs changed'):
+                    run_local(root, 1)
+                collect_mock.assert_not_called()
+            self.assertNotEqual(snapshot(root), original)
 
 
 if __name__ == '__main__':
