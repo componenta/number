@@ -30,10 +30,10 @@ The Python standard-library and JavaScript BigInt oracles compare exact arithmet
 | Parsing and decimal representation | `php tools/verify_precision.php`, `python3 tools/verify_shortest_decimal.py`, `python3 tools/verify_long_decimals.py`, `php tools/verify_long_decimal_boundaries.php` |
 | Rounding and comparison | `python3 tools/verify_float_rounding.py`, `python3 tools/verify_tolerance.py`, `python3 tools/verify_divisibility.py` |
 | Affine, distance and percentage | `python3 tools/verify_affine.py`, `python3 tools/verify_distance.py`, `python3 tools/verify_percentage_boundaries.py`, `php tools/verify_percentage_floor.php` |
-| Powers and roots | `python3 tools/verify_cbrt.py`, `python3 tools/verify_power.py`, `python3 tools/verify_power_interior.py`, `python3 tools/verify_power_boundaries.py`, `python3 tools/verify_half_power.py`, `python3 tools/verify_fractional_power.py`, `python3 tools/generate_power_near_one_oracle.py --check` |
+| Powers and roots | `python3 tools/verify_cbrt.py`, `python3 tools/verify_power.py`, `python3 tools/verify_power_interior.py`, `python3 tools/verify_power_midpoints.py`, `python3 tools/verify_power_boundaries.py`, `python3 tools/verify_half_power.py`, `python3 tools/verify_fractional_power.py`, `python3 tools/generate_power_near_one_oracle.py --check` |
 | Ranges and sequences | `php tools/verify_intervals.php` |
 
-CI executes these contracts on actual PHP 8.4/8.5 and on a separate linux/386 PHP CLI container that asserts PHP_INT_SIZE is 4. The power oracles are regression tests, not proofs that every bounded interval resolves. The workflow at `.github/workflows/quality.yml` is the authoritative list of checks.
+CI executes these contracts on actual PHP 8.4/8.5 and on a separate linux/386 PHP CLI container that asserts PHP_INT_SIZE is 4. The midpoint probe targets adjacent exponents around exact binary64 rounding midpoints and checks both FloatMath and Number bitwise. It also reruns the same cases with the precision-cap fallback deliberately guarded, verifying the exact preloaded source. These are regression targets, not proofs that every bounded interval resolves. The workflow at `.github/workflows/quality.yml` is the authoritative list of checks.
 
 ## Mutation testing
 
