@@ -60,9 +60,10 @@ composer bench
 composer bench:standalone
 php tools/benchmark_aggregate.php
 php tools/benchmark_aggregate_sum.php
+python3 tools/benchmark_divisibility.py --default-budget
 python3 tools/benchmark_divisibility.py --exponent 30000
 ```
 
-Aggregate benchmarks verify expected native types, bits or exceptions. The divisibility benchmark deliberately uses trusted unlimited decimal strings. Treat timings as workload-specific measurements, not guaranteed application latency.
+Aggregate benchmarks verify expected native types, bits or exceptions, including finite compensated products at the inclusive 65,536-bit limit. The bounded divisibility benchmark exercises dense exact division, its nondivisible neighbor, full-length factor extraction and oversized input rejection using the actual default budget; the exponent mode uses trusted unlimited strings. Both bounded workloads run in the native-width CI jobs. Treat timings as workload-specific measurements, not guaranteed application latency.
 
 For detailed historical results, see [AUDIT.md](AUDIT.md).

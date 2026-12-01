@@ -8,6 +8,7 @@ import json
 import math
 from pathlib import Path
 import random
+import re
 import struct
 import subprocess
 import sys
@@ -108,7 +109,13 @@ def run(rows, source=None):
     command += [str(RUNNER)]
     if source is not None:
         command += [str(source), hashlib.sha256(source.read_bytes()).hexdigest()]
-    subprocess.run(command, input=json.dumps(rows), text=True, cwd=ROOT, check=True, timeout=180)
+    result = subprocess.run(command, input=json.dumps(rows), text=True, cwd=ROOT,
+                            capture_output=True, timeout=180, check=False)
+    pattern = rf'PHP \S+ \((32|64)-bit\): {2 * len(rows)} exact power midpoint checks passed\.\n'
+    if result.returncode != 0 or result.stderr or not re.fullmatch(pattern, result.stdout):
+        raise RuntimeError(f'Power midpoint oracle failed:\n{result.stdout}\n{result.stderr}')
+    print(result.stdout, end='', flush=True)
+    return result.stdout
 
 
 def main():
@@ -118,7 +125,7 @@ def main():
     if not 0 <= args.samples <= 2000:
         parser.error('--samples must be in [0,2000]')
     rows = vectors(args.samples)
-    run(rows)
+    baseline = run(rows)
     original = TARGET.read_text(encoding='utf-8')
     if original.count(FALLBACK) != 1:
         raise RuntimeError('Stale power precision-cap probe')
@@ -126,7 +133,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix='.number-power-cap-', dir=ROOT) as temp:
         source = Path(temp) / 'Binary64Arithmetic.php'
         source.write_text(original.replace(FALLBACK, GUARD + '\n' + FALLBACK, 1), encoding='utf-8')
-        run(rows, source)
+        if run(rows, source) != baseline:
+            raise RuntimeError('Guarded power probe used a different runtime or check count')
     print(f'{len(rows)} power midpoint cases certified without the precision-cap fallback.')
 
 

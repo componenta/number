@@ -195,6 +195,24 @@ function precisionPowerVectors(): array
     // Independently certified with outward Decimal ln/exp intervals over
     // exact binary64 operands. Both bounds round to the same binary64.
     return array_merge([
+        // Adjacent exponents from the independent midpoint probe. Small
+        // changes cross actual rounding cells, not merely an epsilon.
+        ['0000000000000001', '3bf6022c3c3aa5e4', '3ff0000000000000'],
+        ['0000000000000001', '3bf6022c3c3aa5e5', '3fefffffffffffff'],
+        ['0000000000000001', 'bc06022c3c3aa5e5', '3ff0000000000001'],
+        ['0000000000000001', 'bc06022c3c3aa5e4', '3ff0000000000000'],
+        ['7fefffffffffffff', 'bbf71547652b82ff', '3fefffffffffffff'],
+        ['7fefffffffffffff', 'bbf71547652b82fe', '3ff0000000000000'],
+        ['7fefffffffffffff', '3c071547652b82fd', '3ff0000000000000'],
+        ['7fefffffffffffff', '3c071547652b82fe', '3ff0000000000001'],
+        ['7fefffffffffffff', 'bff0cc0000000001', '0000000000000000'],
+        ['7fefffffffffffff', 'bff0cc0000000000', '0000000000000001'],
+        ['7fefffffffffffff', 'bfeff00000000001', '000ffffffffffe9e'],
+        ['7fefffffffffffff', 'bfeff00000000000', '0010000000000000'],
+        ['3fe8000000000000', '3cabcef8480d09d2', '3ff0000000000000'],
+        ['3fe8000000000000', '3cabcef8480d09d3', '3fefffffffffffff'],
+        ['3fe8000000000000', 'bcbbcef8480d09d3', '3ff0000000000001'],
+        ['3fe8000000000000', 'bcbbcef8480d09d2', '3ff0000000000000'],
         ['3fefffffffffffff', '4330000000000001', '3fe368b2fc6f9609'],
         ['3fefffffffffffff', 'c330000000000001', '3ffa61298e1e069d'],
         ['3fefffffffffffff', '3eb0000000000000', '3ff0000000000000'],

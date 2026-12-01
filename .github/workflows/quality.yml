@@ -91,6 +91,8 @@ jobs:
       - run: composer test
       - run: composer bench -- --revs=10 --iterations=1
       - run: php tools/benchmark.php 2000
+      - run: python3 tools/benchmark_divisibility.py --default-budget
+      - run: php tools/benchmark_aggregate.php
 
   package-hygiene:
     runs-on: ubuntu-latest
@@ -338,3 +340,5 @@ jobs:
           python3 tools/verify_half_power.py
           python3 tools/verify_fractional_power.py --samples 25
           python3 tools/verify_divisibility.py --samples 2000
+          python3 tools/benchmark_divisibility.py --default-budget
+          php tools/benchmark_aggregate.php
