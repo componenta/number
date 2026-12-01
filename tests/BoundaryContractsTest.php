@@ -88,9 +88,6 @@ it('checks exact factorial and Fibonacci limits without relying on overflowing n
 });
 
 it('never converts mixed native range bounds through an imprecise float', function (): void {
-    if (PHP_INT_SIZE !== 8) {
-        test()->skip('Requires 64-bit native integers.');
-    }
     $range = new R(9007199254740993,9007199254740994.0);
     expect($range->contains(9007199254740992.0))->toBeFalse()
         ->and($range->contains(9007199254740993))->toBeTrue()
@@ -98,7 +95,7 @@ it('never converts mixed native range bounds through an imprecise float', functi
         ->and($range->clamp(9007199254740992.0))->toBe(9007199254740993)
         ->and($range->clamp(9007199254740995))->toBe(9007199254740994.0)
         ->and(P::parseInt('1e18'))->toBe(1000000000000000000);
-});
+})->skip(PHP_INT_SIZE !== 8, 'Requires 64-bit native integers.');
 
 it('handles the largest native step and the default floating step lazily', function (): void {
     expect(iterator_to_array(S::integers(0,PHP_INT_MIN,PHP_INT_MIN)))->toBe([0,PHP_INT_MIN])

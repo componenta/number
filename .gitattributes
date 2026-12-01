@@ -1,3 +1,5 @@
+*.php text eol=lf
+
 # Keep repository-only verification and development files out of Composer dist archives.
 /.github export-ignore
 /tests export-ignore

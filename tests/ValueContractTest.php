@@ -53,15 +53,17 @@ it('does not silently change the native type or mutate immutable values', functi
         ->and(Number::from($float))->toBe($float);
 });
 
-it('distinguishes a decimal order from native integer conversion at large float magnitudes', function (): void {
-    if (PHP_INT_SIZE !== 8) {
-        test()->skip('Requires a 64-bit native integer.');
-    }
+it('preserves canonical decimal ordering at large float magnitudes', function (): void {
     // The shortest decimal is 1000000000000000100, while the binary64
     // value is exactly 1000000000000000128. These are separate contracts.
     $value = new Number(1000000000000000100.0);
     expect(NumericComparator::compare($value->value,'1000000000000000100'))->toBe(0)
-        ->and($value->equals(1000000000000000100))->toBeFalse()
+        ->and((new NumericRange('1000000000000000100','1000000000000000100'))->contains($value->value))->toBeTrue();
+});
+
+it('distinguishes a decimal order from native integer conversion at large float magnitudes', function (): void {
+    $value = new Number(1000000000000000100.0);
+    expect($value->equals(1000000000000000100))->toBeFalse()
         ->and($value->compareTo(1000000000000000100))->toBe(1)
         ->and($value->equals(1000000000000000128))->toBeTrue()
         ->and($value->compareTo(1000000000000000127))->toBe(1)
@@ -70,9 +72,8 @@ it('distinguishes a decimal order from native integer conversion at large float 
         ->and(pack('E', $value->subtract(1000000000000000128)->value))->toBe(pack('E', 0.0))
         ->and($value->subtract(1000000000000000100)->value)->toBe(28.0)
         ->and($value->toInt())->toBe(1000000000000000128)
-        ->and(NumberParser::parseInt('1000000000000000100'))->toBe(1000000000000000100)
-        ->and((new NumericRange('1000000000000000100','1000000000000000100'))->contains($value->value))->toBeTrue();
-});
+        ->and(NumberParser::parseInt('1000000000000000100'))->toBe(1000000000000000100);
+})->skip(PHP_INT_SIZE !== 8, 'Requires a 64-bit native integer.');
 
 it('preserves documented invalid-input, domain and range exception categories on the object API', function (): void {
     $zero = new Number(0);

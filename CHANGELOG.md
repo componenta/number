@@ -14,9 +14,15 @@ All notable public behavior changes are recorded here. No stable version has bee
 
 ### Added
 
+- `NumericAggregate` provides single-pass sums, averages, products and extrema. Floating arithmetic rounds from exact operands, products enforce a configurable coefficient budget, and extrema preserve the first matching value and its type.
 - Explicit native and decimal comparison methods and regression coverage for their differing contracts.
 - Configurable divisibility resource limits, including serialized limit preservation.
 - Distribution exclusions, security reporting guidance, style baseline, and archive integrity checks.
 - Independent numerical oracles for both integer widths and represented binary64 operands.
+
+### Fixed
+
+- Native comparisons on 32-bit PHP handle floating values adjacent to the integer boundaries without an out-of-range conversion.
+- Git checkouts use LF for PHP source so the repository's style checks work on Windows.
 
 No consumers have been migrated as part of these development changes.

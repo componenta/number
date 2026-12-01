@@ -84,8 +84,13 @@ final class NumericComparator
     /** @return -1|0|1 */
     private static function compareIntegerToFloat(int $integer, float $floating): int
     {
-        // The lower bound and exclusive upper bound are exactly
-        // representable powers of two on both native integer widths.
+        if (PHP_INT_SIZE === 4) {
+            // Every 32-bit integer is exactly representable as a binary64 float.
+            return (float) $integer <=> $floating;
+        }
+
+        // The 64-bit lower and exclusive upper bounds are exactly
+        // representable powers of two.
         if ($floating < (float) PHP_INT_MIN) {
             return 1;
         }
