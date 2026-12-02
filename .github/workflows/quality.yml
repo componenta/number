@@ -192,6 +192,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix: ${{ fromJSON(needs.mutation-plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
@@ -231,6 +232,7 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix: ${{ fromJSON(needs.mutation-plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4

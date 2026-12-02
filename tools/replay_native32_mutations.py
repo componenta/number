@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import uuid
 
-from mutation_report import partition, validate_manifest
+from mutation_report import DEFAULT_SHARD_COUNT, partition, validate_manifest
 
 IMAGE = 'php:8.4.28-cli-trixie'
 ROOT = Path(__file__).resolve().parents[1]
@@ -141,7 +141,7 @@ def main():
     if any(value is None for value in (args.report, args.output, args.revision, args.shard)):
         parser.error('--report, --output, --revision and --shard are required for replay')
     report = json.loads(args.report.read_text())
-    plan = partition(ROOT, 4)
+    plan = partition(ROOT, DEFAULT_SHARD_COUNT)
     if (args.shard not in range(len(plan)) or report['shard'] != args.shard
             or report['revision'] != args.revision or report['paths'] != plan[args.shard]['paths']):
         raise ValueError('Replay revision or shard identity mismatch')

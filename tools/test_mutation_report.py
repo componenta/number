@@ -7,10 +7,10 @@ from unittest.mock import patch
 from contextlib import redirect_stdout, redirect_stderr
 from io import StringIO
 from subprocess import CompletedProcess
-from replay_native32_mutations import classify_result, validate_replay_count
+from replay_native32_mutations import classify_result, main as replay_main, validate_replay_count
 from mutation_report import (collect, meets_killed_threshold, meets_threshold, parse_report,
                              parse_survivors, partition, validate_survivors, validate_manifest,
-                             report_totals, run_local, snapshot)
+                             main as mutation_report_main, report_totals, run_local, snapshot)
 
 
 def make_manifest(root, entries, plugin_version='4.0.1'):
@@ -191,7 +191,7 @@ class MutationReportTest(unittest.TestCase):
             empty = 'src/Exception/NumberExceptionInterface.php'
             for path in (a, b):
                 (root / path).write_text('<?php\nreturn 1;\n')
-            (root / empty).write_text('<?php\n\ndeclare(strict_types=1);\n\nnamespace Componenta\\Number\\Exception;\n\ninterface NumberExceptionInterface extends \\Throwable {}\n')
+            (root / empty).write_bytes(b'<?php\n\ndeclare(strict_types=1);\n\nnamespace Componenta\\Number\\Exception;\n\ninterface NumberExceptionInterface extends \\Throwable {}\n')
             entry = dict(ordinal=0, id='0000000000000001', path=a, line=2, end_line=2,
                          mutator='IncrementInteger', status='tested', seconds=0.1,
                          timeout_diff=None, source=None, source_sha256='a' * 64)
@@ -218,6 +218,34 @@ class MutationReportTest(unittest.TestCase):
         ):
             with self.subTest(invalid=invalid), self.assertRaises(RuntimeError):
                 validate_replay_count(invalid, 10)
+
+    def test_native_replay_accepts_the_last_default_shard(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'src').mkdir()
+            for index in range(8):
+                (root / f'src/Sample{index}.php').write_text('<?php\nreturn 1;\n')
+
+            stdout = StringIO()
+            with patch('sys.argv', ['mutation_report.py', '--root', str(root), 'plan']), redirect_stdout(stdout):
+                self.assertEqual(mutation_report_main(), 0)
+            shard = json.loads(stdout.getvalue())['include'][-1]
+            self.assertEqual(shard['shard'], 7)
+
+            entry = dict(ordinal=0, id='0000000000000001', path=shard['paths'][0], line=2, end_line=2,
+                         mutator='IncrementInteger', status='tested', seconds=0.1, timeout_diff=None,
+                         source=None, source_sha256='a' * 64)
+            report = root / 'mutation.json'
+            output = root / 'native32.json'
+            report.write_text(json.dumps({
+                **shard, 'revision': 'abc', 'survivors': [], 'manifest': make_manifest(root, [entry]),
+                'result': parse_report('1 Mutations for 1 Files created\nMutations: 1 tested\nScore: 100.00%\n'),
+            }))
+            invocation = ['replay_native32_mutations.py', '--report', str(report), '--output', str(output),
+                          '--revision', 'abc', '--shard', str(shard['shard'])]
+            with patch('sys.argv', invocation), patch('replay_native32_mutations.ROOT', root):
+                replay_main()
+            self.assertEqual(json.loads(output.read_text())['shard'], shard['shard'])
 
     def test_partition_and_collection_fail_closed(self):
         with tempfile.TemporaryDirectory() as temp:

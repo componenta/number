@@ -14,6 +14,7 @@ import tempfile
 
 
 MINIMUM_SCORE = 90
+DEFAULT_SHARD_COUNT = 8
 ANSI = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
 LABELS = ('tested', 'untested', 'uncovered', 'timeout', 'pending')
 SURVIVOR = re.compile(
@@ -366,7 +367,7 @@ def report_totals(totals):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path('.'))
-    parser.add_argument('--count', type=int, default=4)
+    parser.add_argument('--count', type=int, default=DEFAULT_SHARD_COUNT)
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('plan')
     sub.add_parser('local')
