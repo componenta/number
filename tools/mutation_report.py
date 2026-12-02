@@ -14,7 +14,13 @@ import tempfile
 
 
 MINIMUM_SCORE = 90
-DEFAULT_SHARD_COUNT = 8
+BALANCED_SHARD_COUNT = 8
+ISOLATED_SHARD_PATHS = (
+    'src/Internal/DecimalRounding.php',
+    'src/Internal/UnsignedBinary.php',
+    'src/Number.php',
+)
+DEFAULT_SHARD_COUNT = BALANCED_SHARD_COUNT + len(ISOLATED_SHARD_PATHS)
 ANSI = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
 LABELS = ('tested', 'untested', 'uncovered', 'timeout', 'pending')
 SURVIVOR = re.compile(
@@ -24,17 +30,32 @@ SURVIVOR = re.compile(
 )
 
 
-def partition(root, count):
-    files = list(root.glob('src/**/*.php'))
-    if not files or count < 1 or count > len(files):
-        raise ValueError('Invalid shard count or empty source tree')
-    paths = sorted((p.relative_to(root).as_posix(), p.stat().st_size) for p in files)
+def balance_groups(paths, count):
     groups = [[] for _ in range(count)]
     weights = [0] * count
     for path, size in sorted(paths, key=lambda item: (-item[1], item[0])):
         shard = min(range(count), key=lambda i: (weights[i], len(groups[i]), i))
         groups[shard].append(path)
         weights[shard] += size
+    return groups
+
+
+def partition(root, count):
+    paths = [(p.relative_to(root).as_posix(), p.stat().st_size) for p in root.glob('src/**/*.php')]
+    if not paths or count < 1 or count > len(paths):
+        raise ValueError('Invalid shard count or empty source tree')
+
+    isolated = set(ISOLATED_SHARD_PATHS)
+    if count == DEFAULT_SHARD_COUNT and isolated <= {path for path, _ in paths}:
+        # Preserve the existing assignments before moving the expensive files.
+        groups = balance_groups(paths, BALANCED_SHARD_COUNT)
+        groups = [[path for path in group if path not in isolated] for group in groups]
+        if not all(groups):
+            groups = balance_groups([(path, size) for path, size in paths if path not in isolated], BALANCED_SHARD_COUNT)
+        groups.extend([path] for path in ISOLATED_SHARD_PATHS)
+    else:
+        groups = balance_groups(paths, count)
+
     return [{'shard': i, 'paths': sorted(group)} for i, group in enumerate(groups)]
 
 

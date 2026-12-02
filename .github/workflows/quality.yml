@@ -189,8 +189,11 @@ jobs:
       group: number-mutation-queue-v2-${{ github.ref }}-shard-${{ matrix.shard }}
       cancel-in-progress: false
       queue: max
-    # Rounding and dyadic arithmetic exhausted the standard runner budget.
-    timeout-minutes: ${{ matrix.shard == 1 && 75 || 45 }}
+    # Dyadic arithmetic took 74 minutes. The two isolated parts of the timed-out shard also get headroom.
+    timeout-minutes: >-
+      ${{ contains(matrix.paths, 'src/Internal/DyadicArithmetic.php') && 90
+        || (contains(matrix.paths, 'src/Internal/UnsignedBinary.php') || contains(matrix.paths, 'src/Number.php')) && 60
+        || 45 }}
     strategy:
       fail-fast: false
       max-parallel: 4

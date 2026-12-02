@@ -8,7 +8,7 @@ from contextlib import redirect_stdout, redirect_stderr
 from io import StringIO
 from subprocess import CompletedProcess
 from replay_native32_mutations import classify_result, main as replay_main, validate_replay_count
-from mutation_report import (collect, meets_killed_threshold, meets_threshold, parse_report,
+from mutation_report import (DEFAULT_SHARD_COUNT, collect, meets_killed_threshold, meets_threshold, parse_report,
                              parse_survivors, partition, validate_survivors, validate_manifest,
                              main as mutation_report_main, report_totals, run_local, snapshot)
 
@@ -223,14 +223,14 @@ class MutationReportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / 'src').mkdir()
-            for index in range(8):
+            for index in range(DEFAULT_SHARD_COUNT):
                 (root / f'src/Sample{index}.php').write_text('<?php\nreturn 1;\n')
 
             stdout = StringIO()
             with patch('sys.argv', ['mutation_report.py', '--root', str(root), 'plan']), redirect_stdout(stdout):
                 self.assertEqual(mutation_report_main(), 0)
             shard = json.loads(stdout.getvalue())['include'][-1]
-            self.assertEqual(shard['shard'], 7)
+            self.assertEqual(shard['shard'], DEFAULT_SHARD_COUNT - 1)
 
             entry = dict(ordinal=0, id='0000000000000001', path=shard['paths'][0], line=2, end_line=2,
                          mutator='IncrementInteger', status='tested', seconds=0.1, timeout_diff=None,
