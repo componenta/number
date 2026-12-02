@@ -189,7 +189,8 @@ jobs:
       group: number-mutation-queue-v2-${{ github.ref }}-shard-${{ matrix.shard }}
       cancel-in-progress: false
       queue: max
-    timeout-minutes: 45
+    # Rounding and dyadic arithmetic exhausted the standard runner budget.
+    timeout-minutes: ${{ matrix.shard == 1 && 75 || 45 }}
     strategy:
       fail-fast: false
       max-parallel: 4
