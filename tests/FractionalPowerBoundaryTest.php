@@ -45,3 +45,11 @@ it('preserves exact power-of-two identities and nearest-even ties for nonintegra
             ->toThrow(NumberOverflowException::class);
     }
 });
+
+it('rounds a represented negative third as a fractional exponent', function (): void {
+    // Three times the represented exponent is -1 + 2^-54 exactly.
+    // Its power of two lies between 0.5 and the next rounding midpoint.
+    $exponent = -1.0 / 3.0;
+    expect(F::power(8.0, $exponent))->toBe(0.5)
+        ->and((new Number(8))->power($exponent)->value)->toBe(0.5);
+});

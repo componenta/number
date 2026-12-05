@@ -40,6 +40,8 @@ it('rounds the exact affine expression once even outside the old recovery region
 
 it('retains signed zero selections on endpoints and constant maps', function (): void {
     expect(pack('E', F::lerp(-0.0, 0.0, 0.5)))->toBe(pack('E', -0.0))
+        ->and(bin2hex(pack('E', F::map(4.0, 4.0, 9.0, -0.0, 2.0))))->toBe('8000000000000000')
+        ->and(bin2hex(pack('E', F::map(9.0, 4.0, 9.0, 2.0, -0.0))))->toBe('8000000000000000')
         ->and(pack('E', F::map(0.25, 0.0, 1.0, -0.0, 0.0)))->toBe(pack('E', -0.0))
         ->and(pack('E', F::map(0.75, 0.0, 1.0, -0.0, 0.0)))->toBe(pack('E', 0.0))
         ->and(pack('E', F::map(-0.0, -1.0, 1.0, -1.0, 1.0)))->toBe(pack('E', -0.0));
