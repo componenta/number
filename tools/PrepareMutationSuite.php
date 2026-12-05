@@ -25,6 +25,7 @@ final class PrepareMutationSuite implements StartMutationGenerationSubscriber
         $arguments = (new \ReflectionProperty(MutationTestRunner::class, 'originalArguments'))->getValue($runner);
         $runner->setOriginalArguments([
             PHP_BINARY,
+            '-d', 'memory_limit=512M',
             '-d', 'opcache.enable_cli=0',
             '-d', 'auto_prepend_file='.__DIR__.'/capture_mutation_manifest.php',
             ...$arguments,
