@@ -217,6 +217,9 @@ function arithmeticCompletionCases(string $group): \Generator
         ['0', 2, null, [0, '0']], ['0', 5, null, [0, '0']],
         ['2', 2, 0, [0, '2']], ['6', 2, null, [1, '3']], ['125', 5, null, [3, '1']],
         ['17', 2, null, [0, '17']], ['1', 5, null, [0, '1']],
+        // A single factor is exact even when the first block division is not.
+        ['200000000000000000002', 2, null, [1, '100000000000000000001']],
+        ['500000000000000000005', 5, null, [1, '100000000000000000001']],
         ['18446744073709551616', 2, null, [64, '1']],
         ['55340232221128654848', 2, null, [64, '3']],
         ['55340232221128654848', 2, 63, [63, '6']],
@@ -241,6 +244,12 @@ function arithmeticCompletionCases(string $group): \Generator
         ['isDivisible', ['1000000000000000000000001', '1000000000000'], false],
         ['isDivisible', ['4999999995000000000000000000999999999', '5000000000000000000000000001'], true],
         ['isDivisible', ['4999999995000000000000000001000000000', '5000000000000000000000000001'], false],
+        // At each limb width, (B - 1) times a two-limb divisor whose leading
+        // limb is B/2. The quotient is exact at the maximum limb digit.
+        ['isDivisible', ['500049980001', '50009999'], true],
+        ['isDivisible', ['500049980002', '50009999'], false],
+        ['isDivisible', ['500000000499999998000000001', '500000000999999999'], true],
+        ['isDivisible', ['500000000499999998000000002', '500000000999999999'], false],
     ] as $i => [$method, $arguments, $expected]) {
         yield [arithmeticOutcome(fn () => UnsignedDecimal::$method(...$arguments)), $expected, "decimal/$method/$i"];
     }

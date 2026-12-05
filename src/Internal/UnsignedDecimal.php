@@ -13,6 +13,12 @@ namespace Componenta\Number\Internal;
  */
 final class UnsignedDecimal
 {
+    // Base and decimal width, followed by the largest factor blocks [exponent, divisor].
+    // Each block satisfies divisor * base <= PHP_INT_MAX.
+    private const array LIMB_FORMAT = PHP_INT_SIZE >= 8
+        ? [1_000_000_000, 9, [2 => [33, 2 ** 33], 5 => [14, 5 ** 14]]]
+        : [10_000, 4, [2 => [17, 2 ** 17], 5 => [7, 5 ** 7]]];
+
     private function __construct() {}
 
     /**
@@ -24,7 +30,7 @@ final class UnsignedDecimal
      */
     public static function factorOut(string $value, int $factor, ?int $limit = null): array
     {
-        if ($limit === 0 || $value === '0' || ((int) $value[strlen($value) - 1]) % $factor !== 0) {
+        if ($limit === 0 || $value === '0' || ((int) $value[-1]) % $factor !== 0) {
             return [0, $value];
         }
 
@@ -41,18 +47,9 @@ final class UnsignedDecimal
 
         // Work on base-10 limbs instead of re-reading every decimal digit
         // and allocating a quotient string for each block division.
-        [$base, $digitsPerLimb] = PHP_INT_SIZE >= 8
-            ? [1_000_000_000, 9]
-            : [10_000, 4];
+        [$base, $digitsPerLimb, $factorBlocks] = self::LIMB_FORMAT;
         $limbs = self::decimalToLimbs($value, $digitsPerLimb);
-        $maximumSafeDivisor = intdiv(PHP_INT_MAX, $base);
-        $blockPower = 1;
-        $blockDivisor = $factor;
-
-        while ($blockDivisor <= intdiv($maximumSafeDivisor, $factor)) {
-            $blockDivisor *= $factor;
-            ++$blockPower;
-        }
+        [$blockPower, $blockDivisor] = $factorBlocks[$factor];
 
         while (($limit === null || $count + $blockPower <= $limit)
             && $limbs[count($limbs) - 1] % $factor === 0
@@ -94,9 +91,7 @@ final class UnsignedDecimal
             return (int) $numerator % (int) $denominator === 0;
         }
 
-        [$base, $digitsPerLimb] = PHP_INT_SIZE >= 8
-            ? [1_000_000_000, 9]
-            : [10_000, 4];
+        [$base, $digitsPerLimb] = self::LIMB_FORMAT;
         $dividend = self::decimalToLimbs($numerator, $digitsPerLimb);
         $divisor = self::decimalToLimbs($denominator, $digitsPerLimb);
         $divisorLength = count($divisor);
@@ -229,9 +224,7 @@ final class UnsignedDecimal
      */
     public static function multiply(string $left, string $right): string
     {
-        [$base, $digitsPerLimb] = PHP_INT_SIZE >= 8
-            ? [1_000_000_000, 9]
-            : [10_000, 4];
+        [$base, $digitsPerLimb] = self::LIMB_FORMAT;
         $a = self::decimalToLimbs($left, $digitsPerLimb);
         $b = self::decimalToLimbs($right, $digitsPerLimb);
         $result = array_fill(0, count($a) + count($b), 0);
@@ -283,7 +276,9 @@ final class UnsignedDecimal
             }
         }
 
-        return [$quotient === [] ? [0] : $quotient, $remainder];
+        // A positive input has a nonempty quotient on exact division.
+        // On an inexact block the caller only needs the remainder.
+        return [$quotient, $remainder];
     }
 
     /** @return list<int> */
