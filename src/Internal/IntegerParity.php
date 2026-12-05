@@ -21,17 +21,15 @@ final class IntegerParity
             return self::ofNumericString($value);
         }
 
-        if (!is_numeric($value)) {
+        if (!is_float($value) || !is_finite($value)) {
             return null;
         }
 
-        $number = (float) $value;
-
-        if (!is_finite($number) || floor($number) !== $number) {
-            return null;
-        }
-
-        return fmod(abs($number), 2.0) === 0.0 ? 0 : 1;
+        return match (fmod(abs($value), 2.0)) {
+            0.0 => 0,
+            1.0 => 1,
+            default => null,
+        };
     }
 
     private static function ofNumericString(string $value): ?int
@@ -80,41 +78,27 @@ final class IntegerParity
             $scale = $fractionLength + (int) $exponentMagnitude;
         }
 
-        if ($scale === 0) {
-            return ((int) $digits[$digitsLength - 1]) % 2;
-        }
-
-        if ($scale >= $digitsLength) {
+        $unitsOffset = $digitsLength - $scale - 1;
+        if (strspn($digits, '0', $unitsOffset + 1, $scale) !== $scale) {
             return null;
         }
 
-        if (strspn($digits, '0', $digitsLength - $scale, $scale) !== $scale) {
-            return null;
-        }
-
-        return ((int) $digits[$digitsLength - $scale - 1]) % 2;
+        return ((int) $digits[$unitsOffset]) % 2;
     }
 
     /** @return array{bool, string} */
     private static function parseExponent(?string $exponent): array
     {
-        if ($exponent === null || $exponent === '') {
+        if ($exponent === null) {
             return [false, '0'];
         }
 
-        $negative = $exponent[0] === '-';
-
-        if ($exponent[0] === '+' || $negative) {
-            $exponent = substr($exponent, 1);
-        }
-
-        $magnitude = ltrim($exponent, '0');
-
+        $magnitude = ltrim($exponent, '+-0');
         if ($magnitude === '') {
             return [false, '0'];
         }
 
-        return [$negative, $magnitude];
+        return [$exponent[0] === '-', $magnitude];
     }
 
     private static function compareUnsignedDecimalToInt(string $decimal, int $integer): int
