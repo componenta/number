@@ -127,6 +127,8 @@ function arithmeticCompletionCases(string $group): \Generator
         $ones = str_repeat('1', $width);
         $power = '1' . str_repeat('0', $width);
         foreach ([
+            ['add', [$power, '0'], $power],
+            ['add', ['0', $power], $power],
             ['add', [$ones, '1'], $power],
             ['add', ['1', $ones], $power],
             ['subtract', [$power, '1'], $ones],
