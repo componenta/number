@@ -16,6 +16,7 @@ if (getenv('PEST_MUTATION_TESTING') !== false) {
         $arguments[] = $argument;
     }
     $_SERVER['argv'] = $arguments;
+    require __DIR__.'/record_mutation_worker.php';
     return;
 }
 
@@ -37,6 +38,7 @@ register_shutdown_function(static function () use ($destination): void {
     $root = getcwd() . DIRECTORY_SEPARATOR;
     $workerProcess = new \ReflectionProperty(\Pest\Mutate\MutationTest::class, 'process');
     $entries = [];
+    $workerFailures = [];
     foreach (\Pest\Mutate\MutationSuite::instance()->repository->all() as $collection) {
         foreach ($collection->tests() as $test) {
             $mutation = $test->mutation;
@@ -46,18 +48,30 @@ register_shutdown_function(static function () use ($destination): void {
             }
             $path = str_replace(DIRECTORY_SEPARATOR, '/', substr($absolute, strlen($root)));
             $status = $test->result()->value;
+            $source = $mutation->modifiedSource();
+            $sourceHash = hash('sha256', $source);
             if ($status === 'tested' || $status === 'untested') {
-                // Pest maps every unsuccessful worker exit to a kill. Require
-                // the worker's own test summary before accepting its result.
+                // Pest maps every unsuccessful worker exit to a kill. Verify
+                // the actual PHPUnit result and the source it exercised.
                 $process = $workerProcess->getValue($test);
-                $output = preg_replace('/\e\[[0-?]*[ -\/]*[@-~]/', '', $process->getOutput());
-                $outcome = $status === 'tested' ? 'failed' : 'passed';
+                $output = $process->getOutput();
+                $matched = preg_match_all('/^NUMBER_MUTATION_WORKER (\{[^\r\n]+\})\r?$/m', $output, $matches);
+                $result = $matched === 1 ? json_decode($matches[1][0], true) : null;
                 if ($process->hasBeenSignaled()
-                    || preg_match('/^\h*Tests:\h+.*\b[1-9]\d* '.$outcome.'\b/m', $output) !== 1) {
-                    throw new \RuntimeException('Pest worker did not report '.$outcome.' tests for mutation '.$test->getId());
+                    || !is_int($result['tests'] ?? null) || $result['tests'] < 1
+                    || ($result['source_sha256'] ?? null) !== $sourceHash
+                    || ($result['failed'] ?? null) !== ($status === 'tested')) {
+                    $workerFailures[] = [
+                        'id' => $test->getId(),
+                        'path' => $path,
+                        'status' => $status,
+                        'exit_code' => $process->getExitCode(),
+                        'result' => $result,
+                        'output' => substr($output, -1500),
+                        'error' => substr($process->getErrorOutput(), -1500),
+                    ];
                 }
             }
-            $source = $mutation->modifiedSource();
             $entry = [
                 'ordinal' => count($entries),
                 'id' => $test->getId(),
@@ -69,7 +83,7 @@ register_shutdown_function(static function () use ($destination): void {
                 'seconds' => $test->duration(),
                 'timeout_diff' => $status === 'timeout' ? $mutation->diff : null,
                 'source' => null,
-                'source_sha256' => hash('sha256', $source),
+                'source_sha256' => $sourceHash,
             ];
 
             // Retain every survivor of the numerical kernels for actual
@@ -91,14 +105,22 @@ register_shutdown_function(static function () use ($destination): void {
     if ($lockHash === false) {
         throw new \RuntimeException('Unable to verify the mutation dependency lock.');
     }
-    $payload = json_encode([
+    $manifest = [
         'plugin_version' => \Composer\InstalledVersions::getPrettyVersion('pestphp/pest-plugin-mutate'),
         'php_version' => PHP_VERSION,
         'php_int_size' => PHP_INT_SIZE,
         'lock_sha256' => $lockHash,
         'entries' => $entries,
-    ], JSON_THROW_ON_ERROR);
+    ];
+    if ($workerFailures !== []) {
+        $manifest['worker_failures'] = $workerFailures;
+    }
+    $payload = json_encode($manifest, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
     if (file_put_contents($destination, $payload . PHP_EOL) === false) {
         throw new \RuntimeException('Unable to write mutation manifest.');
+    }
+    if ($workerFailures !== []) {
+        fwrite(STDERR, 'Unverified Pest workers: '.count($workerFailures).PHP_EOL);
+        exit(1);
     }
 });
