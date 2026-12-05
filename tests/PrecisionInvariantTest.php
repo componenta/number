@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Componenta\Number\Internal\DyadicArithmetic;
 use function Componenta\Number\Tests\Support\integerRepresentabilityCases;
 use function Componenta\Number\Tests\Support\negativePowerDomainCases;
 use function Componenta\Number\Tests\Support\distanceKernelCases;
@@ -32,6 +33,36 @@ it('does not let a native root estimate change the correctly rounded exact ratio
         expect($actual)->toBe($expected, $label);
     }
 });
+
+it('estimates subnormal roots within four steps of their exact binary64 coefficient', function (
+    array $numerator,
+    array $denominator,
+    int $degree,
+    int $exponent,
+    float $exactCoefficient,
+): void {
+    // An accurate estimate keeps the subsequent exact midpoint search local.
+    $method = new ReflectionMethod(DyadicArithmetic::class, 'estimateRootCoefficient');
+    $estimate = $method->invoke(null, $numerator, $denominator, $degree, $exponent, -1074);
+
+    expect(is_finite($estimate))->toBeTrue()
+        ->and(abs($estimate - $exactCoefficient))->toBeLessThanOrEqual(4.0);
+})->with([
+    'cube root with a non-unit divisor' => [
+        [1, '100100110111101100010010010001110001010010001011101111100010001011100110111110100111100000010101110100000101001101000000100000011000000', -3233],
+        [1, '110110000100101', -11],
+        3,
+        -1035,
+        967_757_956_700.0,
+    ],
+    'square root with a dyadic divisor' => [
+        [1, '11000011001111001101110001010100011101001', -2165],
+        [1, '1', -17],
+        2,
+        -1054,
+        1_295_021.0,
+    ],
+]);
 
 it('rounds exact rational roots on either side of a midpoint and resolves ties to even independently of estimates', function (): void {
     foreach (precisionRootMidpointCases() as [$actual, $expected, $label]) {
