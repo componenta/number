@@ -299,11 +299,12 @@ def run_shard(root, count, shard, revision, output):
     manifest_path.unlink(missing_ok=True)
     capture = (root / 'tools/capture_mutation_manifest.php').resolve()
     env = {**os.environ, 'XDEBUG_MODE': 'coverage', 'NUMBER_MUTATION_MANIFEST': str(manifest_path.resolve())}
-    command = ['php', '-d', f'auto_prepend_file={capture}', 'vendor/bin/pest', '--mutate', '--everything', '--parallel',
-               '--path=' + ','.join(group['paths'])]
-    # This kernel's runner was stopped twice after generating the full mutation set.
-    if 'src/Internal/UnsignedBinary.php' in group['paths']:
-        command.append('--processes=1')
+    command = ['php', '-d', f'auto_prepend_file={capture}', 'vendor/bin/pest', '--mutate', '--everything']
+    # Run the unsigned binary kernel in series. Pest Mutate 4.0.1 forwards
+    # --processes to its PHPUnit child, where the option causes a false kill.
+    if 'src/Internal/UnsignedBinary.php' not in group['paths']:
+        command.append('--parallel')
+    command.append('--path=' + ','.join(group['paths']))
     print('Mutation shard paths: ' + ', '.join(group['paths']), flush=True)
     log_path = output.with_suffix('.log')
     with log_path.open('w') as log, subprocess.Popen(

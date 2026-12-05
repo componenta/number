@@ -247,7 +247,7 @@ class MutationReportTest(unittest.TestCase):
                 replay_main()
             self.assertEqual(json.loads(output.read_text())['shard'], shard['shard'])
 
-    def test_unsigned_binary_runs_with_one_worker_and_the_same_mutation_scope(self):
+    def test_unsigned_binary_runs_in_series_without_forwarded_process_options(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             binary = 'src/Internal/UnsignedBinary.php'
@@ -265,9 +265,9 @@ class MutationReportTest(unittest.TestCase):
                         run_shard(root, 2, group['shard'], 'abc', root / 'report.json')
                 command = spawn.call_args.args[0]
                 self.assertIn('--everything', command)
-                self.assertIn('--parallel', command)
                 self.assertIn(f'--path={path}', command)
-                self.assertEqual('--processes=1' in command, path == binary)
+                self.assertEqual('--parallel' in command, path != binary)
+                self.assertFalse(any(argument.startswith('--processes') for argument in command))
 
     def test_partition_and_collection_fail_closed(self):
         with tempfile.TemporaryDirectory() as temp:
