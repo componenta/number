@@ -167,6 +167,25 @@ function arithmeticCompletionCases(string $group): \Generator
             yield [guardedArithmeticCall(fn () => DyadicArithmetic::$method(...$arguments)),
                 $expected, "dyadic/$method/$i"];
         }
+        // Check the two sides of the native width cutoff. These ratios
+        // are just above 2 and 1/2, in units of the smallest subnormal.
+        $width = PHP_INT_SIZE * 8;
+        $maximum = str_repeat('1', $width);
+        $signedMaximum = str_repeat('1', $width - 1);
+        $nearMaximum = str_repeat('1', $width - 2) . '01';
+        // Compare binary64 bytes so the sign of underflow is observable.
+        foreach ([
+            [[$maximum, -1074], [$signedMaximum, 0], '0000000000000002'],
+            [[$signedMaximum, -1074], [$nearMaximum, 0], '0000000000000001'],
+            [['1', -1076], ['1', 0], '0000000000000000'],
+            [['1', 1024], ['1', 0], '7ff0000000000000'],
+        ] as $i => [$numerator, $denominator, $positiveBits]) {
+            $negativeBits = dechex(hexdec($positiveBits[0]) + 8) . substr($positiveBits, 1);
+            foreach ([1 => $positiveBits, -1 => $negativeBits] as $sign => $expected) {
+                $actual = guardedArithmeticCall(fn () => DyadicArithmetic::quotient([$sign, ...$numerator], [1, ...$denominator]));
+                yield [bin2hex(pack('E', $actual)), $expected, "dyadic/quotient-boundary/$i/$sign"];
+            }
+        }
         return;
     }
     if ($group === 'power') {
