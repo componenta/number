@@ -66,9 +66,14 @@ it('uses an exact product with split exponents and preserves signed underflow', 
         ->and(aggregateFloatBits(A::product([-0.0, 2])))->toBe('8000000000000000')
         ->and(aggregateFloatBits(A::product([-0.0, -2])))->toBe('0000000000000000')
         ->and(aggregateFloatBits(A::product([-$tiny, 0.5])))->toBe('8000000000000000')
+        ->and(aggregateFloatBits(A::product([$tiny, 0.25])))->toBe('0000000000000000')
+        ->and(aggregateFloatBits(A::product([-$tiny, 0.25])))->toBe('8000000000000000')
         ->and(fn () => A::product([PHP_FLOAT_MAX, 2.0]))->toThrow(NumberOverflowException::class)
-        ->and(fn () => A::product(array_fill(0, 70, 2.0 ** 1000)))->toThrow(NumberOverflowException::class)
-        ->and(aggregateFloatBits(A::product(array_fill(0, 70, 2.0 ** -1000))))->toBe('0000000000000000');
+        ->and(fn () => A::product(array_fill(0, 70, 2.0 ** 1000)))->toThrow(NumberOverflowException::class);
+
+    $underflow = array_fill(0, 70, 2.0 ** -1000);
+    expect(aggregateFloatBits(A::product($underflow)))->toBe('0000000000000000')
+        ->and(aggregateFloatBits(A::product([-1, ...$underflow])))->toBe('8000000000000000');
 
     $large = array_fill(0, 70, 2.0 ** 1000);
     $small = array_fill(0, 70, 2.0 ** -1000);

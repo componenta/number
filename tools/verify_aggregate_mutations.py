@@ -92,7 +92,7 @@ def main():
          'product', [near_one]*1260 + [32769, 2.0**-15], None),
         ('default limit increased', 'DEFAULT_MAX_PRODUCT_BITS = 65536;', 'DEFAULT_MAX_PRODUCT_BITS = 65537;',
          'product', [near_one]*1260 + [65537, 2.0**-16], None),
-        ('lost signed zero product', '$floating ? ($negative ? -0.0 : 0.0) : 0', '$floating ? 0.0 : 0',
+        ('lost signed zero product', '$floating ? $sign * 0.0 : 0', '$floating ? 0.0 : 0',
          'product', [-0.0, 2], None),
         ('rounded intermediate sum in mean', 'return DyadicArithmetic::quotient($total, DyadicArithmetic::decompose($count));',
          'return DyadicArithmetic::quotient($total, DyadicArithmetic::ONE) / $count;',

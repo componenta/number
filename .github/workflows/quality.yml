@@ -24,7 +24,7 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           tools: composer:v2
-          extensions: pcntl
+          extensions: pcntl, opcache
           coverage: none
       - run: find src tests tools benchmarks -name '*.php' -print0 | xargs -0 -n1 php -l
       - run: php tools/verify.php
@@ -89,6 +89,9 @@ jobs:
       - run: composer validate --strict
       - run: composer install --no-interaction --prefer-dist
       - run: composer test
+      - name: Verify signed zero with CLI OPcache
+        if: matrix.php == '8.4'
+        run: php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 vendor/bin/pest tests/NumericAggregateTest.php
       - run: composer bench -- --revs=10 --iterations=1
       - run: php tools/benchmark.php 2000
       - run: python3 tools/benchmark_divisibility.py --default-budget

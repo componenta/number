@@ -147,8 +147,10 @@ final class NumericAggregate
             }
         }
 
+        $sign = $negative ? -1 : 1;
         if ($zero) {
-            return $floating ? ($negative ? -0.0 : 0.0) : 0;
+            // Apply the sign at runtime because OPcache can pool opposite zero literals.
+            return $floating ? $sign * 0.0 : 0;
         }
 
         if (!$exhausted && $pending !== 1) {
@@ -177,17 +179,17 @@ final class NumericAggregate
             throw new NumberOverflowException('Product exceeds the native range.');
         }
         if ($topHigh < -1) {
-            return $negative ? -0.0 : 0.0;
+            return $sign * 0.0;
         }
         $top = $topHigh * self::EXPONENT_BASE + $position % self::EXPONENT_BASE;
         if ($top > 1023) {
             throw new NumberOverflowException('Product exceeds the native range.');
         }
         if ($top < -1075) {
-            return $negative ? -0.0 : 0.0;
+            return $sign * 0.0;
         }
 
-        return self::finish([$negative ? -1 : 1, $bits, $top - $length], $floating);
+        return self::finish([$sign, $bits, $top - $length], $floating);
     }
 
     /**
