@@ -55,15 +55,12 @@ final class NumericValueComparator
             return 0;
         }
 
-        $orderComparison = self::compareSignedInteger($leftOrder, $rightOrder);
-
-        if ($orderComparison !== 0) {
-            return $leftSign > 0 ? $orderComparison : -$orderComparison;
+        $comparison = self::compareSignedInteger($leftOrder, $rightOrder);
+        if ($comparison === 0) {
+            $comparison = self::compareSignificands($leftDigits, $rightDigits);
         }
 
-        $digitComparison = self::compareSignificands($leftDigits, $rightDigits);
-
-        return $leftSign > 0 ? $digitComparison : -$digitComparison;
+        return $leftSign * $comparison;
     }
 
     /**
@@ -370,7 +367,7 @@ final class NumericValueComparator
 
         $comparison = UnsignedDecimal::compare($leftMagnitude, $rightMagnitude);
 
-        return $leftSign > 0 ? $comparison : -$comparison;
+        return $leftSign * $comparison;
     }
 
     /** @return -1|0|1 */

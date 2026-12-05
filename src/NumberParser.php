@@ -8,6 +8,7 @@ use Componenta\Number\Exception\InvalidNumberException;
 use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\Exception\NumberExceptionInterface;
 use Componenta\Number\Internal\NumericValueComparator;
+use Componenta\Number\Internal\UnsignedDecimal;
 
 /** Decimal parser; never interprets a leading zero as octal. */
 final class NumberParser
@@ -87,7 +88,7 @@ final class NumberParser
 
         if ($scaleSign < 0) {
             $length = strlen($digits);
-            if (self::compareMagnitude($scaleMagnitude, (string) $length) >= 0) {
+            if (UnsignedDecimal::compare($scaleMagnitude, (string) $length) >= 0) {
                 throw new InvalidNumberException('Expected an integral decimal value.');
             }
             $scale = (int) $scaleMagnitude;
@@ -98,7 +99,7 @@ final class NumberParser
         } elseif ($scaleSign > 0) {
             // Never expand an unbounded exponent.
             $remaining = strlen((string) PHP_INT_MAX) - strlen($digits);
-            if ($remaining < 0 || self::compareMagnitude($scaleMagnitude, (string) $remaining) > 0) {
+            if ($remaining < 0 || UnsignedDecimal::compare($scaleMagnitude, (string) $remaining) > 0) {
                 throw new NumberOverflowException('Value exceeds the native integer range.');
             }
             $digits .= str_repeat('0', (int) $scaleMagnitude);
@@ -114,15 +115,10 @@ final class NumberParser
             return 0;
         }
         $limit = $negative ? substr((string) PHP_INT_MIN, 1) : (string) PHP_INT_MAX;
-        if (self::compareMagnitude($digits, $limit) > 0) {
+        if (UnsignedDecimal::compare($digits, $limit) > 0) {
             throw new NumberOverflowException('Value exceeds the native integer range.');
         }
         return (int) (($negative ? '-' : '') . $digits);
-    }
-
-    private static function compareMagnitude(string $a, string $b): int
-    {
-        return (strlen($a) <=> strlen($b)) ?: (strcmp($a, $b) <=> 0);
     }
 
     public static function tryParseInt(mixed $value): ?int
@@ -177,10 +173,10 @@ final class NumberParser
         // A nonzero normalized decimal with order above 309 overflows;
         // order below -323 is below half of the smallest subnormal.
         // Compare magnitudes before narrowing an arbitrary decimal exponent.
-        if ($orderSign > 0 && self::compareMagnitude($orderMagnitude, '309') > 0) {
+        if ($orderSign > 0 && UnsignedDecimal::compare($orderMagnitude, '309') > 0) {
             throw new NumberOverflowException('Value exceeds the finite float range.');
         }
-        if ($orderSign < 0 && self::compareMagnitude($orderMagnitude, '323') > 0) {
+        if ($orderSign < 0 && UnsignedDecimal::compare($orderMagnitude, '323') > 0) {
             throw new NumberOverflowException('Nonzero decimal underflows to zero.');
         }
         $order = $orderSign * (int) $orderMagnitude;

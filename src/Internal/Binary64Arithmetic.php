@@ -134,12 +134,7 @@ final class Binary64Arithmetic
         }
         $operand = DyadicArithmetic::decompose($value);
         $operand[0] = 1;
-        // The scaled native approximation is only a seed. Exact cubed
-        // candidates certify the result, including if libm is inaccurate.
-        $absolute = abs((float) $value);
-        $k = max(-358, min(341, (int) floor(log($absolute, 2.0) / 3.0)));
-        $estimate = pow($absolute / (2.0 ** (3 * $k)), 1.0 / 3.0) * (2.0 ** $k);
-        $root = DyadicArithmetic::roundedRoot($operand, DyadicArithmetic::ONE, 3, $estimate);
+        $root = DyadicArithmetic::roundedRoot($operand, DyadicArithmetic::ONE, 3, estimate: null);
 
         return $value < 0 ? -$root : $root;
     }
