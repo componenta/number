@@ -335,53 +335,41 @@ final class DyadicArithmetic
         }
         $scale = max(-1074, $exponent - 52);
 
-        // Find the floor of the exact root on the selected binary64 grid.
-        // A native estimate is only a performance hint; never use it
-        // unless exact power comparisons certify the bracketing grid points.
-        $q = 0.0;
-        $verified = false;
+        // A native estimate only suggests a pair of neighbouring coefficients.
+        // Exact midpoint comparisons certify the result on the selected grid.
+        $step = 2.0 ** $scale;
         $guess = $estimate !== null && is_finite($estimate) && $estimate >= 0.0
-            ? $estimate / (2.0 ** $scale)
+            ? $estimate / $step
             : self::estimateRootCoefficient($value, $denominator, $degree, $exponent, $scale);
-        $guess = min(9_007_199_254_740_991.0, floor($guess));
+        $limit = 9_007_199_254_740_992.0;
+        $lower = min($limit - 1.0, floor($guess));
+        $above = self::rootRoundsAbove($lower, $scale, $degree, $value, $denominator);
+        $direction = $above ? 1.0 : -1.0;
         for ($attempt = 0; $attempt < 3; ++$attempt) {
-            if (self::compareRootCoefficient($guess, $scale, $degree, $value, $denominator) > 0) {
-                $guess -= 1.0;
-            } elseif (self::compareRootCoefficient($guess + 1.0, $scale, $degree, $value, $denominator) <= 0) {
-                $guess += 1.0;
-            } else {
-                $q = $guess;
-                $verified = true;
-                break;
+            $next = $lower + $direction;
+            if ($next < 0.0 || $next >= $limit
+                || self::rootRoundsAbove($next, $scale, $degree, $value, $denominator) !== $above) {
+                return max($lower, $next) * $step;
             }
-            if ($guess < 0.0 || $guess >= 9_007_199_254_740_992.0) {
-                break;
-            }
-        }
-        if (!$verified) {
-            // At most 53 integer bits, exact even on native 32-bit PHP.
-            for ($bit = 52; $bit >= 0; --$bit) {
-                $candidate = $q + 2.0 ** $bit;
-                if (self::compareRootCoefficient($candidate, $scale, $degree, $value, $denominator) <= 0) {
-                    $q = $candidate;
-                }
-            }
+            $lower = $next;
         }
 
-        $coefficient = self::decompose($q);
-        // The exact midpoint contains 2q+1, potentially 54 bits.
-        $midpoint = [
-            1,
-            UnsignedBinary::trim($coefficient[1] . str_repeat('0', $coefficient[2]) . '1'),
-            $scale - 1,
-        ];
-        $power = self::rootPower($midpoint, $degree, $denominator);
-        $comparison = self::compareMagnitude($value, $power);
-        if ($comparison > 0 || ($comparison === 0 && fmod($q, 2.0) !== 0.0)) {
-            $q += 1.0;
+        // Smaller exact powers suffice to recover the floor when the seed
+        // misses both neighbours. Keep the 53-bit coefficient exact on x86.
+        $coefficient = 0.0;
+        for ($bit = 52; $bit >= 0; --$bit) {
+            $candidate = $coefficient + 2.0 ** $bit;
+            $point = self::decompose($candidate);
+            $point[2] += $scale;
+            if (self::compareMagnitude(self::rootPower($point, $degree, $denominator), $value) <= 0) {
+                $coefficient = $candidate;
+            }
+        }
+        if (self::rootRoundsAbove($coefficient, $scale, $degree, $value, $denominator)) {
+            $coefficient += 1.0;
         }
 
-        return $q * 2.0 ** $scale;
+        return $coefficient * $step;
     }
 
     /**
@@ -444,14 +432,20 @@ final class DyadicArithmetic
      * @param 2|3 $degree
      * @param Dyadic $value
      * @param Dyadic $denominator
-     * @return -1|0|1
      */
-    private static function compareRootCoefficient(float $candidate, int $scale, int $degree, array $value, array $denominator): int
+    private static function rootRoundsAbove(float $lower, int $scale, int $degree, array $value, array $denominator): bool
     {
-        $dyadic = self::decompose($candidate);
-        $dyadic[2] += $scale;
+        $coefficient = self::decompose($lower);
+        // The exact midpoint contains 2q+1, potentially 54 bits.
+        $midpoint = [
+            1,
+            UnsignedBinary::trim($coefficient[1] . str_repeat('0', $coefficient[2]) . '1'),
+            $scale - 1,
+        ];
+        $power = self::rootPower($midpoint, $degree, $denominator);
+        $comparison = self::compareMagnitude($value, $power);
 
-        return self::compareMagnitude(self::rootPower($dyadic, $degree, $denominator), $value);
+        return $comparison > 0 || ($comparison === 0 && fmod($lower, 2.0) !== 0.0);
     }
 
     /**

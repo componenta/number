@@ -47,6 +47,15 @@ function dyadicBoundaryCases(string $group): \Generator
         flags: JSON_THROW_ON_ERROR,
     );
 
+    if ($group === 'ratio') {
+        // Exact represented ratios around overflow and the subnormal midpoint.
+        $fixture['ratio'][] = [[1, '101', 1023], [1, '11', 0], '7feaaaaaaaaaaaab', 'finite top exponent'];
+        $fixture['ratio'][] = [[-1, '111', 1023], [1, '11', 0], 'fff0000000000000', 'negative overflow'];
+        $fixture['ratio'][] = [[1, '1', -1076], D::ONE, '0000000000000000', 'positive quarter-subnormal'];
+        $fixture['ratio'][] = [[-1, '1', -1076], D::ONE, '8000000000000000', 'negative quarter-subnormal'];
+        $fixture['ratio'][] = [[-1, '111', -1077], D::ONE, '8000000000000001', 'negative above halfway'];
+    }
+
     foreach ($fixture[$group] as $i => $row) {
         $label = "$group/$i";
         switch ($group) {
