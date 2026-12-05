@@ -18,7 +18,7 @@ def make_manifest(root, entries, plugin_version='4.0.1'):
     if not lock.exists():
         lock.write_text('{}\n')
     return dict(plugin_version=plugin_version, php_version='8.4.28', php_int_size=8,
-                lock_sha256=hashlib.sha256(lock.read_bytes()).hexdigest(), entries=entries)
+                lock_sha256=hashlib.sha256(lock.read_bytes()).hexdigest(), entries=entries, compile_failures=[])
 
 
 class MutationReportTest(unittest.TestCase):
@@ -57,6 +57,12 @@ class MutationReportTest(unittest.TestCase):
                 self.assertEqual(meets_killed_threshold(totals), expected)
                 if expected:
                     self.assertTrue(meets_threshold(totals))
+
+    def test_compiler_rejection_remains_generated_without_credit_for_a_test(self):
+        totals = dict(tested=90, timeout=0, generated=100, compiler_rejections={'src/A.php': 1})
+        self.assertTrue(meets_threshold(totals))
+        self.assertFalse(meets_killed_threshold(totals))
+        self.assertTrue(meets_killed_threshold({**totals, 'tested': 91}))
 
     def test_survivor_details_must_match_counts_and_source_partition(self):
         log = ('\x1b[31m   UNTESTED  src/A.php  > Line 29: DecrementInteger - ID: bf0f3a86be5f77bc\x1b[0m\n'
@@ -101,6 +107,20 @@ class MutationReportTest(unittest.TestCase):
             survivors = [{k: uncovered[k] for k in ('id', 'path', 'line', 'mutator', 'status')}]
             self.assertEqual(validate_manifest(root, result, manifest, [path], survivors),
                              {e['id'] for e in manifest['entries']})
+            rejected_source = '<?php\n[] = [1];\n'
+            rejected_tested = {**tested, 'source_sha256': hashlib.sha256(rejected_source.encode()).hexdigest()}
+            rejected = {**manifest, 'entries': [uncovered, rejected_tested, timeout], 'compile_failures': [dict(
+                ordinal=1, source=rejected_source, diagnostic='Fatal error: Cannot use empty list\nErrors parsing variant.php',
+            )]}
+            self.assertEqual(validate_manifest(root, result, rejected, [path], survivors),
+                             {e['id'] for e in manifest['entries']})
+            for record in (
+                {**rejected['compile_failures'][0], 'ordinal': 0},
+                {**rejected['compile_failures'][0], 'source': rejected_source + '\n'},
+                {**rejected['compile_failures'][0], 'diagnostic': 'PHP process could not start'},
+            ):
+                with self.subTest(compiler_record=record), self.assertRaises(ValueError):
+                    validate_manifest(root, result, {**rejected, 'compile_failures': [record]}, [path], survivors)
             for replacement in (
                 {**uncovered, 'source': None, 'source_sha256': None},
                 {**uncovered, 'source': '<?php broken'},

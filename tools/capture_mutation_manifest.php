@@ -29,6 +29,19 @@ require_once __DIR__.'/../vendor/autoload.php';
 require_once __DIR__.'/PrepareMutationSuite.php';
 \Pest\Mutate\Event\Facade::instance()->registerSubscribers(new \Componenta\Number\Tools\PrepareMutationSuite());
 
+function confirmedCompilerError(string $path): ?string
+{
+    $lint = new \Symfony\Component\Process\Process([PHP_BINARY, '-n', '-l', $path], timeout: 10);
+    $lint->run();
+    $diagnostic = trim($lint->getErrorOutput()."\n".$lint->getOutput());
+    if ($lint->isSuccessful() || $lint->hasBeenSignaled()
+        || !str_contains($diagnostic, 'Errors parsing '.$path)
+        || preg_match('/^(?:PHP )?(?:Fatal|Parse) error:/m', $diagnostic) !== 1) {
+        return null;
+    }
+    return $diagnostic;
+}
+
 register_shutdown_function(static function () use ($destination): void {
     // Use the existing completed repository, not a second mutation run.
     // The Python report validator rejects missing or inconsistent results.
@@ -38,6 +51,7 @@ register_shutdown_function(static function () use ($destination): void {
     $root = getcwd() . DIRECTORY_SEPARATOR;
     $workerProcess = new \ReflectionProperty(\Pest\Mutate\MutationTest::class, 'process');
     $entries = [];
+    $compileFailures = [];
     $workerFailures = [];
     foreach (\Pest\Mutate\MutationSuite::instance()->repository->all() as $collection) {
         foreach ($collection->tests() as $test) {
@@ -61,15 +75,21 @@ register_shutdown_function(static function () use ($destination): void {
                     || !is_int($result['tests'] ?? null) || $result['tests'] < 1
                     || ($result['source_sha256'] ?? null) !== $sourceHash
                     || ($result['failed'] ?? null) !== ($status === 'tested')) {
-                    $workerFailures[] = [
-                        'id' => $test->getId(),
-                        'path' => $path,
-                        'status' => $status,
-                        'exit_code' => $process->getExitCode(),
-                        'result' => $result,
-                        'output' => substr($output, -1500),
-                        'error' => substr($process->getErrorOutput(), -1500),
-                    ];
+                    $compileError = $status === 'tested' && !$process->hasBeenSignaled()
+                        ? confirmedCompilerError($mutation->modifiedSourcePath) : null;
+                    if ($compileError !== null) {
+                        $compileFailures[] = ['ordinal' => count($entries), 'source' => $source, 'diagnostic' => $compileError];
+                    } else {
+                        $workerFailures[] = [
+                            'id' => $test->getId(),
+                            'path' => $path,
+                            'status' => $status,
+                            'exit_code' => $process->getExitCode(),
+                            'result' => $result,
+                            'output' => substr($output, -1500),
+                            'error' => substr($process->getErrorOutput(), -1500),
+                        ];
+                    }
                 }
             }
             $entry = [
@@ -111,6 +131,7 @@ register_shutdown_function(static function () use ($destination): void {
         'php_int_size' => PHP_INT_SIZE,
         'lock_sha256' => $lockHash,
         'entries' => $entries,
+        'compile_failures' => $compileFailures,
     ];
     if ($workerFailures !== []) {
         $manifest['worker_failures'] = $workerFailures;

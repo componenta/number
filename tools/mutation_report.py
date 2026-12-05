@@ -157,7 +157,9 @@ def mutation_file_counts(root, result, entries, paths):
 
 def validate_manifest(root, result, manifest, paths, survivors):
     """Cross-check every actual Pest mutation, including killed and timed-out."""
-    if not isinstance(manifest, dict) or set(manifest) != {'plugin_version', 'php_version', 'php_int_size', 'lock_sha256', 'entries'}:
+    if not isinstance(manifest, dict) or set(manifest) != {
+        'plugin_version', 'php_version', 'php_int_size', 'lock_sha256', 'entries', 'compile_failures',
+    }:
         raise ValueError('Invalid mutation manifest')
     if not isinstance(manifest['plugin_version'], str) or not manifest['plugin_version']:
         raise ValueError('Missing mutation plugin version')
@@ -215,6 +217,23 @@ def validate_manifest(root, result, manifest, paths, survivors):
             raise ValueError('Unexpected kernel mutation source')
     if any(counts[key] != result[key] for key in LABELS):
         raise ValueError('Manifest statuses differ from Pest summary')
+    compile_failures = manifest['compile_failures']
+    if not isinstance(compile_failures, list):
+        raise ValueError('Invalid compiler rejection records')
+    rejected_ordinals = set()
+    for rejection in compile_failures:
+        if not isinstance(rejection, dict) or set(rejection) != {'ordinal', 'source', 'diagnostic'}:
+            raise ValueError('Invalid compiler rejection record')
+        ordinal = rejection['ordinal']
+        source = rejection['source']
+        diagnostic = rejection['diagnostic']
+        if (type(ordinal) is not int or not 0 <= ordinal < len(entries) or ordinal in rejected_ordinals
+                or entries[ordinal]['status'] != 'tested' or not isinstance(source, str)
+                or hashlib.sha256(source.encode()).hexdigest() != entries[ordinal]['source_sha256']
+                or not isinstance(diagnostic, str) or 'Errors parsing ' not in diagnostic
+                or re.search(r'^(?:PHP )?(?:Fatal|Parse) error:', diagnostic, re.MULTILINE) is None):
+            raise ValueError('Invalid evidence of compiler rejection')
+        rejected_ordinals.add(ordinal)
     def survivor_key(entry):
         return tuple(entry[k] for k in ('id', 'path', 'line', 'mutator', 'status'))
     if Counter(map(survivor_key, observed_survivors)) != Counter(map(survivor_key, survivors)):
@@ -234,6 +253,7 @@ def collect(root, directory, count, revision):
     toolchain = None
     file_counts = {}
     file_status_counts = {}
+    compiler_rejections = Counter()
     for path in reports:
         report = json.loads(path.read_text())
         shard = report['shard']
@@ -266,6 +286,8 @@ def collect(root, directory, count, revision):
             file_status_counts[source] = dict.fromkeys(LABELS, 0)
         for entry in manifest['entries']:
             file_status_counts[entry['path']][entry['status']] += 1
+        for rejection in manifest['compile_failures']:
+            compiler_rejections[manifest['entries'][rejection['ordinal']]['path']] += 1
         if seen_mutations & all_ids:
             raise ValueError('Duplicate mutation identity across shards')
         seen_mutations.update(all_ids)
@@ -275,6 +297,7 @@ def collect(root, directory, count, revision):
     totals['repeated_ids'] = totals['generated'] - totals['distinct_ids']
     totals['file_counts'] = dict(sorted(file_counts.items()))
     totals['file_status_counts'] = dict(sorted(file_status_counts.items()))
+    totals['compiler_rejections'] = dict(sorted(compiler_rejections.items()))
     totals['toolchain'] = toolchain
     return totals
 
@@ -285,9 +308,9 @@ def meets_threshold(totals):
 
 
 def meets_killed_threshold(totals):
-    # A timeout is not evidence that an assertion detected a wrong result.
-    # Do not let timeouts satisfy the independent test-quality gate.
-    return 100 * totals['tested'] >= MINIMUM_SCORE * totals['generated']
+    # Only actual test outcomes count toward the stricter score.
+    killed = totals['tested'] - sum(totals.get('compiler_rejections', {}).values())
+    return 100 * killed >= MINIMUM_SCORE * totals['generated']
 
 
 def run_shard(root, count, shard, revision, output):
@@ -371,21 +394,26 @@ def run_local(root, count):
 
 def report_totals(totals):
     print(json.dumps(totals, indent=2))
-    print('Per-file mutation scores (timeouts excluded):')
+    rejections = totals.get('compiler_rejections', {})
+    print('Per-file scores from executed tests:')
     for path, counts in totals['file_status_counts'].items():
         generated = sum(counts.values())
-        score = f"{100 * counts['tested'] / generated:.2f}%" if generated else 'n/a'
-        print(f"  {path}: {score} ({counts['tested']}/{generated}; "
-              f"{counts['untested']} untested, {counts['uncovered']} uncovered, {counts['timeout']} timeout)")
+        rejected = rejections.get(path, 0)
+        killed = counts['tested'] - rejected
+        score = f"{100 * killed / generated:.2f}%" if generated else 'n/a'
+        print(f"  {path}: {score} ({killed}/{generated}; "
+              f"{counts['untested']} untested, {counts['uncovered']} uncovered, {counts['timeout']} timeout, "
+              f"{rejected} compiler rejections)")
     official = totals['tested'] + totals['timeout']
     print(f"Pest mutation score: {100 * official / totals['generated']:.2f}%")
-    print(f"Explicitly killed (excluding timeouts): {100 * totals['tested'] / totals['generated']:.2f}%")
+    killed = totals['tested'] - sum(rejections.values())
+    print(f"Explicitly killed by tests: {100 * killed / totals['generated']:.2f}%")
     official_pass = meets_threshold(totals)
     killed_pass = meets_killed_threshold(totals)
     if not official_pass:
         print(f'Pest mutation score below {MINIMUM_SCORE}%', file=sys.stderr)
     if not killed_pass:
-        print(f'Explicitly killed mutation score below {MINIMUM_SCORE}% (timeouts excluded)', file=sys.stderr)
+        print(f'Explicitly killed by tests below {MINIMUM_SCORE}%', file=sys.stderr)
     return 0 if official_pass and killed_pass else 1
 
 
