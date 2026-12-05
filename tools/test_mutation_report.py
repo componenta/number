@@ -18,7 +18,8 @@ def make_manifest(root, entries, plugin_version='4.0.1'):
     if not lock.exists():
         lock.write_text('{}\n')
     return dict(plugin_version=plugin_version, php_version='8.4.28', php_int_size=8,
-                lock_sha256=hashlib.sha256(lock.read_bytes()).hexdigest(), entries=entries, compile_failures=[])
+                lock_sha256=hashlib.sha256(lock.read_bytes()).hexdigest(), entries=entries,
+                compile_failures=[], worker_failures=[])
 
 
 class MutationReportTest(unittest.TestCase):
@@ -60,6 +61,12 @@ class MutationReportTest(unittest.TestCase):
 
     def test_compiler_rejection_remains_generated_without_credit_for_a_test(self):
         totals = dict(tested=90, timeout=0, generated=100, compiler_rejections={'src/A.php': 1})
+        self.assertTrue(meets_threshold(totals))
+        self.assertFalse(meets_killed_threshold(totals))
+        self.assertTrue(meets_killed_threshold({**totals, 'tested': 91}))
+
+    def test_worker_failure_remains_generated_without_credit_for_a_test(self):
+        totals = dict(tested=90, timeout=0, generated=100, unverified_detections={'src/A.php': 1})
         self.assertTrue(meets_threshold(totals))
         self.assertFalse(meets_killed_threshold(totals))
         self.assertTrue(meets_killed_threshold({**totals, 'tested': 91}))
@@ -114,6 +121,12 @@ class MutationReportTest(unittest.TestCase):
             )]}
             self.assertEqual(validate_manifest(root, result, rejected, [path], survivors),
                              {e['id'] for e in manifest['entries']})
+            failed_worker = dict(ordinal=1, id=tested['id'], path=path, status='tested', exit_code=1,
+                                 result=None, output='', error='Worker failed')
+            self.assertEqual(validate_manifest(root, result, {**manifest, 'worker_failures': [failed_worker]},
+                                               [path], survivors), {e['id'] for e in manifest['entries']})
+            with self.assertRaises(ValueError):
+                validate_manifest(root, result, {**rejected, 'worker_failures': [failed_worker]}, [path], survivors)
             for record in (
                 {**rejected['compile_failures'][0], 'ordinal': 0},
                 {**rejected['compile_failures'][0], 'source': rejected_source + '\n'},

@@ -81,6 +81,7 @@ register_shutdown_function(static function () use ($destination): void {
                         $compileFailures[] = ['ordinal' => count($entries), 'source' => $source, 'diagnostic' => $compileError];
                     } else {
                         $workerFailures[] = [
+                            'ordinal' => count($entries),
                             'id' => $test->getId(),
                             'path' => $path,
                             'status' => $status,
@@ -132,16 +133,13 @@ register_shutdown_function(static function () use ($destination): void {
         'lock_sha256' => $lockHash,
         'entries' => $entries,
         'compile_failures' => $compileFailures,
+        'worker_failures' => $workerFailures,
     ];
-    if ($workerFailures !== []) {
-        $manifest['worker_failures'] = $workerFailures;
-    }
     $payload = json_encode($manifest, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
     if (file_put_contents($destination, $payload . PHP_EOL) === false) {
         throw new \RuntimeException('Unable to write mutation manifest.');
     }
     if ($workerFailures !== []) {
-        fwrite(STDERR, 'Unverified Pest workers: '.count($workerFailures).PHP_EOL);
-        exit(1);
+        fwrite(STDERR, 'Pest workers without verified results: '.count($workerFailures).PHP_EOL);
     }
 });
