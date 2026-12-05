@@ -2,13 +2,31 @@
 
 declare(strict_types=1);
 
-// Loaded only by the parent Pest command via auto_prepend_file.
-// Never run this capture in an individual mutated test process.
-$destination = getenv('NUMBER_MUTATION_MANIFEST');
-if ($destination === false || getenv('PEST_MUTATION_TESTING') !== false
-    || !in_array('--mutate', $_SERVER['argv'] ?? [], true)) {
+// Pest passes a literal quoted filter to workers. The child command uses
+// an argument array, so those quotes do not act as shell delimiters.
+if (getenv('PEST_MUTATION_TESTING') !== false) {
+    $arguments = [];
+    foreach ($_SERVER['argv'] as $argument) {
+        if (str_starts_with($argument, '--processes=')) {
+            continue;
+        }
+        if (str_starts_with($argument, '--filter="') && str_ends_with($argument, '"')) {
+            $argument = '--filter='.substr($argument, 10, -1);
+        }
+        $arguments[] = $argument;
+    }
+    $_SERVER['argv'] = $arguments;
     return;
 }
+
+$destination = getenv('NUMBER_MUTATION_MANIFEST');
+if ($destination === false || !in_array('--mutate', $_SERVER['argv'] ?? [], true)) {
+    return;
+}
+
+require_once __DIR__.'/../vendor/autoload.php';
+require_once __DIR__.'/PrepareMutationSuite.php';
+\Pest\Mutate\Event\Facade::instance()->registerSubscribers(new \Componenta\Number\Tools\PrepareMutationSuite());
 
 register_shutdown_function(static function () use ($destination): void {
     // Use the existing completed repository, not a second mutation run.
@@ -17,6 +35,7 @@ register_shutdown_function(static function () use ($destination): void {
         return;
     }
     $root = getcwd() . DIRECTORY_SEPARATOR;
+    $workerProcess = new \ReflectionProperty(\Pest\Mutate\MutationTest::class, 'process');
     $entries = [];
     foreach (\Pest\Mutate\MutationSuite::instance()->repository->all() as $collection) {
         foreach ($collection->tests() as $test) {
@@ -25,8 +44,19 @@ register_shutdown_function(static function () use ($destination): void {
             if ($absolute === false || !str_starts_with($absolute, $root)) {
                 throw new \RuntimeException('Mutation outside repository.');
             }
-            $path = substr($absolute, strlen($root));
+            $path = str_replace(DIRECTORY_SEPARATOR, '/', substr($absolute, strlen($root)));
             $status = $test->result()->value;
+            if ($status === 'tested' || $status === 'untested') {
+                // Pest maps every unsuccessful worker exit to a kill. Require
+                // the worker's own test summary before accepting its result.
+                $process = $workerProcess->getValue($test);
+                $output = preg_replace('/\e\[[0-?]*[ -\/]*[@-~]/', '', $process->getOutput());
+                $outcome = $status === 'tested' ? 'failed' : 'passed';
+                if ($process->hasBeenSignaled()
+                    || preg_match('/^\h*Tests:\h+.*\b[1-9]\d* '.$outcome.'\b/m', $output) !== 1) {
+                    throw new \RuntimeException('Pest worker did not report '.$outcome.' tests for mutation '.$test->getId());
+                }
+            }
             $source = $mutation->modifiedSource();
             $entry = [
                 'ordinal' => count($entries),
