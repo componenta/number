@@ -83,16 +83,14 @@ def smoke_check():
         baseline = execute(ROOT, directory, path)
         if baseline['status'] != 'passed':
             raise RuntimeError(f'Smoke baseline failed: {baseline}')
-        # Last occurrence selects the multiplication kernel's 32-bit
-        # limb base. This is a known source fault, not a Pest score.
-        before = ': [10_000, 4];'
-        after = ': [9_999, 4];'
-        head, separator, tail = source.rpartition(before)
-        if not separator:
+        # Corrupt the shared 32-bit limb base while keeping its decimal width.
+        before = ': [10_000, 4,'
+        after = ': [9_999, 4,'
+        if source.count(before) != 1:
             raise RuntimeError('Stale native replay smoke fault')
         for label, content in (
             ('unchanged', source),
-            ('wrong-limb-base', head + after + tail),
+            ('wrong-limb-base', source.replace(before, after, 1)),
         ):
             filename = label + '.php'
             (directory / filename).write_text(content, encoding='utf-8')
