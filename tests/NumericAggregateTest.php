@@ -242,6 +242,20 @@ it('rounds a product at both subnormal midpoint parities', function (): void {
         ->and(aggregateFloatBits(A::product([PHP_FLOAT_MIN, 1.0 - 2.0 ** -53])))->toBe('0010000000000000');
 });
 
+it('rounds products just above the zero midpoint to the smallest subnormal', function (): void {
+    $threeSubnormals = 3.0 * 2.0 ** -1074;
+
+    expect(aggregateFloatBits(A::product([$threeSubnormals, 0.25])))->toBe('0000000000000001')
+        ->and(aggregateFloatBits(A::product([-$threeSubnormals, 0.25])))->toBe('8000000000000001');
+});
+
+it('preserves the exact budget when a native batch meets a wide binary64 factor', function (): void {
+    $factor = 1.0 + 2.0 ** -52;
+
+    expect(aggregateFloatBits(A::product([2049, $factor], 64)))->toBe('40a0020000000001')
+        ->and(fn () => A::product([4097, $factor], 64))->toThrow(NumberResourceLimitException::class);
+});
+
 it('keeps the product sign when nonzero factors underflow far below the subnormal range', function (): void {
     expect(aggregateFloatBits(A::product([PHP_FLOAT_MIN, PHP_FLOAT_MIN])))->toBe('0000000000000000')
         ->and(aggregateFloatBits(A::product([-PHP_FLOAT_MIN, PHP_FLOAT_MIN])))->toBe('8000000000000000');
