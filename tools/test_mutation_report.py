@@ -10,7 +10,7 @@ from subprocess import CompletedProcess
 from replay_native32_mutations import classify_result, main as replay_main, validate_replay_count
 from mutation_report import (DEFAULT_SHARD_COUNT, collect, meets_killed_threshold, meets_threshold, parse_report,
                              parse_survivors, partition, validate_survivors, validate_manifest,
-                             main as mutation_report_main, report_totals, run_local, snapshot)
+                             main as mutation_report_main, report_totals, run_local, run_shard, snapshot)
 
 
 def make_manifest(root, entries, plugin_version='4.0.1'):
@@ -246,6 +246,28 @@ class MutationReportTest(unittest.TestCase):
             with patch('sys.argv', invocation), patch('replay_native32_mutations.ROOT', root):
                 replay_main()
             self.assertEqual(json.loads(output.read_text())['shard'], shard['shard'])
+
+    def test_unsigned_binary_runs_with_one_worker_and_the_same_mutation_scope(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            binary = 'src/Internal/UnsignedBinary.php'
+            ordinary = 'src/Number.php'
+            for path in (binary, ordinary):
+                source = root / path
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_text('<?php\nreturn 1;\n')
+
+            for group in partition(root, 2):
+                path, = group['paths']
+                with self.subTest(path=path), redirect_stdout(StringIO()), \
+                        patch('mutation_report.subprocess.Popen', side_effect=RuntimeError('Captured command')) as spawn:
+                    with self.assertRaisesRegex(RuntimeError, 'Captured command'):
+                        run_shard(root, 2, group['shard'], 'abc', root / 'report.json')
+                command = spawn.call_args.args[0]
+                self.assertIn('--everything', command)
+                self.assertIn('--parallel', command)
+                self.assertIn(f'--path={path}', command)
+                self.assertEqual('--processes=1' in command, path == binary)
 
     def test_partition_and_collection_fail_closed(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -301,6 +301,9 @@ def run_shard(root, count, shard, revision, output):
     env = {**os.environ, 'XDEBUG_MODE': 'coverage', 'NUMBER_MUTATION_MANIFEST': str(manifest_path.resolve())}
     command = ['php', '-d', f'auto_prepend_file={capture}', 'vendor/bin/pest', '--mutate', '--everything', '--parallel',
                '--path=' + ','.join(group['paths'])]
+    # This kernel's runner was stopped twice after generating the full mutation set.
+    if 'src/Internal/UnsignedBinary.php' in group['paths']:
+        command.append('--processes=1')
     print('Mutation shard paths: ' + ', '.join(group['paths']), flush=True)
     log_path = output.with_suffix('.log')
     with log_path.open('w') as log, subprocess.Popen(
