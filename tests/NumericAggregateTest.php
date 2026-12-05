@@ -164,6 +164,14 @@ it('accepts an odd coefficient exactly at the budget and rejects the next larger
         ->and(fn () => A::product([$factor, 3, 3, 0.0, NAN], $budget))->toThrow(InvalidNumberException::class);
 });
 
+it('honors the default coefficient limit for products whose scaled values stay finite', function (): void {
+    $factors = array_fill(0, 1260, 1.0 + 2.0 ** -52);
+    // Both final odd factors keep the result near one after scaling. Their
+    // exact coefficients occupy 65,536 and 65,537 bits respectively.
+    expect(aggregateFloatBits(A::product([...$factors, 32769, 2.0 ** -15])))->toBe('3ff00020000004ec')
+        ->and(fn () => A::product([...$factors, 65537, 2.0 ** -16]))->toThrow(NumberResourceLimitException::class);
+});
+
 it('retains the exact product across multiple native coefficient batches', function (int $count, string $expected): void {
     $values = (static function () use ($count): Generator {
         for ($i = 0; $i < $count; ++$i) {
@@ -227,4 +235,9 @@ it('rounds a product at both subnormal midpoint parities', function (): void {
     expect(aggregateFloatBits(A::product([$tiny, 0.5])))->toBe('0000000000000000')
         ->and(aggregateFloatBits(A::product([-3.0 * $tiny, 0.5])))->toBe('8000000000000002')
         ->and(aggregateFloatBits(A::product([PHP_FLOAT_MIN, 1.0 - 2.0 ** -53])))->toBe('0010000000000000');
+});
+
+it('keeps the product sign when nonzero factors underflow far below the subnormal range', function (): void {
+    expect(aggregateFloatBits(A::product([PHP_FLOAT_MIN, PHP_FLOAT_MIN])))->toBe('0000000000000000')
+        ->and(aggregateFloatBits(A::product([-PHP_FLOAT_MIN, PHP_FLOAT_MIN])))->toBe('8000000000000000');
 });

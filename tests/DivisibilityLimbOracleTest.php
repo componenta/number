@@ -30,3 +30,11 @@ it('keeps a reusable divisor correct across direct and factored scale paths', fu
         ->and($divisor->matches('34e3'))->toBeTrue()
         ->and($divisor->matches('19e6'))->toBeFalse();
 });
+
+it('rejects a fractional quotient when the dividend has the finer decimal scale', function (): void {
+    $divisor = new Divisor('2.50');
+
+    expect($divisor->matches(2.75))->toBeFalse()
+        ->and($divisor->matches('5.000'))->toBeTrue()
+        ->and(NumericComparator::isMultipleOf(2.75, '2.50'))->toBeFalse();
+});
