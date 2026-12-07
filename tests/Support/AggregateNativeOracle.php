@@ -16,6 +16,7 @@ use Componenta\Number\NumericAggregate as A;
 function aggregateNativeCases(): \Generator
 {
     $wide = 1.0 + 2.0 ** -52;
+    $wide32 = 1.0 - 2.0 ** -32;
     $tiny = 2.0 ** -1074;
     $width = PHP_INT_SIZE * 8;
     $maximum = PHP_INT_MAX;
@@ -28,6 +29,10 @@ function aggregateNativeCases(): \Generator
     $inside = -(float) $minimum - ($native64 ? 1024.0 : 1.0);
     $below = (float) $minimum - ($native64 ? 2048.0 : 2.0 ** -21);
     $cases = [
+        ['32-bit coefficient followed by a native factor', 'product', [$wide32, 3], null,
+            ['f', '4007ffffffe80000']],
+        ['another wide factor after reaching the coefficient budget', 'product',
+            [$wide32, $wide32, $wide32], 64, $resource],
         ['wide factor after pending at inclusive limit', 'product', [2049, $wide, 2.0 ** -11], 64, $wideBoundary],
         ['pending after wide factor at inclusive limit', 'product', [$wide, 2049, 2.0 ** -11], 64, $wideBoundary],
         ['wide coefficient exceeds limit', 'product', [2049, $wide, 3, 2.0 ** -11], 64, $resource],
