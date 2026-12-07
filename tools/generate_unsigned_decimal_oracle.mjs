@@ -52,6 +52,12 @@ function correctionCases(){
                 add(n-1n,d);add(n,d);add(n+1n,d);
             }
         }
+        // This product requires two successive add-backs during division.
+        // The exact multiple and its neighbors share the same leading limbs.
+        const divisor = (base / 2n) * base ** 2n + base - 1n;
+        const quotient = (base / 2n + 3n) * base ** 2n - base - 1n;
+        const multiple = divisor * quotient;
+        for (const n of [multiple - 1n, multiple, multiple + 1n]) add(n, divisor);
     }
     return rows;
 }
