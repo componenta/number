@@ -163,6 +163,54 @@ function nativeScalePowerIntervalCases(): \Generator
     $lowerCutoff = $minimum + 2;
     $halfMaximum = $maximum >> 1;
     $cases = [
+        // Trailing zeros do not request a square root: this input is exactly 6.
+        'unnormalized significand without a root' => [
+            [1, '110', 0], '1', 0, 2,
+            [[1, '11', 1], [1, '11', 1]],
+        ],
+        // Its square is exactly 2^(MIN+2), equal to the strict lower cutoff.
+        'unnormalized square equal to the strict lower cutoff' => [
+            [1, '100', intdiv($minimum, 2) - 1], '10', 0, 3,
+            [[1, '1', $lowerCutoff], [1, '1', $lowerCutoff]],
+        ],
+        // The square is (9/16) * 2^MIN, below every positive native dyadic.
+        'square below the smallest positive native dyadic' => [
+            [1, '11', intdiv($minimum, 2) - 2], '10', 0, 2, -1,
+        ],
+        // On both widths MIN has remainder -2 modulo 3. The exact
+        // cube is (343/16) * 2^MIN, between 20 and 24 times 2^MIN.
+        'cube requiring one-sided scale protection' => [
+            [1, '111', intdiv($minimum, 3) - 2], '11', 0, 3,
+            [[1, '101', $minimum + 2], [1, '11', $minimum + 3]],
+        ],
+        // The exact cube is (343/2) * 2^MIN, between adjacent native
+        // grid points. The refined significands must round outward.
+        'cube between adjacent points of the minimum-scale grid' => [
+            [1, '111', intdiv($minimum, 3) - 1], '11', 0, 8,
+            [[1, '10101011', $minimum], [1, '101011', $minimum + 2]],
+        ],
+        // The exact power is 3 * 2^(MAX-1), representable even though
+        // it also meets the high cutoff.
+        'native upper endpoint at the high cutoff' => [
+            [1, '11', $maximum - 1], '1', 0, 2,
+            [[1, '11', $maximum - 1], [1, '11', $maximum - 1], 1],
+        ],
+        // Squaring the directed roots must enclose 3 * 2^(MAX-2),
+        // which lies strictly below the high cutoff.
+        'refined square after a root just below the high cutoff' => [
+            [1, '11', $maximum - 2], '10', 1, 8,
+            [[1, '11', $maximum - 2], [1, '11', $maximum - 2]],
+        ],
+        // The exact order is -1/2, between the adjacent one-bit orders.
+        'one-bit non-normalized reciprocal root' => [
+            [1, '10', -2], '1', 1, 1,
+            [[1, '1', -1], [1, '1', 0]],
+        ],
+        // The initially negative scale cancels the trailing zero.
+        'one-bit non-normalized unit base' => [
+            [1, '10', -1], '11', 3, 1,
+            [[1, '1', 0], [1, '1', 0]],
+        ],
         // The exact square is (81/16) * 2^MIN. Its nearest native
         // endpoints are 5 * 2^MIN and 6 * 2^MIN.
         'square above the strict lower cutoff' => [

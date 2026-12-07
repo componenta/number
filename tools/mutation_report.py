@@ -122,6 +122,7 @@ REPLAY_KERNEL_PATHS = {
     'src/Internal/UnsignedDecimal.php',
     'src/Internal/UnsignedBinary.php',
     'src/Internal/DyadicArithmetic.php',
+    'src/Internal/PowerInterval.php',
     'src/NumericAggregate.php',
 }
 
