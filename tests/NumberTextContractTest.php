@@ -66,3 +66,20 @@ it('preserves the shortest decimal at asymmetric rounding cells and their adjace
         ini_set('serialize_precision', (string) $previous);
     }
 });
+
+it('preserves a previous JSON error when converting a number to text', function (): void {
+    $previous = ini_get('serialize_precision');
+    try {
+        ini_set('serialize_precision', '-1');
+        json_decode('[');
+
+        $text = (string) new Number(1.25);
+        $error = json_last_error();
+
+        expect($error)->toBe(JSON_ERROR_SYNTAX)
+            ->and(NumberParser::parse($text))->toBe(1.25);
+    } finally {
+        json_decode('null');
+        ini_set('serialize_precision', (string) $previous);
+    }
+});
