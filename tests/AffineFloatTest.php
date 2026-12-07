@@ -4,21 +4,28 @@ declare(strict_types=1);
 
 use Componenta\Number\FloatMath as F;
 
+use function Componenta\Number\Tests\Support\guardedArithmeticCall;
+
+require_once __DIR__.'/Support/ArithmeticCompletion.php';
+
 it('does not erase small affine results when asymmetric intervals cross zero', function (): void {
-    $source = 2.0 ** 900;
-    $target = 2.0 ** 800;
-    foreach ([1.0, -1.0, 2.0 ** -100, -(2.0 ** -100)] as $value) {
-        $expected = $value * 2.0 ** -100;
-        expect(F::map($value,-$source,2.0*$source,-$target,2.0*$target))->toBe($expected)
-            ->and(F::map($value,-$source,2.0*$source,$target,-2.0*$target))->toBe(-$expected);
-    }
-    expect(pack('E', F::map(0.0,-$source,2.0*$source,-$target,2.0*$target)))->toBe(pack('E', 0.0));
+    // Even with wide intermediate exponents, these small examples must finish.
+    guardedArithmeticCall(function (): void {
+        $source = 2.0 ** 900;
+        $target = 2.0 ** 800;
+        foreach ([1.0, -1.0, 2.0 ** -100, -(2.0 ** -100)] as $value) {
+            $expected = $value * 2.0 ** -100;
+            expect(F::map($value, -$source, 2.0 * $source, -$target, 2.0 * $target))->toBe($expected)
+                ->and(F::map($value, -$source, 2.0 * $source, $target, -2.0 * $target))->toBe(-$expected);
+        }
+        expect(pack('E', F::map(0.0, -$source, 2.0 * $source, -$target, 2.0 * $target)))->toBe(pack('E', 0.0));
+    });
 });
 
 it('matches independently rounded rational results near an affine zero crossing', function (string $operation, array $operands, string $expected): void {
     // Expected binary64 bytes computed independently with Python Fraction
     // over the exact represented operands, not the PHP implementation.
-    $value = F::$operation(...array_map('floatval', $operands));
+    $value = guardedArithmeticCall(fn () => F::$operation(...array_map('floatval', $operands)));
     expect(bin2hex(pack('E',$value)))->toBe($expected);
 })->with([
     ['lerp',['-1.0','2.0','0.33333333333333326'],'bcb0000000000000'],

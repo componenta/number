@@ -35,6 +35,8 @@ function dyadicZeroCases(): \Generator
     // not make the default-denominator shortcut appear correct.
     yield [roundedBits(D::quotient([1, '1001', 0], D::ONE)), '4022000000000000', 'divide nine by one'];
     yield [roundedBits(D::squareRoot([1, '1001', 1], [1, '1', 1])), '4008000000000000', 'square root of eighteen over two'];
+    // The denominator is the exact square of the smallest positive binary64.
+    yield [roundedBits(D::squareRoot(D::ZERO, [1, '1', -2148])), '0000000000000000', 'zero root with a subnormal scale'];
     yield [D::decompose(0), $zero, 'zero decomposition'];
 }
 
