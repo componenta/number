@@ -46,6 +46,14 @@ function aggregateNativeCases(): \Generator
             ['f', $native64 ? '43d0000000000000' : '41d0000000000000']],
         ['negative underflow below midpoint', 'product', [-$tiny, 0.25], null, $negativeZero],
         ['positive underflow exactly at midpoint', 'product', [$tiny, 0.5], null, ['f', '0000000000000000']],
+        // The large factors reach an exact exponent of 64 * 1023 + 64.
+        // Multiplying by their reciprocals cancels that exponent exactly.
+        ['large powers cancel against their reciprocals', 'product', [
+            ...array_fill(0, 64, 2.0 ** 1023),
+            2.0 ** 64,
+            2.0 ** -64,
+            ...array_fill(0, 64, 2.0 ** -1023),
+        ], null, ['f', '3ff0000000000000']],
         ['coefficient contributes carry to split exponent', 'product',
             [...array_fill(0, 65, 2.0 ** 1000), 2.0 ** 535, 3], null, $overflow],
         ['exact binary64 overflow midpoint', 'product', [(1 << 27) - 1, (1 << 27) + 1, 2.0 ** 970], null, $overflow],
