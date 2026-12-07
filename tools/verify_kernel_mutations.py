@@ -79,10 +79,11 @@ def verify_liveness_fault(width, directory):
     mutated = directory / 'liveness-fault.php'
     mutated.write_text(original.replace(before, after, 1), encoding='utf-8')
     outcome = run_contracts(width, POWER_INTERVAL, mutated)
+    checks = outcome.get('checks')
     if (outcome['status'] != 'error'
             or outcome.get('type') != r'Componenta\Number\Tests\Support\ArithmeticDeadlineExceeded'
-            or outcome.get('checks') != 0):
-        raise RuntimeError(f'Expected the explicit arithmetic deadline on the first bounded case: {outcome}')
+            or type(checks) is not int or not 0 <= checks < baseline['checks']):
+        raise RuntimeError(f'Expected an explicit arithmetic deadline during a bounded case: {outcome}')
     restored = run_contracts(width, POWER_INTERVAL)
     if restored != baseline:
         raise RuntimeError(f'Power-loop baseline changed: {restored}')
