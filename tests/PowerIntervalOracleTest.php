@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Componenta\Number\Internal\PowerInterval;
+
 use function Componenta\Number\Tests\Support\powerIntervalOracleCases;
 use function Componenta\Number\Tests\Support\powerRangeCertificateCases;
 use function Componenta\Number\Tests\Support\exactPowerOfTwoCases;
@@ -37,3 +39,20 @@ it('checks non-binary range certificates and high-precision enclosures against e
         expect($actual)->toBe($expected, $label);
     }
 })->with(['range', 'highPrecision']);
+
+it('bounds large powers with a sound certificate or native dyadic exponents', function (int $scale, int $direction): void {
+    // The square is 9 * 2^(2s), with binary order 2s+3. The exact
+    // cube is 27 * 2^(3s), with binary order 3s+4 outside native range.
+    $bounds = PowerInterval::calculate([1, '11', $scale], '11', 0, 8, PHP_INT_MAX - 2);
+
+    if (is_int($bounds)) {
+        expect($bounds)->toBe($direction);
+        return;
+    }
+
+    expect($bounds[0][2])->toBeInt()
+        ->and($bounds[1][2])->toBeInt();
+})->with([
+    'growing base' => [intdiv(PHP_INT_MAX - 5, 2), 1],
+    'shrinking base' => [intdiv(PHP_INT_MIN, 2), -1],
+]);
