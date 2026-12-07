@@ -217,9 +217,15 @@ function arithmeticCompletionCases(string $group): \Generator
         ['0', 2, null, [0, '0']], ['0', 5, null, [0, '0']],
         ['2', 2, 0, [0, '2']], ['6', 2, null, [1, '3']], ['125', 5, null, [3, '1']],
         ['17', 2, null, [0, '17']], ['1', 5, null, [0, '1']],
+        ['1311113216', 2, 17, [17, '10003']], // 10003 × 2^17.
         // A single factor is exact even when the first block division is not.
         ['200000000000000000002', 2, null, [1, '100000000000000000001']],
         ['500000000000000000005', 5, null, [1, '100000000000000000001']],
+        // Stop at the requested valuation even when more factors remain.
+        // 33 × 2^55 leaves 33 × 2^22 after removing 33 factors of two.
+        ['1188950301625810944', 2, 33, [33, '138412032']],
+        // 2^28 × 5^14 leaves exactly 2^28 after removing the fives.
+        ['1638400000000000000', 5, 14, [14, '268435456']],
         ['18446744073709551616', 2, null, [64, '1']],
         ['55340232221128654848', 2, null, [64, '3']],
         ['55340232221128654848', 2, 63, [63, '6']],

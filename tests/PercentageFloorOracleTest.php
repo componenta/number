@@ -26,3 +26,17 @@ it('floors an exact decimal boundary with low display precision', function (): v
         ini_set('precision', (string) $previous);
     }
 });
+
+it('preserves the exact floor of a scientific percentage at an integer boundary', function (): void {
+    $previous = ini_get('serialize_precision');
+
+    try {
+        ini_set('serialize_precision', '3');
+
+        // 1,677,721,600 × 2^-24 / 100 is exactly one on the binary grid.
+        // Its shortest decimal percentage rounds just above that boundary.
+        expect(Percentage::floorOf(1_677_721_600, 2.0 ** -24))->toBe(1);
+    } finally {
+        ini_set('serialize_precision', (string) $previous);
+    }
+});

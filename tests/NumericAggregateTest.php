@@ -110,7 +110,9 @@ it('compares native values exactly and preserves the first tied representation',
 it('requires finite native numbers regardless of keys or caller coercion', function (): void {
     foreach (['1', true, null, [], new stdClass(), new \Componenta\Number\Number(1), INF, -INF, NAN] as $bad) {
         foreach (['sum', 'product', 'average', 'min', 'max'] as $method) {
-            expect(fn () => A::$method([1, $bad]))->toThrow(InvalidNumberException::class);
+            expect(fn () => A::$method([1, $bad]))->toThrow(function (InvalidNumberException $error) use ($bad): void {
+                expect($error->getMessage())->toContain('finite int or float', 'got ' . get_debug_type($bad));
+            });
         }
     }
 
