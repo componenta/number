@@ -44,3 +44,15 @@ it('rejects a fractional quotient when the dividend has the finer decimal scale'
         ->and($divisor->matches('5.000'))->toBeTrue()
         ->and(NumericComparator::isMultipleOf(2.75, '2.50'))->toBeFalse();
 });
+
+it('rejects a larger scaled decimal with a nondivisible coefficient', function (): void {
+    // The divisor is coprime to ten, so the decimal shift cannot make
+    // the smaller nonzero coefficient divisible.
+    $divisor = new Divisor('1' . str_repeat('0', 35) . '1');
+
+    $matches = guardedArithmeticCall(
+        static fn (): bool => $divisor->matches('1000000000000000001e20'),
+    );
+
+    expect($matches)->toBeFalse();
+});
