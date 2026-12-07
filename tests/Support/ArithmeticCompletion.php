@@ -193,6 +193,10 @@ function arithmeticCompletionCases(string $group): \Generator
         return;
     }
     if ($group === 'power') {
+        // 4^3 = 64 exactly, with no fractional root steps.
+        $expected = [1, '1', 6];
+        yield [guardedArithmeticCall(fn () => PowerInterval::calculate([1, '1', 2], '11', 0, 16, 2048)),
+            [$expected, $expected], 'power/exact power of two'];
         // (81/16)^(3/4) = (3/2)^3 = 27/8. No transcendental
         // approximation or implementation-specific branch is asserted.
         $expected = [1, '11011', -3];
