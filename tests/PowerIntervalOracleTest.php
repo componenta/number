@@ -7,6 +7,7 @@ use Componenta\Number\Internal\PowerInterval;
 use function Componenta\Number\Tests\Support\powerIntervalOracleCases;
 use function Componenta\Number\Tests\Support\powerRangeCertificateCases;
 use function Componenta\Number\Tests\Support\exactPowerOfTwoCases;
+use function Componenta\Number\Tests\Support\nativeScalePowerIntervalCases;
 
 require_once __DIR__.'/Support/PowerIntervalOracle.php';
 
@@ -39,6 +40,12 @@ it('checks non-binary range certificates and high-precision enclosures against e
         expect($actual)->toBe($expected, $label);
     }
 })->with(['range', 'highPrecision']);
+
+it('returns sound native dyadic enclosures at both integer scale limits', function (): void {
+    foreach (nativeScalePowerIntervalCases() as [$actual, $expected, $label]) {
+        expect($actual)->toBe($expected, $label);
+    }
+});
 
 it('bounds large powers with a sound certificate or native dyadic exponents', function (int $scale, int $direction): void {
     // The square is 9 * 2^(2s), with binary order 2s+3. The exact

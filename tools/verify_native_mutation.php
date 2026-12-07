@@ -12,6 +12,7 @@ require_once __DIR__.'/../tests/Support/DecimalRepresentationOracle.php';
 require_once __DIR__.'/../tests/Support/PercentageZeroOracle.php';
 require_once __DIR__.'/../tests/Support/ArithmeticCompletion.php';
 require_once __DIR__.'/../tests/Support/AggregateNativeOracle.php';
+require_once __DIR__.'/../tests/Support/PowerIntervalOracle.php';
 
 use function Componenta\Number\Tests\Support\binaryProductCases;
 use function Componenta\Number\Tests\Support\dyadicBoundaryCases;
@@ -22,6 +23,7 @@ use function Componenta\Number\Tests\Support\explicitZeroExponentCases;
 use function Componenta\Number\Tests\Support\percentageZeroCases;
 use function Componenta\Number\Tests\Support\arithmeticCompletionCases;
 use function Componenta\Number\Tests\Support\aggregateNativeCases;
+use function Componenta\Number\Tests\Support\nativeScalePowerIntervalCases;
 
 function nativeMutationCases(string $path): \Generator
 {
@@ -53,6 +55,7 @@ function nativeMutationCases(string $path): \Generator
         yield from percentageZeroCases();
     } elseif ($path === 'src/Internal/PowerInterval.php') {
         yield from arithmeticCompletionCases('power');
+        yield from nativeScalePowerIntervalCases();
     } else {
         throw new \LogicException('Unsupported mutation replay path.');
     }

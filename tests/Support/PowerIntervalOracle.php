@@ -9,20 +9,27 @@ use Componenta\Number\Internal\PowerInterval;
 require_once __DIR__.'/DyadicOracle.php';
 
 /**
- * Test-only exact ordering of positive dyadics. Align their integer
- * coefficients at a common binary exponent; do not call the production
- * comparison or rounding operations.
+ * Test-only exact ordering of positive dyadics. Compare exponent and
+ * coefficient length differences before aligning equal-order coefficients.
  */
 function comparePositiveDyadics(array $a, array $b): int
 {
     if ($a[0] !== 1 || $b[0] !== 1) {
         throw new \RuntimeException('Expected positive dyadic bounds.');
     }
-    $scale = min($a[2], $b[2]);
-    $left = $a[1] . str_repeat('0', $a[2] - $scale);
-    $right = $b[1] . str_repeat('0', $b[2] - $scale);
+    $scaleDifference = $a[2] - $b[2];
+    if (!is_int($scaleDifference)) {
+        return $a[2] <=> $b[2];
+    }
+    $leftLength = strlen($a[1]);
+    $rightLength = strlen($b[1]);
+    $order = $scaleDifference <=> ($rightLength - $leftLength);
+    if ($order !== 0) {
+        return $order;
+    }
 
-    return (strlen($left) <=> strlen($right)) ?: (strcmp($left, $right) <=> 0);
+    $length = max($leftLength, $rightLength);
+    return strcmp(str_pad($a[1], $length, '0'), str_pad($b[1], $length, '0')) <=> 0;
 }
 
 /** @return \Generator<int, array{bool, bool, string}> */
@@ -144,5 +151,106 @@ function exactPowerOfTwoCases(): \Generator
             yield [comparePositiveDyadics($bounds[0], $lowerMin) >= 0, true, "$label lower accuracy"];
             yield [comparePositiveDyadics($bounds[1], $upperMax) <= 0, true, "$label upper accuracy"];
         }
+    }
+}
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function nativeScalePowerIntervalCases(): \Generator
+{
+    $width = PHP_INT_SIZE * 8;
+    $minimum = PHP_INT_MIN;
+    $maximum = PHP_INT_MAX;
+    $lowerCutoff = $minimum + 2;
+    $halfMaximum = $maximum >> 1;
+    $cases = [
+        // The exact square is (81/16) * 2^MIN. Its nearest native
+        // endpoints are 5 * 2^MIN and 6 * 2^MIN.
+        'square above the strict lower cutoff' => [
+            [1, '1001', intdiv($minimum, 2) - 2], '10', 0, 8,
+            [[1, '101', $minimum], [1, '11', $minimum + 1]],
+        ],
+        // For n = 2^(width-1) + 4, (3/2)^2 > 2 and (3/2)^3 < 4.
+        // Thus 2^(n/2) < (3/2)^n < 2^MAX on either native width.
+        'outer rounding near the upper cutoff' => [
+            [1, '11', -1], '1' . str_repeat('0', $width - 4) . '100', 0, 2,
+            [[1, '1', $maximum], [1, '1', $halfMaximum + 3]],
+        ],
+        // Here (3/2)^7 > 16 and 4n/7 > MAX+2. Even the largest
+        // two-bit native endpoint falls below the exact result.
+        'power beyond every two-bit endpoint' => [
+            [1, '11', -1], '1111' . str_repeat('0', $width - 4), 0, 2, 1,
+        ],
+        // sqrt(3 * 2^MAX) = sqrt(6) * 2^floor(MAX/2).
+        'root of a base whose binary order exceeds native range' => [
+            [1, '11', $maximum], '1', 1, 2,
+            [[1, '1', $halfMaximum + 1], [1, '11', $halfMaximum]],
+        ],
+        // A trailing zero is allowed in a dyadic coefficient. This base
+        // is exactly 2^(MAX+1); its square root has a native order.
+        'one-bit root with a non-normalized binary coefficient' => [
+            [1, '10', $maximum], '1', 1, 1,
+            [[1, '1', $halfMaximum + 1], [1, '1', $halfMaximum + 1]],
+        ],
+        'one-bit overflowing order with a non-normalized binary coefficient' => [
+            [1, '10', 0], decbin($maximum) . '0001', 4, 1, 1,
+        ],
+        // sqrt(24 * 2^MAX) = sqrt(48) * 2^floor(MAX/2), between 6 and 8.
+        'two-bit root with trailing zeros near maximum scale' => [
+            [1, '11000', $maximum], '1', 1, 2,
+            [[1, '11', $halfMaximum + 1], [1, '1', $halfMaximum + 3]],
+        ],
+        // sqrt(24 * 2^MIN) = sqrt(24) * 2^(MIN/2), between 4 and 6.
+        'two-bit root with trailing zeros near minimum scale' => [
+            [1, '11000', $minimum], '1', 1, 2,
+            [[1, '1', intdiv($minimum, 2) + 2], [1, '11', intdiv($minimum, 2) + 1]],
+        ],
+        // The one-bit upper grid ends at 2^MAX. Orders MAX +/- 1/16
+        // straddle this endpoint, after four successive roots of two.
+        'fractional order just below the largest one-bit endpoint' => [
+            [1, '1', 1], decbin($maximum - 1) . '1111', 4, 1,
+            [[1, '1', $maximum - 1], [1, '1', $maximum]],
+        ],
+        'fractional order above the largest one-bit endpoint' => [
+            [1, '1', 1], decbin($maximum) . '0001', 4, 1, 1,
+        ],
+        // Taking reciprocal powers of two makes the comparison against
+        // 2^(1-limit) strict, including exact equality at MIN + 2.
+        'fractional order just above the lower cutoff' => [
+            [1, '1', -1], decbin($maximum - 2) . '1111', 4, 1,
+            [[1, '1', $lowerCutoff], [1, '1', $lowerCutoff + 1]],
+        ],
+        'binary order equal to the lower cutoff' => [
+            [1, '1', -1], decbin($maximum - 1) . '0000', 4, 1,
+            [[1, '1', $lowerCutoff], [1, '1', $lowerCutoff]],
+        ],
+        'fractional order just below the lower cutoff' => [
+            [1, '1', -1], decbin($maximum - 1) . '0001', 4, 1,
+            [[1, '1', $lowerCutoff - 1], [1, '1', $lowerCutoff], -1],
+        ],
+    ];
+
+    foreach ($cases as $label => [$base, $exponent, $roots, $precision, $expected]) {
+        $bounds = PowerInterval::calculate($base, $exponent, $roots, $precision, $maximum);
+        if (is_int($expected)) {
+            yield [$bounds, $expected, $label . ' certificate'];
+            continue;
+        }
+        if (is_int($bounds) && isset($expected[2])) {
+            yield [$bounds, $expected[2], $label . ' optional certificate'];
+            continue;
+        }
+        yield [is_array($bounds), true, $label . ' finite enclosure'];
+        if (!is_array($bounds)) {
+            continue;
+        }
+
+        [$lower, $upper] = $bounds;
+        $native = is_int($lower[2]) && is_int($upper[2]);
+        yield [$native, true, $label . ' native endpoint scales'];
+        if (!$native) {
+            continue;
+        }
+        yield [comparePositiveDyadics($lower, $expected[0]) <= 0, true, $label . ' lower bound'];
+        yield [comparePositiveDyadics($upper, $expected[1]) >= 0, true, $label . ' upper bound'];
     }
 }
