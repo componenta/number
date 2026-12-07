@@ -5,6 +5,10 @@ declare(strict_types=1);
 use Componenta\Number\Divisor;
 use Componenta\Number\NumericComparator;
 
+use function Componenta\Number\Tests\Support\guardedArithmeticCall;
+
+require_once __DIR__.'/Support/ArithmeticCompletion.php';
+
 it('matches independent BigInt divisibility across limb and factor block boundaries', function (): void {
     $rows = json_decode(
         file_get_contents(__DIR__.'/Fixtures/divisibility-limbs-oracle.json'),
@@ -13,10 +17,12 @@ it('matches independent BigInt divisibility across limb and factor block boundar
     );
 
     foreach ($rows as [$value, $divisor, $expected, $label]) {
-        $prepared = new Divisor($divisor);
-        expect($prepared->matches($value))->toBe($expected, $label)
-            ->and($prepared->matches($value))->toBe($expected, $label)
-            ->and(NumericComparator::isMultipleOf($value, $divisor))->toBe($expected, $label);
+        guardedArithmeticCall(static function () use ($value, $divisor, $expected, $label): void {
+            $prepared = new Divisor($divisor);
+            expect($prepared->matches($value))->toBe($expected, $label)
+                ->and($prepared->matches($value))->toBe($expected, $label)
+                ->and(NumericComparator::isMultipleOf($value, $divisor))->toBe($expected, $label);
+        });
     }
 });
 

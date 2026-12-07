@@ -4,23 +4,29 @@ declare(strict_types=1);
 
 use Componenta\Number\Divisor;
 
+use function Componenta\Number\Tests\Support\guardedArithmeticCall;
+
+require_once __DIR__.'/Support/ArithmeticCompletion.php';
+
 it('does not mistake a rounded integral quotient or reconstructed product for bounded divisibility', function (): void {
-    // These binary64 values have an exact quotient with a nonzero fractional
-    // part of at least 1/7, although native division can round to an integer.
-    foreach ([
-        [3.0,13510798882111490.0],
-        [3.0,27021597764222972.0],
-        [7.0,31525197391593476.0],
-        [7.0,63050394783186920.0],
-        [7.0,63050394783186936.0],
-    ] as [$divisor,$value]) {
-        foreach ([1.0,-1.0] as $sign) {
-            $check = new Divisor($divisor*$sign);
-            expect($check->matches($value))->toBeFalse()
-                ->and($check->matchesApproximately($value))->toBeFalse()
-                ->and($check->matchesApproximately(-$value))->toBeFalse();
+    guardedArithmeticCall(static function (): void {
+        // These binary64 values have an exact quotient with a nonzero fractional
+        // part of at least 1/7, although native division can round to an integer.
+        foreach ([
+            [3.0,13510798882111490.0],
+            [3.0,27021597764222972.0],
+            [7.0,31525197391593476.0],
+            [7.0,63050394783186920.0],
+            [7.0,63050394783186936.0],
+        ] as [$divisor,$value]) {
+            foreach ([1.0,-1.0] as $sign) {
+                $check = new Divisor($divisor*$sign);
+                expect($check->matches($value))->toBeFalse()
+                    ->and($check->matchesApproximately($value))->toBeFalse()
+                    ->and($check->matchesApproximately(-$value))->toBeFalse();
+            }
         }
-    }
+    });
 });
 
 it('accepts an exact represented quotient without modifying an already integral candidate', function (): void {
@@ -34,16 +40,18 @@ it('accepts an exact represented quotient without modifying an already integral 
 });
 
 it('retains ordinary rounding tolerance, exact-decimal priority, and divisor conversion rules', function (): void {
-    $check = new Divisor('0.1');
-    expect($check->matchesApproximately(0.1+0.2))->toBeTrue()
-        ->and($check->matchesApproximately(0.29999999999999993))->toBeTrue()
-        ->and($check->matchesApproximately(0.3000000000001))->toBeFalse()
-        ->and($check->matchesApproximately('0.30000000000000004'))->toBeFalse()
-        ->and($check->matchesApproximately('0.3'))->toBeTrue()
-        ->and((new Divisor('0.10000000000000001'))->matchesApproximately(0.3))->toBeFalse()
-        ->and((new Divisor(1))->matchesApproximately(1e-16))->toBeFalse()
-        ->and((new Divisor('1e-10000'))->matchesApproximately(1))->toBeTrue()
-        ->and((new Divisor(3))->matchesApproximately(INF))->toBeFalse();
+    guardedArithmeticCall(static function (): void {
+        $check = new Divisor('0.1');
+        expect($check->matchesApproximately(0.1+0.2))->toBeTrue()
+            ->and($check->matchesApproximately(0.29999999999999993))->toBeTrue()
+            ->and($check->matchesApproximately(0.3000000000001))->toBeFalse()
+            ->and($check->matchesApproximately('0.30000000000000004'))->toBeFalse()
+            ->and($check->matchesApproximately('0.3'))->toBeTrue()
+            ->and((new Divisor('0.10000000000000001'))->matchesApproximately(0.3))->toBeFalse()
+            ->and((new Divisor(1))->matchesApproximately(1e-16))->toBeFalse()
+            ->and((new Divisor('1e-10000'))->matchesApproximately(1))->toBeTrue()
+            ->and((new Divisor(3))->matchesApproximately(INF))->toBeFalse();
+    });
 });
 
 it('checks exact quotient error bounds for finite operands rather than a rounded difference', function (): void {

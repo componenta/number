@@ -8,6 +8,10 @@ use Componenta\Number\Exception\NumberDivisionByZeroException;
 use Componenta\Number\Exception\NumberDomainException;
 use Componenta\Number\Exception\NumberOverflowException;
 
+use function Componenta\Number\Tests\Support\guardedArithmeticCall;
+
+require_once __DIR__.'/Support/ArithmeticCompletion.php';
+
 it('rounds arithmetic over original native operands without pre-rounding integer inputs', function (
     string $method, bool $leftInt, string $left, bool $rightInt, string $right, string $expected
 ): void {
@@ -15,9 +19,11 @@ it('rounds arithmetic over original native operands without pre-rounding integer
     // from exact binary64 bit patterns and avoid dependence on PHP parsing.
     $a = $leftInt ? (int) $left : unpack('Evalue', hex2bin($left))['value'];
     $b = $rightInt ? (int) $right : unpack('Evalue', hex2bin($right))['value'];
-    expect(bin2hex(pack('E', (new Number($a))->$method($b)->value)))->toBe($expected)
-        ->and((new Number($a))->$method(new Number($b))->isFloat())->toBeTrue()
-        ->and(bin2hex(pack('E', (new Number($a))->$method(new Number($b))->value)))->toBe($expected);
+    $raw = guardedArithmeticCall(static fn (): Number => (new Number($a))->$method($b));
+    $wrapped = guardedArithmeticCall(static fn (): Number => (new Number($a))->$method(new Number($b)));
+    expect(bin2hex(pack('E', $raw->value)))->toBe($expected)
+        ->and($wrapped->isFloat())->toBeTrue()
+        ->and(bin2hex(pack('E', $wrapped->value)))->toBe($expected);
 })->with([
     ['add', true, '9007199254740993', false, 'c340000000000000', '3ff0000000000000'],
     ['subtract', true, '9007199254740993', false, '4340000000000000', '3ff0000000000000'],

@@ -29,12 +29,15 @@ final class ArithmeticDeadlineExceeded extends \RuntimeException {}
  */
 function guardedArithmeticCall(callable $operation): mixed
 {
+    $diagnostics = E_WARNING | E_NOTICE | E_USER_WARNING | E_USER_NOTICE | E_DEPRECATED | E_USER_DEPRECATED;
+    $previousReporting = error_reporting();
+    error_reporting($previousReporting | $diagnostics);
     set_error_handler(static function (int $severity, string $message, string $file, int $line): bool {
         if (($severity & error_reporting()) === 0) {
             return false;
         }
         throw new \ErrorException($message, 0, $severity, $file, $line);
-    }, E_WARNING | E_NOTICE | E_USER_WARNING | E_USER_NOTICE | E_DEPRECATED | E_USER_DEPRECATED);
+    }, $diagnostics);
 
     $armed = false;
     $previousAsync = false;
@@ -64,6 +67,7 @@ function guardedArithmeticCall(callable $operation): mixed
             pcntl_async_signals($previousAsync);
         }
         restore_error_handler();
+        error_reporting($previousReporting);
     }
 }
 
