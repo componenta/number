@@ -144,10 +144,12 @@ final class DyadicArithmetic
     public static function rootBound(array $value, int $precision, bool $upward): array
     {
         [, $bits, $exponent] = $value;
-        $scale = (int) floor((strlen($bits) - 1 + $exponent) / 2) - $precision + 1;
-        // The input has at most $precision bits. The required
-        // radicand shift is nonnegative and introduces no rounding.
-        $bits .= str_repeat('0', $exponent - 2 * $scale);
+        // Express the exponent as 2h+r using its floor half and parity.
+        // The offset from h also gives the exact radicand padding.
+        $parity = $exponent & 1;
+        $scaleOffset = $precision - 1 - intdiv(strlen($bits) - 1 + $parity, 2);
+        $scale = ($exponent >> 1) - $scaleOffset;
+        $bits .= str_repeat('0', 2 * $scaleOffset + $parity);
         if (strlen($bits) % 2 !== 0) {
             $bits = '0' . $bits;
         }

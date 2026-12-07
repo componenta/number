@@ -58,6 +58,29 @@ function dyadicBoundaryCases(string $group): \Generator
         $fixture['ratio'][] = [[-1, '111', -1077], D::ONE, '8000000000000001', 'negative above halfway'];
     }
 
+    if ($group === 'rootBound') {
+        // For each odd exponent 2h+1 the root is sqrt(10) * 2^h.
+        // At eight bits, 202^2 < 10 * 64^2 < 203^2 gives the two bounds.
+        foreach ([PHP_INT_MAX - 100, PHP_INT_MIN + 1, PHP_INT_MIN + 991] as $exponent) {
+            $half = intdiv($exponent - 1, 2);
+            $value = [1, '101', $exponent];
+            $fixture['rootBound'][] = [$value, 8, false, [1, '1100101', $half - 5]];
+            $fixture['rootBound'][] = [$value, 8, true, [1, '11001011', $half - 6]];
+        }
+
+        // For the odd maximum, sqrt(18) is between 135/32 and 136/32.
+        $halfMaximum = intdiv(PHP_INT_MAX - 1, 2);
+        $maximum = [1, '1001', PHP_INT_MAX];
+        $fixture['rootBound'][] = [$maximum, 8, false, [1, '10000111', $halfMaximum - 5]];
+        $fixture['rootBound'][] = [$maximum, 8, true, [1, '10001', $halfMaximum - 2]];
+
+        $minimum = [1, '1001', PHP_INT_MIN];
+        $exactRoot = [1, '11', intdiv(PHP_INT_MIN, 2)];
+        foreach ([false, true] as $upward) {
+            $fixture['rootBound'][] = [$minimum, 8, $upward, $exactRoot];
+        }
+    }
+
     foreach ($fixture[$group] as $i => $row) {
         $label = "$group/$i";
         switch ($group) {
