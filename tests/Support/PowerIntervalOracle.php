@@ -211,6 +211,57 @@ function nativeScalePowerIntervalCases(): \Generator
             [1, '10', -1], '11', 3, 1,
             [[1, '1', 0], [1, '1', 0]],
         ],
+        // Square-rooting and squaring preserves the base. Both a valid
+        // lower certificate and a finite enclosure are possible here.
+        'square after a root below the strict cutoff' => [
+            [1, '11', $minimum], '10', 1, 2,
+            [[1, '11', $minimum], [1, '11', $minimum], -1],
+        ],
+        'square after a root above the strict cutoff' => [
+            [1, '1111', $minimum + 1], '10', 1, 4,
+            [[1, '1111', $minimum + 1], [1, '1111', $minimum + 1]],
+        ],
+        // Two square roots followed by a fourth power enclose the base,
+        // even when an intermediate endpoint needs the minimum-scale grid.
+        'fourth power after two roots near minimum scale' => [
+            [1, '11', $minimum + 5], '100', 2, 8,
+            [[1, '11', $minimum + 5], [1, '11', $minimum + 5]],
+        ],
+        // The fourth power of the root is the exact square of the base.
+        'fourth power after a root encloses the exact square' => [
+            [1, '101', intdiv($minimum, 2) + 2], '100', 1, 7,
+            [[1, '11001', $minimum + 4], [1, '11001', $minimum + 4]],
+        ],
+        // MAX is 1 modulo 3 on both native widths. The cube is
+        // 27 * 2^(MAX-4), so a high certificate is also valid.
+        'cube above the high cutoff with native input scales' => [
+            [1, '11', intdiv($maximum, 3) - 1], '11', 0, 2,
+            [[1, '11011', $maximum - 4], [1, '11011', $maximum - 4], 1],
+        ],
+        // The exact value is the base, which is below 2^MAX.
+        'fourth power after two roots near maximum scale' => [
+            [1, '11', $maximum - 2], '100', 2, 2,
+            [[1, '11', $maximum - 2], [1, '11', $maximum - 2]],
+        ],
+        'finite dyadic input just below the high cutoff' => [
+            [1, '11', $maximum - 2], '1', 0, 2,
+            [[1, '11', $maximum - 2], [1, '11', $maximum - 2]],
+        ],
+        // The square is 9 * 2^(MAX-5), below the high cutoff.
+        'square below the high cutoff with a one-bit lower bound' => [
+            [1, '11', $halfMaximum - 2], '10', 0, 2,
+            [[1, '1001', $maximum - 5], [1, '1001', $maximum - 5]],
+        ],
+        // The trailing zero contributes one to the order. Repeated
+        // roots put the final order strictly between -2 and -1.
+        'one-bit reciprocal after roots at native minimum scale' => [
+            [1, '10', $minimum], '1', $width - 2, 1,
+            [[1, '1', -2], [1, '1', -1]],
+        ],
+        'one-bit unnormalized base equal to the strict lower cutoff' => [
+            [1, '10', $minimum + 1], '1', 0, 1,
+            [[1, '1', $lowerCutoff], [1, '1', $lowerCutoff]],
+        ],
         // The exact square is (81/16) * 2^MIN. Its nearest native
         // endpoints are 5 * 2^MIN and 6 * 2^MIN.
         'square above the strict lower cutoff' => [
