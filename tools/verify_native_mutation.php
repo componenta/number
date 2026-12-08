@@ -55,7 +55,7 @@ function nativeMutationCases(string $path): \Generator
         yield from percentageZeroCases();
     } elseif ($path === 'src/Internal/PowerInterval.php') {
         yield from arithmeticCompletionCases('power');
-        yield from nativeScalePowerIntervalCases();
+        yield from nativeScalePowerIntervalCases(oneCheckPerInput: true);
     } else {
         throw new \LogicException('Unsupported mutation replay path.');
     }

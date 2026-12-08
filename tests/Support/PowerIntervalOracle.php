@@ -155,7 +155,7 @@ function exactPowerOfTwoCases(): \Generator
 }
 
 /** @return \Generator<int, array{mixed, mixed, string}> */
-function nativeScalePowerIntervalCases(): \Generator
+function nativeScalePowerIntervalCases(bool $oneCheckPerInput = false): \Generator
 {
     $width = PHP_INT_SIZE * 8;
     $minimum = PHP_INT_MIN;
@@ -330,26 +330,46 @@ function nativeScalePowerIntervalCases(): \Generator
 
     foreach ($cases as $label => [$base, $exponent, $roots, $precision, $expected]) {
         $bounds = PowerInterval::calculate($base, $exponent, $roots, $precision, $maximum);
-        if (is_int($expected)) {
-            yield [$bounds, $expected, $label . ' certificate'];
-            continue;
-        }
-        if (is_int($bounds) && isset($expected[2])) {
-            yield [$bounds, $expected[2], $label . ' optional certificate'];
-            continue;
-        }
-        yield [is_array($bounds), true, $label . ' finite enclosure'];
-        if (!is_array($bounds)) {
+        $checks = nativeScalePowerIntervalChecks($bounds, $expected, $label);
+        if (!$oneCheckPerInput) {
+            yield from $checks;
             continue;
         }
 
-        [$lower, $upper] = $bounds;
-        $native = is_int($lower[2]) && is_int($upper[2]);
-        yield [$native, true, $label . ' native endpoint scales'];
-        if (!$native) {
-            continue;
+        // A certificate and a finite enclosure can both satisfy the same
+        // input. Count the input once after all applicable checks succeed.
+        foreach ($checks as [$actual, $required, $detail]) {
+            if ($actual !== $required) {
+                yield [$actual, $required, $detail];
+                continue 2;
+            }
         }
-        yield [comparePositiveDyadics($lower, $expected[0]) <= 0, true, $label . ' lower bound'];
-        yield [comparePositiveDyadics($upper, $expected[1]) >= 0, true, $label . ' upper bound'];
+        yield [true, true, $label];
     }
+}
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function nativeScalePowerIntervalChecks(array|int $bounds, array|int $expected, string $label): \Generator
+{
+    if (is_int($expected)) {
+        yield [$bounds, $expected, $label . ' certificate'];
+        return;
+    }
+    if (is_int($bounds) && isset($expected[2])) {
+        yield [$bounds, $expected[2], $label . ' optional certificate'];
+        return;
+    }
+    yield [is_array($bounds), true, $label . ' finite enclosure'];
+    if (!is_array($bounds)) {
+        return;
+    }
+
+    [$lower, $upper] = $bounds;
+    $native = is_int($lower[2]) && is_int($upper[2]);
+    yield [$native, true, $label . ' native endpoint scales'];
+    if (!$native) {
+        return;
+    }
+    yield [comparePositiveDyadics($lower, $expected[0]) <= 0, true, $label . ' lower bound'];
+    yield [comparePositiveDyadics($upper, $expected[1]) >= 0, true, $label . ' upper bound'];
 }
