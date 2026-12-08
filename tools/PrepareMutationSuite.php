@@ -75,5 +75,11 @@ final class PrepareMutationSuite implements StartMutationGenerationSubscriber
 
         $data->setLineCoverage($lines);
         (new PHP())->process($coverage, $path);
+
+        // The coverage report has selected the tests. Workers only run them.
+        if (!putenv('XDEBUG_MODE=off')) {
+            throw new \RuntimeException('Cannot disable Xdebug in Number mutation workers.');
+        }
+        $_SERVER['XDEBUG_MODE'] = $_ENV['XDEBUG_MODE'] = 'off';
     }
 }
