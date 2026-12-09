@@ -28,7 +28,7 @@ function generatePercentageFloorOracle() {
     const result = {};
     for (const width of [32, 64]) {
         const maximum = (1n << BigInt(width - 1)) - 1n;
-        const groups = {decimal: [], boundary: [], limits: [], scientific: []};
+        const groups = {decimal: [], boundary: [], limits: [], scientific: [], nativeProducts: []};
         const seen = new Set();
         function append(group, count, percentage) {
             if (count < 0n || count > maximum || !Number.isFinite(percentage)
@@ -100,6 +100,29 @@ function generatePercentageFloorOracle() {
                 }
             }
         }
+
+        // Neighboring counts around exact integer quotients and native-size
+        // coefficient products. Exercise equivalent decimal forms without
+        // relying on the production fast-path choice.
+        for (const percentage of [0.0001,0.0002,0.005,0.125,0.1234,12.3456,12.34567,99.9999,50.00000000000001,1e-9,1e-10,1e-15,0.9999999999999999,9.999999999999998]) {
+            const [mantissa, exponent = '0'] = percentage.toString().split('e');
+            const [whole, fraction = ''] = mantissa.split('.');
+            let numerator = BigInt(whole + fraction);
+            let denominator = 10n ** BigInt(fraction.length + 2 - Number(exponent));
+            while (numerator % 10n === 0n && denominator > 1n) {
+                numerator /= 10n;
+                denominator /= 10n;
+            }
+            const nativeLimit = maximum / numerator;
+            const lastExact = maximum / denominator * denominator;
+            const anchors = [nativeLimit, denominator, lastExact, maximum];
+            for (const anchor of anchors) {
+                for (const delta of [-1n, 0n, 1n]) {
+                    append('nativeProducts', anchor + delta, percentage);
+                }
+            }
+        }
+
         result[width] = groups;
     }
     return result;

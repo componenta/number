@@ -37,6 +37,14 @@ function aggregateNativeCases(): \Generator
         ['pending after wide factor at inclusive limit', 'product', [$wide, 2049, 2.0 ** -11], 64, $wideBoundary],
         ['wide coefficient exceeds limit', 'product', [2049, $wide, 3, 2.0 ** -11], 64, $resource],
         ['wide coefficient exceeds limit before signed zero', 'product', [2049, $wide, 3, -0.0], 64, $negativeZero],
+        // (2^52+1)^2 has exactly 105 odd coefficient bits. The exact
+        // dyadic product rounds to 1 + 2*2^-52. Resource limits do not
+        // depend on native factor batching or the rounded result.
+        ['two wide coefficients at the exact bit budget', 'product', [$wide, $wide], 105, ['f', '3ff0000000000002']],
+        ['two wide coefficients just beyond budget', 'product', [$wide, $wide], 104, $resource],
+        ['third wide coefficient beyond budget', 'product', [$wide, $wide, $wide], 105, $resource],
+        ['late signed zero after wide coefficient budget failure', 'product', [$wide, $wide, $wide, -0.0], 105, $negativeZero],
+        ['wide coefficient budget with late invalid input', 'product', [$wide, $wide, $wide, 0.0, NAN], 105, ['e', 'InvalidNumberException']],
         ['largest native positive batch', 'product', [$maximum, 1], null, ['i', (string) $maximum]],
         ['largest native negative batch with sign reversal', 'product', [-$maximum, -1], null, ['i', (string) $maximum]],
         ['batch crossing native limit with later float', 'product', [$maximum, 3, 0.5], 128,

@@ -12,7 +12,7 @@ it('matches the independent exact decimal percentage floor in every tested preci
     foreach (percentageFloorCases($group, $precision) as [$actual, $expected, $label]) {
         expect($actual)->toBe($expected, $label);
     }
-})->with(['decimal', 'boundary', 'limits', 'scientific'])->with(['-1', '3', '17', '0']);
+})->with(['decimal', 'boundary', 'limits', 'scientific', 'nativeProducts'])->with(['-1', '3', '17', '0']);
 
 it('floors an exact decimal boundary with low display precision', function (): void {
     $previous = ini_get('precision');
@@ -40,3 +40,9 @@ it('preserves the exact floor of a scientific percentage at an integer boundary'
         ini_set('serialize_precision', (string) $previous);
     }
 });
+
+
+it('validates a nonfinite or out-of-range percentage even for an empty source', function (float $rate): void {
+    expect(fn () => Percentage::floorOf(0, $rate))
+        ->toThrow(\Componenta\Number\Exception\InvalidNumberException::class);
+})->with([[NAN], [INF], [-INF], [-0.1], [100.00000000000001]]);

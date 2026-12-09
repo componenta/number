@@ -262,3 +262,21 @@ it('keeps the product sign when nonzero factors underflow far below the subnorma
     expect(aggregateFloatBits(A::product([PHP_FLOAT_MIN, PHP_FLOAT_MIN])))->toBe('0000000000000000')
         ->and(aggregateFloatBits(A::product([-PHP_FLOAT_MIN, PHP_FLOAT_MIN])))->toBe('8000000000000000');
 });
+
+
+it('preserves the first tied extremum while rejecting later invalid input', function (string $method): void {
+    $source = (static function (): Generator {
+        yield 'same' => 2.0;
+        yield 'same' => 2;
+        yield 'same' => 2.0;
+        yield 'same' => NAN;
+    })();
+    expect(fn () => A::$method($source))->toThrow(InvalidNumberException::class);
+
+    $valid = (static function (): Generator {
+        yield 'same' => 2.0;
+        yield 'same' => 2;
+        yield 'same' => 2.0;
+    })();
+    expect(A::$method($valid))->toBe(2.0);
+})->with(['min', 'max']);

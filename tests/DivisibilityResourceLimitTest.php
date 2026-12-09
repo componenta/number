@@ -66,3 +66,24 @@ it('round trips a configured length budget and applies a bounded default to lega
         expect(fn () => restoreNumericPayload(Divisor::class, [3, $badLimit]))->toThrow(InvalidNumberException::class);
     }
 });
+
+
+it('retains the input budget and both approximation policies through serialization', function (): void {
+    $original = new Divisor(7.0, maxInputLength: 4);
+    $prior = ini_get('serialize_precision');
+    try {
+        ini_set('serialize_precision', '3');
+        $restored = unserialize(serialize($original), ['allowed_classes' => [Divisor::class]]);
+        $value = 63050394783186944.0;
+        expect($restored->maxInputLength)->toBe(4)
+            ->and($restored->divisor)->toBe(7.0)
+            ->and($restored->matches($value))->toBeFalse()
+            ->and($restored->matchesApproximately($value))->toBeTrue()
+            ->and($restored->matchesApproximately($value, useRoundedQuotient: true))->toBeTrue()
+            ->and($restored->matches('0014'))->toBeTrue()
+            ->and(fn () => $restored->matchesApproximately('00014', useRoundedQuotient: true))
+            ->toThrow(NumberResourceLimitException::class);
+    } finally {
+        ini_set('serialize_precision', (string) $prior);
+    }
+});

@@ -8,7 +8,7 @@ require __DIR__.'/../tests/Support/PercentageFloorOracle.php';
 use function Componenta\Number\Tests\Support\percentageFloorCases;
 
 $count = 0;
-foreach (['decimal', 'boundary', 'limits', 'scientific'] as $group) {
+foreach (['decimal', 'boundary', 'limits', 'scientific', 'nativeProducts'] as $group) {
     foreach (['-1', '3', '17', '0'] as $precision) {
         foreach (percentageFloorCases($group, $precision) as [$actual, $expected, $label]) {
             if ($actual !== $expected) {
