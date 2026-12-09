@@ -75,6 +75,10 @@ Accepts ASCII decimal digits, optional sign, decimal point, scientific notation 
 | `isEven(mixed $value): bool`, `isOdd(mixed $value): bool` | Integral parity; false for invalid or fractional inputs. |
 | `isMultipleOf(mixed $value, int\|float\|string $divisor, ?int $maxInputLength = Divisor::DEFAULT_MAX_INPUT_LENGTH): bool` | Exact decimal divisibility; uses the same policy as Divisor. |
 
+### DecimalThreshold
+
+Construct with a finite int, float or decimal string to prepare a reference once. Call `compare($candidate)` for repeated comparisons. The result is -1 below the reference, 0 at the reference, 1 above the reference or null for an invalid candidate. The constructor throws `InvalidNumberException` for an invalid reference.
+
 ### Divisor
 
 A reusable prepared nonzero decimal divisor.

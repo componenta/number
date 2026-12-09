@@ -1,8 +1,14 @@
 # Changelog
 
-All notable public behavior changes are recorded here. No stable version has been released.
+All notable public behavior changes are recorded here.
 
-## Unreleased
+## [1.1.0] - 2026-12-09
+
+### Added
+
+- DecimalThreshold prepares a finite reference once and compares repeated candidates with the same decimal ordering as NumericComparator.
+
+## [1.0.0] - 2026-12-08
 
 ### Changed
 
