@@ -19,6 +19,7 @@ use Componenta\Number\Exception\NumberExceptionInterface;
 use Componenta\Number\Exception\NumberOverflowException;
 
 use function Componenta\Number\Tests\Support\decimalLexeme;
+use function Componenta\Number\Tests\Support\floatResultBits;
 use function Componenta\Number\Tests\Support\restoreNumericPayload;
 
 require_once __DIR__.'/Support/ContractExpectations.php';
@@ -242,27 +243,27 @@ it('preserves floating-point object fields bit-for-bit under low serialization p
             foreach ([-0.0,0.0,1.23456789,-1.23456789,5e-324,PHP_FLOAT_MIN,PHP_FLOAT_MAX] as $value) {
                 $copy = unserialize(serialize(new Number($value)), ['allowed_classes'=>[Number::class]]);
                 expect($copy->isFloat())->toBeTrue()
-                    ->and(pack('E',$copy->value))->toBe(pack('E',$value))
+                    ->and(hex2bin(floatResultBits($copy->value)))->toBe(pack('E',$value))
                     ->and(pack('E',(float)(string)new Number($value)))->toBe(pack('E',$value));
             }
             $range = unserialize(serialize(new R(1.2345678,1.234568,false,false)), ['allowed_classes'=>[R::class]]);
-            expect(pack('E',$range->minimum))->toBe(pack('E',1.2345678))
-                ->and(pack('E',$range->maximum))->toBe(pack('E',1.234568))
+            expect(hex2bin(floatResultBits($range->minimum)))->toBe(pack('E',1.2345678))
+                ->and(hex2bin(floatResultBits($range->maximum)))->toBe(pack('E',1.234568))
                 ->and($range->contains(1.2345679))->toBeTrue()
                 ->and($range->contains(1.2345678))->toBeFalse();
 
             $divisor = new Divisor(0.123456789);
             $divisor->matches('0.246913578');
             $copy = unserialize(serialize($divisor), ['allowed_classes'=>[Divisor::class]]);
-            expect(pack('E',$copy->divisor))->toBe(pack('E',0.123456789))
+            expect(hex2bin(floatResultBits($copy->divisor)))->toBe(pack('E',0.123456789))
                 ->and($copy->matches('0.246913578'))->toBeTrue()
                 ->and($copy->matches('0.246'))->toBeFalse();
 
             $sequence = S::floats(-0.0,0.4,0.0123456789);
             $copy = unserialize(serialize($sequence), ['allowed_classes'=>[S::class]]);
-            expect(pack('E',$copy->start))->toBe(pack('E',-0.0))
-                ->and(pack('E',$copy->end))->toBe(pack('E',0.4))
-                ->and(pack('E',$copy->step))->toBe(pack('E',0.0123456789))
+            expect(hex2bin(floatResultBits($copy->start)))->toBe(pack('E',-0.0))
+                ->and(hex2bin(floatResultBits($copy->end)))->toBe(pack('E',0.4))
+                ->and(hex2bin(floatResultBits($copy->step)))->toBe(pack('E',0.0123456789))
                 ->and(iterator_to_array($copy))->toBe(iterator_to_array($sequence))
                 ->and(ini_get('serialize_precision'))->toBe($precision);
         }

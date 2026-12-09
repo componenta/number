@@ -6,6 +6,10 @@ use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\FloatMath as F;
 use Componenta\Number\Number;
 
+use function Componenta\Number\Tests\Support\floatResultBits;
+
+require_once __DIR__.'/Support/ContractExpectations.php';
+
 it('retains every native integer exponent bit above binary64 integer precision', function (): void {
     // Independent directed Decimal ln/exp bounds certify the expected bits.
     $cases = [
@@ -24,7 +28,7 @@ it('retains every native integer exponent bit above binary64 integer precision',
     ];
     foreach ($cases as [$base, $exponent, $expected]) {
         expect(bin2hex(pack('E', F::power($base, (int) $exponent))))->toBe($expected)
-            ->and(bin2hex(pack('E', (new Number($base))->power((int) $exponent)->value)))->toBe($expected);
+            ->and(floatResultBits((new Number($base))->power((int) $exponent)->value))->toBe($expected);
     }
 })->skip(PHP_INT_SIZE !== 8, 'Requires a 64-bit native integer exponent.');
 

@@ -6,13 +6,17 @@ use Componenta\Number\FloatMath as F;
 use Componenta\Number\Number;
 use Componenta\Number\Exception\NumberDomainException;
 
+use function Componenta\Number\Tests\Support\floatResultBits;
+
+require_once __DIR__.'/Support/ContractExpectations.php';
+
 it('rounds ordinary powers independently of inaccurate native libm implementations', function (string $base, string $exponent, string $expected): void {
     // Independent directed Decimal ln/exp oracle. The first case was
     // 120 ULPs wrong in the actual i386 PHP 8.4.28 CI run.
     $a = unpack('Evalue', hex2bin($base))['value'];
     $b = unpack('Evalue', hex2bin($exponent))['value'];
     expect(bin2hex(pack('E', F::power($a, $b))))->toBe($expected)
-        ->and(bin2hex(pack('E', (new Number($a))->power($b)->value)))->toBe($expected);
+        ->and(floatResultBits((new Number($a))->power($b)->value))->toBe($expected);
 })->with([
     ['280da8230622c973', 'bff2c7954871dc72', '5bf68186f51ba1b5'],
 ]);

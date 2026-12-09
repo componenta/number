@@ -8,6 +8,10 @@ use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\FloatMath as F;
 use Componenta\Number\Number;
 
+use function Componenta\Number\Tests\Support\floatResultBits;
+
+require_once __DIR__.'/Support/ContractExpectations.php';
+
 it('rounds sensitive half-integer powers against independently computed rational square roots', function (string $baseBits, float $exponent, string $expected): void {
     // Python Fraction and integer isqrt: raise the represented operand to
     // twice the exponent, then compare exact squared rounding midpoints.
@@ -19,7 +23,7 @@ it('rounds sensitive half-integer powers against independently computed rational
         return;
     }
     expect(bin2hex(pack('E', F::power($base, $exponent))))->toBe($expected)
-        ->and(bin2hex(pack('E', (new Number($base))->power($exponent)->value)))->toBe($expected);
+        ->and(floatResultBits((new Number($base))->power($exponent)->value))->toBe($expected);
 })->with([
     ['47d62bb8db0d418c', -8.5, '0000000000000001'],
     ['47d62bb8db0d418d', -8.5, '0000000000000001'],

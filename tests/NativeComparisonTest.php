@@ -60,5 +60,6 @@ it('agrees with the integer value and subtraction on adjacent large native opera
         ->and(C::compareNative(-$f, -$exact + 1))->toBe(-1)
         ->and(C::compareNative(9007199254740993, 9007199254740992.0))->toBe(1)
         ->and(C::compareNative(9007199254740992.0, 9007199254740993))->toBe(-1)
-        ->and((new Number($f))->equals((new Number($f))->toInt()))->toBeTrue();
+        ->and((new Number($f))->toInt())->toBe($exact)
+        ->and((new Number($f))->equals($exact))->toBeTrue();
 })->skip(PHP_INT_SIZE !== 8, 'Requires native integers beyond binary64 exact integer precision.');

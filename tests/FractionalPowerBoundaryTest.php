@@ -6,13 +6,17 @@ use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\FloatMath as F;
 use Componenta\Number\Number;
 
+use function Componenta\Number\Tests\Support\floatResultBits;
+
+require_once __DIR__.'/Support/ContractExpectations.php';
+
 it('retains nonzero binary64 results at fractional power underflow boundaries', function (string $baseBits, string $exponentBits): void {
     // Independently certified with outward Decimal ln/exp bounds over
     // the exact represented operands. All results round to 2^-1074.
     $base = unpack('Ebase', hex2bin($baseBits))['base'];
     $exponent = unpack('Eexponent', hex2bin($exponentBits))['exponent'];
     expect(bin2hex(pack('E', F::power($base, $exponent))))->toBe('0000000000000001')
-        ->and(bin2hex(pack('E', (new Number($base))->power($exponent)->value)))->toBe('0000000000000001');
+        ->and(floatResultBits((new Number($base))->power($exponent)->value))->toBe('0000000000000001');
 })->with([
     ['4fbeb8b3d455956c', 'c011000000000000'],
     ['549b450fd29e7f54', 'c00a000000000000'],

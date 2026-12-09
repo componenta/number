@@ -5,11 +5,15 @@ declare(strict_types=1);
 use Componenta\Number\FloatMath as F;
 use Componenta\Number\Number;
 
+use function Componenta\Number\Tests\Support\floatResultBits;
+
+require_once __DIR__.'/Support/ContractExpectations.php';
+
 it('rounds cube roots to the independently verified nearest-even binary64 value', function (string $input, string $expected): void {
     // Exact integer/rational cube-root oracle over represented inputs.
     $value = unpack('Evalue', hex2bin($input))['value'];
     expect(bin2hex(pack('E', F::cbrt($value))))->toBe($expected)
-        ->and(bin2hex(pack('E', (new Number($value))->cbrt()->value)))->toBe($expected)
+        ->and(floatResultBits((new Number($value))->cbrt()->value))->toBe($expected)
         ->and(bin2hex(pack('E', F::cbrt(-$value))))->toBe(dechex(hexdec($expected[0]) ^ 8) . substr($expected, 1));
 })->with([
     ['0170000000000000', '2b1965fea53d6e3d'],

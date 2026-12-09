@@ -8,6 +8,8 @@ use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\FloatMath;
 use Componenta\Number\Number;
 
+require_once __DIR__.'/ContractExpectations.php';
+
 /** @return array{string, ?string} */
 function classifyFloatRounding(callable $operation): array
 {
@@ -43,7 +45,7 @@ function floatRoundingCases(string $group): \Generator
         if ($i % 7 === 0) {
             $number = new Number($value);
             yield [classifyFloatRounding(fn () => $number->round($precision, $roundingMode)->value), $want, "$label Number"];
-            yield [bin2hex(pack('E', $number->value)), $bits, "$label unchanged operand"];
+            yield [floatResultBits($number->value), $bits, "$label unchanged operand"];
         }
     }
 }

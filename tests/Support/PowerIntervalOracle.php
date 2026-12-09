@@ -14,8 +14,12 @@ require_once __DIR__.'/DyadicOracle.php';
  */
 function comparePositiveDyadics(array $a, array $b): int
 {
-    if ($a[0] !== 1 || $b[0] !== 1) {
-        throw new \RuntimeException('Expected positive dyadic bounds.');
+    foreach ([$a, $b] as $bound) {
+        if (count($bound) !== 3 || !array_is_list($bound) || $bound[0] !== 1
+            || !is_string($bound[1]) || preg_match('/\A1[01]*\z/', $bound[1]) !== 1
+            || !is_int($bound[2])) {
+            throw new \RuntimeException('Expected a positive dyadic with a valid coefficient and native scale.');
+        }
     }
     $scaleDifference = $a[2] - $b[2];
     if (!is_int($scaleDifference)) {

@@ -12,6 +12,10 @@ use Componenta\Number\Exception\NumberDivisionByZeroException;
 use Componenta\Number\Exception\NumberDomainException;
 use Componenta\Number\Exception\NumberOverflowException;
 
+use function Componenta\Number\Tests\Support\floatResultBits;
+
+require_once __DIR__.'/Support/ContractExpectations.php';
+
 it('applies the same numeric operation to a native operand and an immutable Number operand', function (): void {
     $a = new Number(12);
     $b = new Number(5);
@@ -99,7 +103,7 @@ it('treats the radix as the entire digit alphabet rather than interpreting prefi
 });
 
 it('truncates fractions between negative one and one toward zero while preserving the float sign', function (float $value, string $expected): void {
-    expect(bin2hex(pack('E', (new Number($value))->trunc()->value)))->toBe($expected);
+    expect(floatResultBits((new Number($value))->trunc()->value))->toBe($expected);
 })->with([
     [-0.25, '8000000000000000'],
     [-5e-324, '8000000000000000'],

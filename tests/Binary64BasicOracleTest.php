@@ -17,6 +17,10 @@ function binary64BasicOracle(): array
     );
 }
 
+use function Componenta\Number\Tests\Support\floatResultBits;
+
+require_once __DIR__.'/Support/ContractExpectations.php';
+
 it('rounds represented float operands once and classifies exceptional results independently', function (string $selectedMethod): void {
     foreach (binary64BasicOracle()['arithmetic'] as [$method, $left, $right, $expected]) {
         if ($method !== $selectedMethod) {
@@ -79,8 +83,8 @@ it('rounds square roots of represented binary64 operands without double rounding
         // zero; sqrt preserves negative zero instead.
         $power = $input === '8000000000000000' ? '0000000000000000' : $expected;
         expect(bin2hex(pack('E', FloatMath::sqrt($value))))->toBe($expected, "sqrt/$input")
-            ->and(bin2hex(pack('E', $number->sqrt()->value)))->toBe($expected, "Number::sqrt/$input")
+            ->and(floatResultBits($number->sqrt()->value))->toBe($expected, "Number::sqrt/$input")
             ->and(bin2hex(pack('E', FloatMath::power($value, 0.5))))->toBe($power, "power/$input")
-            ->and(bin2hex(pack('E', $number->power(0.5)->value)))->toBe($power, "Number::power/$input");
+            ->and(floatResultBits($number->power(0.5)->value))->toBe($power, "Number::power/$input");
     }
 });

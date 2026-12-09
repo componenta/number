@@ -5,11 +5,15 @@ declare(strict_types=1);
 use Componenta\Number\NumericSequence as S;
 use Componenta\Number\Exception\NumberDomainException;
 
+use function Componenta\Number\Tests\Support\floatResultBits;
+
+require_once __DIR__.'/Support/ContractExpectations.php';
+
 it('rounds each float progression term from the original represented operands without accumulating output error', function (float $start, float $end, float $step, array $expected): void {
     // Expected bit patterns from independent Python Fraction:
     // float(Fraction(start) + i * Fraction(step)), not repeated float add.
     $sequence = S::floats($start, $end, $step);
-    $bits = static fn (float $value): string => bin2hex(pack('E', $value));
+    $bits = floatResultBits(...);
     expect(array_map($bits, iterator_to_array($sequence)))->toBe($expected)
         ->and(array_map($bits, iterator_to_array($sequence)))->toBe($expected);
 })->with([

@@ -8,6 +8,10 @@ use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\FloatMath as F;
 use Componenta\Number\Number;
 
+use function Componenta\Number\Tests\Support\floatResultBits;
+
+require_once __DIR__.'/Support/ContractExpectations.php';
+
 it('recovers a representable subnormal lost by native pow even for small exponents', function (float $base, int $exponent): void {
     // Python Fraction over the represented binary64 base independently
     // establishes that every exact power rounds to the smallest subnormal.
@@ -16,7 +20,7 @@ it('recovers a representable subnormal lost by native pow even for small exponen
     foreach ([$exponent, (float) $exponent] as $n) {
         expect(bin2hex(pack('E', F::power($base, $n))))->toBe($expected)
             ->and(bin2hex(pack('E', F::power(-$base, $n))))->toBe($signed)
-            ->and(bin2hex(pack('E', (new Number($base))->power($n)->value)))->toBe($expected);
+            ->and(floatResultBits((new Number($base))->power($n)->value))->toBe($expected);
     }
 })->with([
     [1.696705536435954e46, -7],

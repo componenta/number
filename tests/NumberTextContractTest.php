@@ -20,10 +20,11 @@ it('round-trips the native type as well as the represented value through numeric
                 $parsed = NumberParser::parse($text);
                 if (is_float($value)) {
                     expect(is_numeric($text))->toBeTrue()
+                        ->and(strpbrk($text, '.eE') !== false)->toBeTrue()
                         ->and(floatResultBits((float) $text))->toBe(floatResultBits($value))
                         ->and(floatResultBits($parsed))->toBe(floatResultBits($value));
                 } else {
-                    expect(decimalLexeme($text))->toBe(decimalLexeme((string) $value))
+                    expect($text)->toBe((string) $value)
                         ->and($parsed)->toBe($value);
                 }
             }
