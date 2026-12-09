@@ -41,14 +41,25 @@ def main():
     rows = vectors(args.samples)
     result = subprocess.run(
         ['php', '-d', 'serialize_precision=-1', str(Path(__file__).with_suffix('.php'))],
-        input=json.dumps(rows), text=True, check=True, capture_output=True,
+        input=json.dumps(rows), text=True, check=True, capture_output=True, timeout=180,
     )
+    if result.stderr:
+        raise RuntimeError(f'Unexpected divisibility oracle diagnostics: {result.stderr[:1000]}')
+    if not rows:
+        raise RuntimeError('No divisibility oracle cases generated')
     for (divisor, value), line in zip(rows, result.stdout.splitlines(), strict=True):
         strict, approximate, decimal_divisor, decimal_value = json.loads(line)
-        # Use the runtime's canonical decimal spelling, then independently
-        # perform exact decimal division in Fraction. The binary quotient
-        # uses the exact IEEE represented operands, not the decimal strings.
-        expected_strict = (Fraction(decimal_value) / Fraction(decimal_divisor)).denominator == 1
+        if (type(strict) is not bool or type(approximate) is not bool
+                or type(decimal_divisor) is not str or type(decimal_value) is not str):
+            raise AssertionError(f'Invalid divisibility observation types: {line!r}')
+        # Derive shortest decimal values independently from the original
+        # binary64 inputs. Never let a PHP observation determine the oracle.
+        exact_divisor = Fraction(repr(divisor))
+        exact_value = Fraction(repr(value))
+        if (Fraction(decimal_divisor) != exact_divisor
+                or Fraction(decimal_value) != exact_value):
+            raise AssertionError((divisor, value, decimal_divisor, decimal_value))
+        expected_strict = (exact_value / exact_divisor).denominator == 1
         quotient = abs(Fraction(value) / Fraction(divisor))
         integer = round(quotient)
         tolerance = min(Fraction(1e-9), Fraction(2)**-49 * max(1, quotient))
