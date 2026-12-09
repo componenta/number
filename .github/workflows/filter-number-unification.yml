@@ -29,6 +29,7 @@ jobs:
       - run: composer analyse
       - run: php tools/verify_divisibility_tolerance.php
       - run: php tools/verify_rounded_divisibility.php
+      - run: python3 tools/verify_policy_mutations.py
       - run: composer style
 
   divisor-mutation:

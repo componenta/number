@@ -8,6 +8,8 @@ use Componenta\Number\Divisor;
 use Componenta\Number\Exception\NumberResourceLimitException;
 use Componenta\Number\NumericComparator;
 
+require_once __DIR__.'/DivisibilityToleranceOracle.php';
+
 /** @return bool|string The public outcome, distinguishing a resource rejection from false. */
 function classifyDivisibilityPolicy(callable $operation): bool|string
 {
@@ -29,6 +31,8 @@ function numericPolicyCases(): \Generator
     yield [classifyDivisibilityPolicy(fn () => $divisor->matches($allowed)), true, 'default operand boundary'];
     yield [classifyDivisibilityPolicy(fn () => $divisor->matches($oversized)), 'resource_limit', 'default operand exceeds limit'];
     yield [classifyDivisibilityPolicy(fn () => $divisor->matchesApproximately($oversized)), 'resource_limit', 'approximate operand exceeds limit'];
+    yield [classifyDivisibilityPolicy(fn () => $divisor->matchesApproximately($oversized, useRoundedQuotient: true)), 'resource_limit', 'rounded operand exceeds limit'];
+    yield [classifyDivisibilityPolicy(fn () => $divisor->matchesApproximately($allowed, useRoundedQuotient: true)), true, 'rounded operand at byte limit'];
     yield [classifyDivisibilityPolicy(fn () => (new Divisor($allowed))->matches(3)), true, 'default divisor boundary'];
     yield [classifyDivisibilityPolicy(fn () => (new Divisor($oversized))->matches(3)), 'resource_limit', 'default divisor exceeds limit'];
     yield [classifyDivisibilityPolicy(fn () => NumericComparator::isMultipleOf($oversized, 3)), 'resource_limit', 'comparator default boundary'];
@@ -68,4 +72,42 @@ function numericPolicyCases(): \Generator
             }
         }
     }
+
+    // Reuse independently specified contract witnesses, not the outcome
+    // of another library method. Observe strict, rounded and exact modes.
+    foreach (roundedDivisibilityVectors() as $name => $vector) {
+        foreach (roundedDivisibilityCases(...$vector) as [$actual, $expected, $label]) {
+            yield [$actual, $expected, "$name/$label"];
+        }
+    }
+
+    $constraint = new Divisor(1.0);
+    $below = 1.0 - 8.0 * $epsilon;
+    // At |q| < 1 the relative tolerance is exactly eight epsilons.
+    // These are independently constructed binary64 grid points.
+    foreach ([-1.0, 1.0] as $sign) {
+        yield [$constraint->matchesApproximately($sign * $below, useRoundedQuotient: true), true, 'rounded inclusive relative boundary'];
+        yield [$constraint->matchesApproximately($sign * (1.0 + 8.0 * $epsilon), useRoundedQuotient: true), true, 'rounded relative upper inside'];
+        yield [$constraint->matchesApproximately($sign * (1.0 + 9.0 * $epsilon), useRoundedQuotient: true), false, 'rounded relative upper outside'];
+    }
+
+    // Only native float candidates are relaxed. Numerically nearby text
+    // is still exact decimal data, including on an approximate call.
+    $decimal = new Divisor('0.1');
+    foreach (['0.3' => true, '0.30000000000000004' => false] as $candidate => $expected) {
+        yield [$decimal->matchesApproximately($candidate, useRoundedQuotient: true), $expected, 'rounded decimal input'];
+    }
+
+    // A compensated lexeme denotes one mathematically. Native conversion
+    // is a documented part of the compatibility policy and may differ by
+    // PHP release. Use the actual runtime's conversion as the independent
+    // eligibility criterion; do not require a particular native parser bug.
+    $long = '1' . str_repeat('0', 20000) . 'e-20000';
+    $longDivisor = new Divisor($long, maxInputLength: null);
+    $nearOne = 1.0 + $epsilon;
+    yield [$longDivisor->matches($nearOne), false, 'long divisor exact'];
+    yield [$longDivisor->matchesApproximately($nearOne), true, 'long divisor strict'];
+    yield [$longDivisor->matchesApproximately($nearOne, useRoundedQuotient: true), (float) $long === 1.0, 'long divisor native conversion'];
+    yield [$longDivisor->matchesApproximately('3', useRoundedQuotient: true), true, 'long divisor exact priority'];
+
 }

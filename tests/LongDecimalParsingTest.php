@@ -59,6 +59,8 @@ it('uses the same floating conversion for equivalent divisors regardless of deci
     expect($divisor->matches(3))->toBeTrue()
         ->and($divisor->matches($value))->toBeFalse()
         ->and($divisor->matchesApproximately($value))->toBeTrue()
+        ->and($divisor->matchesApproximately($value, useRoundedQuotient: true))->toBe((float) $long === 1.0)
+        ->and($divisor->matchesApproximately('3', useRoundedQuotient: true))->toBeTrue()
         ->and($divisor->matchesApproximately(1.01))->toBeFalse()
         ->and($divisor->matchesApproximately('1.0000000000000002'))->toBeFalse()
         ->and((new Divisor('1e' . str_repeat('9', 1025)))->matchesApproximately($value))->toBeFalse();

@@ -32,6 +32,33 @@ MUTATIONS = (
      'RELATIVE_TOLERANCE = 9.0 * PHP_FLOAT_EPSILON;'),
     ('relative tolerance inverted', 'RELATIVE_TOLERANCE = 8.0 * PHP_FLOAT_EPSILON;',
      'RELATIVE_TOLERANCE = 8.0 / PHP_FLOAT_EPSILON;'),
+    # The compatibility mode is separately selectable and deliberately
+    # accepts native reconstruction equality. These are semantic faults,
+    # not changes to implementation details or test execution paths.
+    ('rounded mode replaced by strict', 'if ($useRoundedQuotient) {', 'if (false) {'),
+    ('strict mode replaced by rounded', 'if ($useRoundedQuotient) {', 'if (true) {'),
+    ('rounded zero candidate allowed',
+     'if ($nearest == 0.0) {\n                return false;\n            }',
+     'if (false) {\n                return false;\n            }'),
+    ('rounded reconstruction omitted',
+     'if (($nearest * $divisor) === $value) {\n                return true;\n            }',
+     'if (false) {\n                return true;\n            }'),
+    ('rounded relative tolerance narrowed',
+     'PHP_FLOAT_EPSILON * max(1.0, abs($quotient)) * 8',
+     'PHP_FLOAT_EPSILON * max(1.0, abs($quotient)) * 7'),
+    ('rounded relative tolerance widened',
+     'PHP_FLOAT_EPSILON * max(1.0, abs($quotient)) * 8',
+     'PHP_FLOAT_EPSILON * max(1.0, abs($quotient)) * 9'),
+    ('rounded tolerance incorrectly selects larger cap',
+     'min(self::ABSOLUTE_TOLERANCE, PHP_FLOAT_EPSILON',
+     'max(self::ABSOLUTE_TOLERANCE, PHP_FLOAT_EPSILON'),
+    ('rounded inclusive boundary excluded',
+     'return abs($quotient - $nearest) <= $tolerance;',
+     'return abs($quotient - $nearest) < $tolerance;'),
+    ('rounded tolerance discarded',
+     'return abs($quotient - $nearest) <= $tolerance;',
+     'return false;'),
+
 )
 
 
@@ -46,7 +73,8 @@ def main():
         root = Path(directory)
         shutil.copytree(ROOT / 'src', root / 'src')
         for path in ('tools/bootstrap.php', 'tools/verify_numeric_policy.php',
-                     'tests/Support/NumericPolicyOracle.php'):
+                     'tests/Support/NumericPolicyOracle.php',
+                     'tests/Support/DivisibilityToleranceOracle.php'):
             destination = root / path
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / path, destination)
