@@ -1,7 +1,7 @@
 name: Quality
 on:
   push:
-    branches: [main]
+    branches: [main, refactor/unify-filter-number]
   pull_request:
   workflow_dispatch:
 
@@ -329,6 +329,7 @@ jobs:
           php tools/verify_unsigned_decimal.php
           php tools/verify_decimal_representation.php
           php tools/verify_divisibility_tolerance.php
+          php tools/verify_rounded_divisibility.php
           php tools/verify_numeric_policy.php
           python3 tools/verify_policy_mutations.py
           php -d serialize_precision=3 tools/verify.php
