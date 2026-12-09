@@ -3,10 +3,12 @@
 declare(strict_types=1);
 
 require __DIR__.'/bootstrap.php';
+require_once __DIR__.'/../tests/Support/ContractExpectations.php';
 
 use Componenta\Number\Number;
 use Componenta\Number\NumberParser;
 use Componenta\Number\NumericComparator;
+use function Componenta\Number\Tests\Support\decimalLexeme;
 
 /**
  * Step through adjacent positive binary64 bit patterns without native
@@ -54,7 +56,10 @@ $test = static function (float $value) use (&$count): void {
         $rendered = (string)new Number($value);
         $restored = NumberParser::parse($rendered);
         if (!is_float($restored) || pack('E',$restored) !== $bits
-            || NumericComparator::compare($rendered,$expected) !== 0
+            || decimalLexeme($rendered) !== decimalLexeme($expected)
+            || pack('E', (float) $rendered) !== $bits
+            // Compare against a separately verified literal, not another
+            // library function's interpretation of our rendered text.
             || NumericComparator::compare($value,$expected) !== 0
             || ini_get('serialize_precision') !== $precision) {
             throw new RuntimeException("Precision-invariant numerical text failed: $expected / $rendered at $precision");
