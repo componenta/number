@@ -12,7 +12,7 @@ import verify_percentage_boundaries as oracle
 class PercentageBoundaryDriverTest(unittest.TestCase):
     def run_driver(self, stdout, stderr='', returncode=0):
         with patch('sys.argv', ['verify_percentage_boundaries.py', '--samples', '1']), \
-             patch.object(oracle.subprocess, 'run') as run, redirect_stdout(io.StringIO()) as output:
+             patch('subprocess.run') as run, redirect_stdout(io.StringIO()) as output:
             def response(command, **kwargs):
                 rows = json.loads(kwargs['input'])
                 self.assertGreater(len(rows), 0)

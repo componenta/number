@@ -25,6 +25,12 @@ jobs:
       - run: composer install --no-interaction --prefer-dist
       - run: vendor/bin/pest tests/ExactNumericTest.php
       - run: python3 tools/verify_static_numeric_oracles.py
+      - run: python3 -m unittest discover -s tools -p 'test_*driver.py'
+      - run: python3 tools/verify_percentage_boundaries.py --samples 10
+      - run: python3 tools/verify_affine.py --samples 10
+      - run: python3 tools/verify_distance.py --samples 10
+      - run: python3 tools/verify_cbrt.py --samples 10
+      - run: python3 tools/verify_aggregate_oracle.py --samples 1 --long-samples 0 --boundary-samples 0
       - run: python3 tools/verify_shortest_decimal.py --samples 1000
       - run: composer test
       - run: composer analyse

@@ -2,12 +2,12 @@
 """Verify binary64 affine cancellation and underflow boundaries against exact rational arithmetic."""
 import argparse
 from fractions import Fraction
-import json
 import math
 from pathlib import Path
 import random
 import struct
-import subprocess
+
+from oracle_driver import verify_json_oracle
 
 
 def vectors(samples):
@@ -87,8 +87,8 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.samples <= 10000:
         parser.error('--samples must be in [1,10000]')
-    data = json.dumps(vectors(args.samples))
-    subprocess.run(['php', str(Path(__file__).with_suffix('.php'))], input=data, text=True, check=True)
+    verify_json_oracle(['php', str(Path(__file__).with_suffix('.php'))],
+                       vectors(args.samples), 'independent affine cancellation checks passed.')
 
 
 if __name__ == '__main__':

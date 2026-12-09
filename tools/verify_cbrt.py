@@ -2,12 +2,12 @@
 """Independent binary64 cube-root accuracy oracle using exact rational arithmetic."""
 import argparse
 from fractions import Fraction
-import json
 import math
 from pathlib import Path
 import random
 import struct
-import subprocess
+
+from oracle_driver import verify_json_oracle
 
 
 def rounded_root(value):
@@ -60,8 +60,8 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.samples <= 10000:
         parser.error('--samples must be in [1,10000]')
-    subprocess.run(['php',str(Path(__file__).with_suffix('.php'))],
-                   input=json.dumps(vectors(args.samples)),text=True,check=True)
+    verify_json_oracle(['php', str(Path(__file__).with_suffix('.php'))],
+                       vectors(args.samples), 'independently rounded cube-root checks passed.')
 
 
 if __name__ == '__main__':

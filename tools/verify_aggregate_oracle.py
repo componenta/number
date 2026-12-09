@@ -3,13 +3,14 @@
 import argparse
 import itertools
 from fractions import Fraction
-import json
 import math
 from pathlib import Path
 import random
 import struct
 import subprocess
 import sys
+
+from oracle_driver import verify_json_oracle
 
 
 OPERATIONS = ('sum', 'product', 'average', 'min', 'max')
@@ -269,8 +270,8 @@ def main():
     rows = (vectors(width, args.samples) + long_vectors(width, args.long_samples)
             + boundary_vectors(width, args.boundary_samples)
             + integral_sum_vectors(width, args.samples))
-    subprocess.run(['php', str(Path(__file__).with_suffix('.php'))],
-                   input=json.dumps(rows), text=True, check=True, timeout=180)
+    verify_json_oracle(['php', str(Path(__file__).with_suffix('.php'))],
+                       rows, 'independent aggregate checks passed.', width=width)
 
 
 if __name__ == '__main__':
