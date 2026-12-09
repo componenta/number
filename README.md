@@ -87,7 +87,7 @@ A reusable prepared nonzero decimal divisor.
 |---|---|
 | `__construct(int\|float\|string $divisor, ?int $maxInputLength = Divisor::DEFAULT_MAX_INPUT_LENGTH)` | Rejects an invalid or zero divisor and a nonpositive limit. |
 | `matches(mixed $value): bool` | Exact decimal divisibility; false for invalid candidates. |
-| `matchesApproximately(mixed $value): bool` | Exact match first; otherwise bounded tolerance for finite native float candidates only. |
+| `matchesApproximately(mixed $value, bool $useRoundedQuotient = false): bool` | Exact match first; otherwise bounded tolerance for finite native float candidates only. The optional flag selects native rounded-quotient matching. |
 
 The default limit is 4096 bytes per original string operand (including whitespace and exponent), enforced before normalization. Exceeding it throws `NumberResourceLimitException` in either matching method. Pass a positive custom limit or explicitly use null for trusted unlimited input. Native numbers do not consume the string budget. Long decimal factorization and division can require quadratic work.
 
@@ -98,6 +98,8 @@ abs(q - n) <= min(1e-9, 8 * PHP_FLOAT_EPSILON * max(1, q))
 ```
 
 The constants are their represented binary64 values. Rounded division alone cannot establish acceptance. Integer and string candidates are never relaxed.
+
+The default is the strict represented-quotient policy. Pass `useRoundedQuotient: true` to retain native PHP scalar conversion, `round()` of the native quotient, and acceptance when multiplying that rounded integer by the converted divisor reproduces the candidate exactly. Otherwise this opt-in policy compares the rounded quotient's distance from that integer with the same bounded tolerance. Both policies reject a zero candidate integer and enforce the `2^53` bound on their quotient checks; neither relaxes exact string or integer operands or permits a lossy decimal conversion of the divisor.
 
 ### IntegerMath
 

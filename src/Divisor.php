@@ -73,11 +73,14 @@ final class Divisor
     /**
      * Exact decimal match first, then a strictly bounded binary64 quotient
      * tolerance for an actual finite float and a round-trip-safe divisor.
+     * The optional rounded-quotient policy also accepts native reconstruction
+     * equality and uses the tolerance on the rounded quotient instead.
      * @throws NumberResourceLimitException
      */
-    public function matchesApproximately(mixed $value): bool
+    public function matchesApproximately(mixed $value, bool $useRoundedQuotient = false): bool
     {
-        return $this->matches($value) || (is_float($value) && is_finite($value) && $this->acceptFloat($value));
+        return $this->matches($value)
+            || (is_float($value) && is_finite($value) && $this->acceptFloat($value, $useRoundedQuotient));
     }
 
     public function __serialize(): array
@@ -110,13 +113,16 @@ final class Divisor
         }
     }
 
-    private function acceptFloat(float $value): bool
+    private function acceptFloat(float $value, bool $useRoundedQuotient): bool
     {
         // The strict parser also handles large decimal coefficients
         // whose exponents compensate them before binary64 conversion.
-        $divisor = NumberParser::tryParseFloat($this->divisor);
+        // Rounded-quotient consumers retain native scalar conversion.
+        $divisor = $useRoundedQuotient
+            ? (float) $this->divisor
+            : NumberParser::tryParseFloat($this->divisor);
 
-        if ($divisor === null || $divisor == 0.0) {
+        if ($divisor === null || !is_finite($divisor) || $divisor == 0.0) {
             return false;
         }
 
@@ -130,11 +136,26 @@ final class Divisor
             return false;
         }
 
-        $quotient = abs($value / $divisor);
-        if (!is_finite($quotient) || $quotient > self::MAXIMUM_QUOTIENT) {
+        $quotient = $value / $divisor;
+        if (!is_finite($quotient) || abs($quotient) > self::MAXIMUM_QUOTIENT) {
             return false;
         }
 
+        if ($useRoundedQuotient) {
+            $nearest = round($quotient);
+            if ($nearest == 0.0) {
+                return false;
+            }
+            if (($nearest * $divisor) === $value) {
+                return true;
+            }
+
+            $tolerance = min(self::ABSOLUTE_TOLERANCE, PHP_FLOAT_EPSILON * max(1.0, abs($quotient)) * 8);
+
+            return abs($quotient - $nearest) <= $tolerance;
+        }
+
+        $quotient = abs($quotient);
         // An already integral binary64 quotient must not pass through
         // round(): the candidate is selected without a large-value offset.
         $floor = floor($quotient);

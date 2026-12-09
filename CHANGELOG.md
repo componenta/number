@@ -2,6 +2,12 @@
 
 All notable public behavior changes are recorded here.
 
+## [Unreleased]
+
+### Added
+
+- Divisor approximate matching supports an explicitly selected native rounded-quotient policy for consumers that require native reconstruction equality. Strict represented-quotient matching remains the default; exact matching and input budgets are unchanged.
+
 ## [1.1.0] - 2026-12-09
 
 ### Added
