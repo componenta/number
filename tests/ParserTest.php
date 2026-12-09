@@ -33,7 +33,7 @@ it('distinguishes native overflow from invalid syntax', function (): void {
         ->and(fn () => P::parseFloat('1e10000'))->toThrow(NumberOverflowException::class)
         ->and(fn () => P::parseFloat('1e-10000'))->toThrow(NumberOverflowException::class)
         ->and(pack('E', P::parseFloat('0e-10000')))->toBe(pack('E', 0.0))
-        ->and(P::parseFloat('5e-324'))->toBeGreaterThan(0.0);
+        ->and(pack('E', P::parseFloat('5e-324')))->toBe(hex2bin('0000000000000001'));
 });
 
 it('round trips every radix and both signed integer limits', function (): void {

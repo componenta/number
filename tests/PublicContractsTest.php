@@ -18,6 +18,11 @@ use Componenta\Number\Exception\NumberDivisionByZeroException;
 use Componenta\Number\Exception\NumberExceptionInterface;
 use Componenta\Number\Exception\NumberOverflowException;
 
+use function Componenta\Number\Tests\Support\decimalLexeme;
+use function Componenta\Number\Tests\Support\restoreNumericPayload;
+
+require_once __DIR__.'/Support/ContractExpectations.php';
+
 it('exposes strict parser variants and rejects malformed signed grammar', function (): void {
     expect(P::tryParseFloat('1e2'))->toBe(100.0)
         ->and(P::tryParseFloat('1e-10000'))->toBeNull()
@@ -194,8 +199,7 @@ it('validates deserialized data instead of trusting private cache or typed state
         [S::class, [0,1,0]], [S::class, [0,1,1.0]], [S::class, [0.0,1.0,1]],
         [S::class, [0.0,1.0,NAN]], [S::class, [0,1]], [S::class, ['a'=>0,1,1]],
     ] as [$class,$data]) {
-        $instance = (new ReflectionClass($class))->newInstanceWithoutConstructor();
-        expect(fn () => $instance->__unserialize($data))->toThrow(InvalidNumberException::class);
+        expect(fn () => restoreNumericPayload($class, $data))->toThrow(InvalidNumberException::class);
     }
 });
 
@@ -282,23 +286,18 @@ it('rejects invalid encoded floating-point state and accepts previous native sca
         [],
         new stdClass(),
     ] as $encoded) {
-        $instance = (new ReflectionClass(Number::class))->newInstanceWithoutConstructor();
-        expect(fn () => $instance->__unserialize([$encoded]))->toThrow(InvalidNumberException::class);
+        expect(fn () => restoreNumericPayload(Number::class, [$encoded]))->toThrow(InvalidNumberException::class);
     }
-    $number = (new ReflectionClass(Number::class))->newInstanceWithoutConstructor();
-    $number->__unserialize([1.25]);
+    $number = restoreNumericPayload(Number::class, [1.25]);
     expect($number->value)->toBe(1.25);
 
-    $divisor = (new ReflectionClass(Divisor::class))->newInstanceWithoutConstructor();
-    $divisor->__unserialize(['0.125']);
+    $divisor = restoreNumericPayload(Divisor::class, ['0.125']);
     expect($divisor->matches('0.375'))->toBeTrue();
 
-    $range = (new ReflectionClass(R::class))->newInstanceWithoutConstructor();
-    $range->__unserialize([1,2,true,false]);
+    $range = restoreNumericPayload(R::class, [1,2,true,false]);
     expect($range->contains(1))->toBeTrue()->and($range->contains(2))->toBeFalse();
 
-    $sequence = (new ReflectionClass(S::class))->newInstanceWithoutConstructor();
-    $sequence->__unserialize([1,3,1]);
+    $sequence = restoreNumericPayload(S::class, [1,3,1]);
     expect(iterator_to_array($sequence))->toBe([1,2,3]);
 });
 
@@ -372,7 +371,7 @@ it('round-trips independently known short decimals at asymmetric binary rounding
                     $expected = $sign < 0 ? '-'.$decimal : $decimal;
                     $rendered = (string)new Number($value);
                     expect(pack('E',(float)$rendered))->toBe(pack('E',$value))
-                        ->and(C::compare($rendered,$expected))->toBe(0)
+                        ->and(decimalLexeme($rendered))->toBe(decimalLexeme($expected))
                         ->and(C::compare($value,$expected))->toBe(0);
                 }
             }

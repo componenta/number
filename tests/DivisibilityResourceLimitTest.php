@@ -7,6 +7,10 @@ use Componenta\Number\NumericComparator as C;
 use Componenta\Number\Exception\InvalidNumberException;
 use Componenta\Number\Exception\NumberResourceLimitException;
 
+use function Componenta\Number\Tests\Support\restoreNumericPayload;
+
+require_once __DIR__.'/Support/ContractExpectations.php';
+
 it('enforces a byte budget before parsing either decimal divisibility operand', function (): void {
     $d = new Divisor('3', maxInputLength: 4);
     expect($d->matches(' 12 '))->toBeTrue()
@@ -54,12 +58,11 @@ it('round trips a configured length budget and applies a bounded default to lega
             expect(fn () => $copy->matches('00012'))->toThrow(NumberResourceLimitException::class);
         }
     }
-    $class = new ReflectionClass(Divisor::class);
-    $legacy = $class->newInstanceWithoutConstructor();
-    $legacy->__unserialize([3]);
-    expect($legacy->maxInputLength)->toBe(Divisor::DEFAULT_MAX_INPUT_LENGTH);
+    $legacy = restoreNumericPayload(Divisor::class, [3]);
+    expect($legacy->maxInputLength)->toBe(4096)
+        ->and($legacy->matches('12'))->toBeTrue()
+        ->and(fn () => $legacy->matches(str_repeat('0', 4096) . '3'))->toThrow(NumberResourceLimitException::class);
     foreach ([false, '4', -1, 0, []] as $badLimit) {
-        $instance = $class->newInstanceWithoutConstructor();
-        expect(fn () => $instance->__unserialize([3, $badLimit]))->toThrow(InvalidNumberException::class);
+        expect(fn () => restoreNumericPayload(Divisor::class, [3, $badLimit]))->toThrow(InvalidNumberException::class);
     }
 });

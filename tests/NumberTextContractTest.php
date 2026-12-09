@@ -5,6 +5,11 @@ declare(strict_types=1);
 use Componenta\Number\Number;
 use Componenta\Number\NumberParser;
 
+use function Componenta\Number\Tests\Support\decimalLexeme;
+use function Componenta\Number\Tests\Support\floatResultBits;
+
+require_once __DIR__.'/Support/ContractExpectations.php';
+
 it('round-trips the native type as well as the represented value through numeric text', function (): void {
     $previous = ini_get('serialize_precision');
     try {
@@ -14,10 +19,12 @@ it('round-trips the native type as well as the represented value through numeric
                 $text = (string)new Number($value);
                 $parsed = NumberParser::parse($text);
                 if (is_float($value)) {
-                    expect($parsed)->toBeFloat()
-                        ->and(pack('E',$parsed))->toBe(pack('E',$value));
+                    expect(is_numeric($text))->toBeTrue()
+                        ->and(floatResultBits((float) $text))->toBe(floatResultBits($value))
+                        ->and(floatResultBits($parsed))->toBe(floatResultBits($value));
                 } else {
-                    expect($parsed)->toBe($value);
+                    expect(decimalLexeme($text))->toBe(decimalLexeme((string) $value))
+                        ->and($parsed)->toBe($value);
                 }
             }
         }
@@ -56,8 +63,9 @@ it('preserves the shortest decimal at asymmetric rounding cells and their adjace
                     $value = $sign * unpack('Evalue', hex2bin($bits))['value'];
                     $expected = $sign < 0.0 ? '-' . $decimal : $decimal;
                     $text = (string) new Number($value);
-                    expect(\Componenta\Number\NumericComparator::compareDecimal($text, $expected))->toBe(0)
-                        ->and(pack('E', NumberParser::parse($text)))->toBe(pack('E', $value));
+                    expect(decimalLexeme($text))->toBe(decimalLexeme($expected))
+                        ->and(floatResultBits((float) $text))->toBe(floatResultBits($value))
+                        ->and(floatResultBits(NumberParser::parse($text)))->toBe(floatResultBits($value));
                 }
             }
             expect(ini_get('serialize_precision'))->toBe($precision);
@@ -77,6 +85,7 @@ it('preserves a previous JSON error when converting a number to text', function 
         $error = json_last_error();
 
         expect($error)->toBe(JSON_ERROR_SYNTAX)
+            ->and(decimalLexeme($text))->toBe(decimalLexeme('1.25'))
             ->and(NumberParser::parse($text))->toBe(1.25);
     } finally {
         json_decode('null');

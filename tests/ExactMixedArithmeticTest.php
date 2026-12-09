@@ -10,6 +10,10 @@ use Componenta\Number\Exception\NumberOverflowException;
 
 use function Componenta\Number\Tests\Support\guardedArithmeticCall;
 
+use function Componenta\Number\Tests\Support\floatResultBits;
+
+require_once __DIR__.'/Support/ContractExpectations.php';
+
 require_once __DIR__.'/Support/ArithmeticCompletion.php';
 
 it('rounds arithmetic over original native operands without pre-rounding integer inputs', function (
@@ -21,9 +25,8 @@ it('rounds arithmetic over original native operands without pre-rounding integer
     $b = $rightInt ? (int) $right : unpack('Evalue', hex2bin($right))['value'];
     $raw = guardedArithmeticCall(static fn (): Number => (new Number($a))->$method($b));
     $wrapped = guardedArithmeticCall(static fn (): Number => (new Number($a))->$method(new Number($b)));
-    expect(bin2hex(pack('E', $raw->value)))->toBe($expected)
-        ->and($wrapped->isFloat())->toBeTrue()
-        ->and(bin2hex(pack('E', $wrapped->value)))->toBe($expected);
+    expect(floatResultBits($raw->value))->toBe($expected)
+        ->and(floatResultBits($wrapped->value))->toBe($expected);
 })->with([
     ['add', true, '9007199254740993', false, 'c340000000000000', '3ff0000000000000'],
     ['subtract', true, '9007199254740993', false, '4340000000000000', '3ff0000000000000'],
@@ -68,8 +71,8 @@ it('validates exceptional operands before using exact mixed arithmetic', functio
 it('rounds square and cube roots of the original large native integer rather than its rounded float', function (string $input, string $square, string $cube): void {
     // Independent exact integer square/cube-root rounding.
     $number = new Number((int) $input);
-    expect(bin2hex(pack('E', $number->sqrt()->value)))->toBe($square)
-        ->and(bin2hex(pack('E', $number->cbrt()->value)))->toBe($cube);
+    expect(floatResultBits($number->sqrt()->value))->toBe($square)
+        ->and(floatResultBits($number->cbrt()->value))->toBe($cube);
 })->with([
     ['1191210932583986518', '41d04375cd181f94', '41302cd9d39cf7f6'],
     ['6604564078920482557', '41e325c2e69bf2c1', '413ca0f1bd48b301'],
@@ -79,7 +82,7 @@ it('rounds square and cube roots of the original large native integer rather tha
 it('preserves a lossy integer base through represented integral and fractional powers', function (string $input, int|float $exponent, string $expected): void {
     // Independently evaluated using exact rationals for integral exponents
     // and 120-digit Decimal for the dyadic fractional cases.
-    expect(bin2hex(pack('E', (new Number((int) $input))->power($exponent)->value)))->toBe($expected);
+    expect(floatResultBits((new Number((int) $input))->power($exponent)->value))->toBe($expected);
 })->with([
     ['9007199254740993', 1.5, '44e6a09e667f3bce'],
     ['9223372036854775807', 1.5, '45d6a09e667f3bcd'],
@@ -102,8 +105,8 @@ it('preserves parity of negative native integer exponents for a lossy negative b
     // Python Fraction over the original integer (no conversion of the
     // base to binary64). The underflow cases also distinguish both zero signs.
     $number = new Number((int) '-9007199254740993');
-    expect(bin2hex(pack('E', $number->power($exponent)->value)))->toBe($expected)
-        ->and(bin2hex(pack('E', $number->power((float) $exponent)->value)))->toBe($expected);
+    expect(floatResultBits($number->power($exponent)->value))->toBe($expected)
+        ->and(floatResultBits($number->power((float) $exponent)->value))->toBe($expected);
 })->with([
     [-2, '394ffffffffffffe'],
     [-19, '80ffffffffffffed'],
@@ -121,9 +124,9 @@ it('preserves the signs of exact zero results with either sign of a lossy native
         [-0.0, -$positive, '0000000000000000', '8000000000000000'],
     ] as [$zero, $integer, $productSign, $remainderSign]) {
         $value = new Number($zero);
-        expect(bin2hex(pack('E', $value->multiply($integer)->value)))->toBe($productSign)
-            ->and(bin2hex(pack('E', (new Number($integer))->multiply($zero)->value)))->toBe($productSign)
-            ->and(bin2hex(pack('E', $value->divide($integer)->value)))->toBe($productSign)
-            ->and(bin2hex(pack('E', $value->remainder($integer)->value)))->toBe($remainderSign);
+        expect(floatResultBits($value->multiply($integer)->value))->toBe($productSign)
+            ->and(floatResultBits((new Number($integer))->multiply($zero)->value))->toBe($productSign)
+            ->and(floatResultBits($value->divide($integer)->value))->toBe($productSign)
+            ->and(floatResultBits($value->remainder($integer)->value))->toBe($remainderSign);
     }
 })->skip(PHP_INT_SIZE !== 8, 'Requires a lossy 64-bit native integer.');

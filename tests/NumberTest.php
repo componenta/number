@@ -32,7 +32,7 @@ it('keeps float domains finite and rejects invalid results', function (): void {
         ->and(fn () => F::power(-1, 0.5))->toThrow(NumberDomainException::class)
         ->and(fn () => F::power(0, -1))->toThrow(NumberDivisionByZeroException::class)
         ->and(F::cbrt(-8))->toBe(-2.0)
-        ->and(F::isApproximatelyEqual(F::distance2D(0, 0, 3e200, 4e200), 5e200))->toBeTrue()
+        ->and(bin2hex(pack('E', F::distance2D(0, 0, 3e200, 4e200))))->toBe('699a20df0dcd3af0')
         ->and(F::distance3D(0,0,0,2,3,6))->toBe(7.0);
 });
 
@@ -86,11 +86,10 @@ it('retains integer exponent parity in floating point power', function (): void 
 
 it('avoids cancellation near either interpolation endpoint', function (): void {
     $position = 1.0 - PHP_FLOAT_EPSILON / 2.0;
-    // The expected magnitude is independently known: 10^300 * 2^-53.
-    $expected = 1.1102230246251566e284;
-    expect(F::isApproximatelyEqual(F::lerp(1e300,1.0,$position),$expected,0.0,1e-15))->toBeTrue()
-        ->and(F::isApproximatelyEqual(F::lerp(1.0,1e300,PHP_FLOAT_EPSILON/2),$expected,0.0,1e-15))->toBeTrue()
-        ->and(F::isApproximatelyEqual(F::lerp(-1e300,-1.0,$position),-$expected,0.0,1e-15))->toBeTrue()
+    // Independently computed from Python Fraction over the represented inputs.
+    expect(bin2hex(pack('E', F::lerp(1e300,1.0,$position))))->toBe('7ae7e43c8800759c')
+        ->and(bin2hex(pack('E', F::lerp(1.0,1e300,PHP_FLOAT_EPSILON/2))))->toBe('7ae7e43c8800759c')
+        ->and(bin2hex(pack('E', F::lerp(-1e300,-1.0,$position))))->toBe('fae7e43c8800759c')
         ->and(F::lerp(PHP_FLOAT_MAX,PHP_FLOAT_MAX,0.9))->toBe(PHP_FLOAT_MAX)
         ->and(F::lerp(1e300,1.0,1.0))->toBe(1.0);
 });
@@ -129,8 +128,8 @@ it('uses all eight rounding modes on exact decimal ties', function (RoundingMode
 it('maps near the closer endpoint without rounding away its distance', function (): void {
     $sourceMaximum = 1e300;
     $value = $sourceMaximum - 1e284;
-    $expected = $sourceMaximum - $value;
-    expect(F::isApproximatelyEqual(F::map($value,0,$sourceMaximum,$sourceMaximum,1.0),$expected,0,1e-15))->toBeTrue()
+    // Independent exact rational evaluation of the affine expression.
+    expect(bin2hex(pack('E', F::map($value,0,$sourceMaximum,$sourceMaximum,1.0))))->toBe('7af0000000000000')
         ->and(pack('E', F::map(0.0,-PHP_FLOAT_MAX,PHP_FLOAT_MAX,-1,1)))->toBe(pack('E', 0.0))
         ->and(F::map(0,0,10,20,30))->toBe(20.0)
         ->and(F::map(10,0,10,20,30))->toBe(30.0)

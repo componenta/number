@@ -7,6 +7,10 @@ use Componenta\Number\NumericRange;
 use Componenta\Number\NumericSequence;
 use Componenta\Number\Percentage;
 
+use function Componenta\Number\Tests\Support\restoreNumericPayload;
+
+require_once __DIR__.'/Support/ContractExpectations.php';
+
 it('rejects invalid range candidates even when both bounds are native integers', function (): void {
     $range = new NumericRange(0, 1);
     foreach ([false, true, null, [], new stdClass(), '', 'bad', NAN, INF, -INF] as $invalid) {
@@ -45,8 +49,7 @@ it('preserves a singleton sequence and rejects every mixed native type in restor
             ->and(iterator_to_array(NumericSequence::floats(0.0, 0.0, (float) $step)))->toBe([0.0]);
     }
     foreach ([[0, 2, 1.0], [0, 2.0, 1], [0.0, 2, 1], [0.0, 2.0, 1], [0.0, 2, 1.0], [0, 2.0, 1.0]] as $data) {
-        $instance = (new ReflectionClass(NumericSequence::class))->newInstanceWithoutConstructor();
-        expect(fn () => $instance->__unserialize($data))->toThrow(InvalidNumberException::class);
+        expect(fn () => restoreNumericPayload(NumericSequence::class, $data))->toThrow(InvalidNumberException::class);
     }
 });
 
