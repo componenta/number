@@ -24,6 +24,7 @@ jobs:
       - run: composer validate --strict
       - run: composer install --no-interaction --prefer-dist
       - run: vendor/bin/pest tests/ExactNumericTest.php
+      - run: python3 tools/verify_static_numeric_oracles.py
       - run: composer test
       - run: composer analyse
       - run: php tools/verify_divisibility_tolerance.php
