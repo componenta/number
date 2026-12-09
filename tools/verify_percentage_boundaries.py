@@ -6,6 +6,7 @@ import json
 import math
 from pathlib import Path
 import random
+import re
 import struct
 import subprocess
 
@@ -75,8 +76,23 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.samples <= 3000:
         parser.error('--samples must be in [1,3000]')
-    subprocess.run(['php', str(Path(__file__).with_suffix('.php'))],
-                   input=json.dumps(vectors(args.samples)), text=True, check=True)
+    rows = vectors(args.samples)
+    if not rows:
+        raise RuntimeError('No percentage-boundary oracle cases generated')
+    result = subprocess.run(['php', str(Path(__file__).with_suffix('.php'))],
+                            input=json.dumps(rows), text=True, capture_output=True,
+                            check=False, timeout=180)
+    if result.returncode != 0:
+        raise RuntimeError(f'Percentage-boundary driver failed (exit={result.returncode}): '
+                           f'{result.stderr[:1000]}{result.stdout[:1000]}')
+    if result.stderr:
+        raise RuntimeError(f'Unexpected percentage-boundary diagnostics: {result.stderr[:1000]}')
+    summary = re.fullmatch(r'PHP \S+: (\d+) independent percentage-boundary checks passed\.\n',
+                           result.stdout)
+    if summary is None or int(summary.group(1)) != len(rows):
+        raise RuntimeError(f'Incomplete percentage-boundary verification: expected {len(rows)} checks, '
+                           f'got {result.stdout[:1000]!r}')
+    print(result.stdout, end='')
 
 
 if __name__ == '__main__':
