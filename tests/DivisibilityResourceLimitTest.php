@@ -15,6 +15,7 @@ it('enforces a byte budget before parsing either decimal divisibility operand', 
         ->and(fn () => $d->matches('  12 '))->toThrow(NumberResourceLimitException::class)
         ->and(fn () => $d->matches('00000'))->toThrow(NumberResourceLimitException::class)
         ->and(fn () => $d->matchesApproximately('00000'))->toThrow(NumberResourceLimitException::class)
+        ->and(fn () => $d->matchesApproximately('00000', useRoundedQuotient: true))->toThrow(NumberResourceLimitException::class)
         ->and(fn () => new Divisor('00003', 4))->toThrow(NumberResourceLimitException::class)
         ->and(fn () => new Divisor('1', 0))->toThrow(InvalidNumberException::class)
         ->and(fn () => new Divisor('1', -1))->toThrow(InvalidNumberException::class)

@@ -97,9 +97,9 @@ Approximate matching additionally requires that the configured divisor survive c
 abs(q - n) <= min(1e-9, 8 * PHP_FLOAT_EPSILON * max(1, q))
 ```
 
-The constants are their represented binary64 values. Rounded division alone cannot establish acceptance. Integer and string candidates are never relaxed.
+The constants are their represented binary64 values. Under the default strict policy, rounded division alone cannot establish acceptance. Integer and string candidates are never relaxed.
 
-The default is the strict represented-quotient policy. Pass `useRoundedQuotient: true` to retain native PHP scalar conversion, `round()` of the native quotient, and acceptance when multiplying that rounded integer by the converted divisor reproduces the candidate exactly. Otherwise this opt-in policy compares the rounded quotient's distance from that integer with the same bounded tolerance. Both policies reject a zero candidate integer and enforce the `2^53` bound on their quotient checks; neither relaxes exact string or integer operands or permits a lossy decimal conversion of the divisor.
+The default is the strict represented-quotient policy. Pass `useRoundedQuotient: true` to retain native PHP scalar conversion, `round()` of the native quotient, and acceptance when multiplying that rounded integer by the converted divisor reproduces the candidate exactly. Otherwise this opt-in policy compares the rounded quotient's distance from that integer with the same bounded tolerance. Both policies reject a zero candidate integer and enforce the `2^53` bound on their quotient checks; neither relaxes exact string or integer operands or permits a lossy decimal conversion of the divisor. The rounded mode is for compatibility with native floating-point predicates: a fractional exact quotient may round to an integer, particularly near the binary64 integer-resolution limit. Do not select this mode when strict divisibility is required.
 
 ### IntegerMath
 

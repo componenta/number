@@ -68,3 +68,55 @@ it('checks exact quotient error bounds for finite operands rather than a rounded
     expect($check->matchesApproximately($integer+4*$ulp))->toBeTrue()
         ->and($check->matchesApproximately($integer+5*$ulp))->toBeFalse();
 });
+
+it('preserves the explicit native rounding compatibility contract without weakening strict divisibility', function (
+    int|float|string $divisor,
+    float $value,
+    bool $exact,
+    bool $strict,
+    bool $rounded,
+): void {
+    $constraint = new Divisor($divisor);
+
+    foreach ([$value, -$value] as $candidate) {
+        expect($constraint->matches($candidate))->toBe($exact)
+            ->and($constraint->matchesApproximately($candidate))->toBe($strict)
+            ->and($constraint->matchesApproximately($candidate, useRoundedQuotient: true))->toBe($rounded);
+    }
+})->with([
+    // Binary64 rounding of an actual fractional quotient can hide its remainder.
+    // These are intentional compatibility outcomes, not exact divisibility.
+    'fraction lost when rounding quotient' => [3.0, 13510798882111490.0, false, false, true],
+    'rounded product reconstructs input' => [1.7833960000000006e238, 8.995725689874364e246, false, false, true],
+    // The following decimal representations are not exactly divisible by 7.
+    'quotient bound inclusive' => [7.0, 63050394783186944.0, false, true, true],
+    'quotient beyond bound' => [7.0, 126100789566373888.0, false, false, false],
+    'exact decimal match beyond bound' => [1.0, 18014398509481984.0, true, true, true],
+    'native float tolerance inside' => [0.1, 0.3000000000000001, false, true, true],
+    'relative upper outside' => [1.0, 1.000000000000002, false, false, false],
+    'relative lower inclusive' => [1.0, 0.9999999999999982, false, true, true],
+    // Four and five binary64 ulps above 2^20 straddle the absolute 1e-9 cap.
+    'absolute upper inside' => [1.0, 1048576.000000001, false, true, true],
+    'absolute upper outside' => [1.0, 1048576.0000000012, false, false, false],
+    'nonzero near zero' => [1.0, 1.0e-16, false, false, false],
+    'exact zero' => [1.0, 0.0, true, true, true],
+    'quotient underflow' => [1.0e308, 1.0e-308, false, false, false],
+    'quotient overflow' => ['3e-308', 1.0e308, false, false, false],
+    'divisor conversion overflow' => ['1e10000', 1.0, false, false, false],
+    'divisor conversion underflow' => ['3e-10000', 1.0, false, false, false],
+    'exact match despite divisor conversion underflow' => ['1e-10000', 1.0, true, true, true],
+    'lossy exact divisor conversion' => ['9007199254740993', 9007199254740992.0, false, false, false],
+]);
+
+it('does not relax nonfloat inputs in native rounded quotient mode', function (mixed $value, bool $expected): void {
+    expect((new Divisor('0.1'))->matchesApproximately($value, useRoundedQuotient: true))->toBe($expected);
+})->with([
+    'exact decimal string' => ['0.3', true],
+    'nearby decimal string' => ['0.30000000000000004', false],
+    'integer' => [3, true],
+    'null' => [null, false],
+    'boolean' => [true, false],
+    'array' => [[], false],
+    'nonfinite' => [INF, false],
+    'not a number' => [NAN, false],
+]);
