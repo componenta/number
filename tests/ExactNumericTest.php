@@ -80,3 +80,15 @@ it('calculates approximate percentages without avoidable intermediate overflow',
         ->and(Percentage::ratio(1,4))->toBe(25.0)
         ->and(fn () => Percentage::ratio(1,0))->toThrow(\Componenta\Number\Exception\NumberDivisionByZeroException::class);
 });
+
+it('allows native rounded reconstruction only under the explicit quotient policy', function (): void {
+    // The represented quotient differs from 504415491 by about 3.758e-8,
+    // beyond the strict 1e-9 cap. Native multiplication rounds back to the
+    // same represented candidate. Both public policies are intentional.
+    $divisor = new Divisor(1.7833960000000006e238);
+    $value = 8.995725689874364e246;
+
+    expect($divisor->matches($value))->toBeFalse()
+        ->and($divisor->matchesApproximately($value))->toBeFalse()
+        ->and($divisor->matchesApproximately($value, true))->toBeTrue();
+});

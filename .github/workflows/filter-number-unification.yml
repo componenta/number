@@ -1,0 +1,30 @@
+name: Filter Number Unification
+on:
+  push:
+    branches: [refactor/unify-filter-number]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer:v2
+          coverage: none
+      - run: composer validate --strict
+      - run: composer install --no-interaction --prefer-dist
+      - run: vendor/bin/pest tests/ExactNumericTest.php
+      - run: composer test
+      - run: composer analyse
+      - run: php tools/verify_divisibility_tolerance.php
+      - run: composer style
