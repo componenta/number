@@ -28,3 +28,34 @@ jobs:
       - run: composer analyse
       - run: php tools/verify_divisibility_tolerance.php
       - run: composer style
+
+  divisor-mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4.28'
+          tools: composer:v2
+          extensions: pcntl
+          coverage: xdebug
+      - run: composer install --no-interaction --prefer-dist
+      - name: Run existing validated mutation reporter for Divisor alone
+        shell: bash
+        env:
+          XDEBUG_MODE: coverage
+        run: |
+          set -euo pipefail
+          count=$(find src -type f -name '*.php' | wc -l)
+          shard=$(python3 tools/mutation_report.py --count "$count" plan | python3 -c 'import json,sys; print(next(x["shard"] for x in json.load(sys.stdin)["include"] if x["paths"] == ["src/Divisor.php"]))')
+          python3 tools/mutation_report.py --count "$count" run --shard "$shard" --revision "$GITHUB_SHA" --output "$RUNNER_TEMP/divisor-mutation.json"
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print(json.dumps(r["result"], indent=2)); assert r["paths"] == ["src/Divisor.php"]' "$RUNNER_TEMP/divisor-mutation.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: divisor-mutation-report
+          path: |
+            ${{ runner.temp }}/divisor-mutation.json
+            ${{ runner.temp }}/divisor-mutation.log
+          if-no-files-found: warn
