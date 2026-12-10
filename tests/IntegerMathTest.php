@@ -37,12 +37,22 @@ it('saturates in the mathematically correct direction', function (): void {
         ->and(M::saturatingMultiply(-2,-3))->toBe(6);
 });
 
-it('implements signed division and non-negative Euclidean residues', function (int $a,int $b,int $floor,int $ceil,int $residue): void {
+it('implements signed division and non-negative Euclidean residues', function (int $a,int $b,int $floor,int $ceil,int $residue,int $remainder): void {
     expect(M::floorDiv($a,$b))->toBe($floor)
         ->and(M::ceilDiv($a,$b))->toBe($ceil)
         ->and(M::modulo($a,$b))->toBe($residue)
-        ->and(M::remainder($a,$b))->toBe($a % $b);
-})->with([[7,3,2,3,1],[-7,3,-3,-2,2],[7,-3,-3,-2,1],[-7,-3,2,3,2],[-6,3,-2,-2,0],[1,PHP_INT_MIN,-1,0,1],[-1,PHP_INT_MIN,0,1,PHP_INT_MAX]]);
+        ->and(M::remainder($a,$b))->toBe($remainder);
+})->with([
+    // Remainders use the exact quotient truncated toward zero, not the
+    // implementation's native remainder expression.
+    [7,3,2,3,1,1],
+    [-7,3,-3,-2,2,-1],
+    [7,-3,-3,-2,1,1],
+    [-7,-3,2,3,2,-1],
+    [-6,3,-2,-2,0,0],
+    [1,PHP_INT_MIN,-1,0,1,1],
+    [-1,PHP_INT_MIN,0,1,PHP_INT_MAX,-1],
+]);
 
 it('handles integer limits and mathematical identities', function (): void {
     expect(M::gcd(PHP_INT_MIN,2))->toBe(2)
