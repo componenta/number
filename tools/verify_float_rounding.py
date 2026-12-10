@@ -3,12 +3,12 @@
 
 import argparse
 import decimal
-import json
 import math
 from pathlib import Path
 import random
 import struct
-import subprocess
+
+from oracle_driver import verify_json_oracle
 
 
 MODES = {
@@ -66,14 +66,15 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.samples <= 100000:
         parser.error("--samples must be in [1,100000]")
-    data = json.dumps(vectors(args.samples))
+    rows = vectors(args.samples)
     runner = Path(__file__).with_suffix(".php")
     for options in (
         [],
         ["-d", "serialize_precision=3"],
         ["-d", "disable_functions=ini_get,ini_set"],
     ):
-        subprocess.run(["php", *options, str(runner)], input=data, text=True, check=True)
+        verify_json_oracle(["php", *options, str(runner)], rows,
+                           'independent decimal float-rounding checks passed.')
 
 
 if __name__ == "__main__":

@@ -3,15 +3,15 @@
 import argparse
 from decimal import Decimal, localcontext
 from fractions import Fraction
-import json
 import math
 from pathlib import Path
 import random
 import struct
-import subprocess
 import sys
 
 from verify_power import bits, rounded_power
+
+from oracle_driver import native_integer_width, verify_json_oracle
 
 
 def expected(base, exponent):
@@ -63,8 +63,9 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.samples <= 400:
         parser.error('--samples must be in [1,400]')
-    subprocess.run(['php', str(Path(__file__).with_suffix('.php'))],
-                   input=json.dumps(vectors(args.samples)), text=True, check=True)
+    width = native_integer_width()
+    verify_json_oracle(['php', str(Path(__file__).with_suffix('.php'))],
+                       vectors(args.samples), 'independently certified fractional power boundary checks passed.', width=width)
 
 
 if __name__ == '__main__':

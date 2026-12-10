@@ -2,13 +2,13 @@
 """Independent rational rounding oracle for long, compensated decimal inputs."""
 import argparse
 from fractions import Fraction
-import json
 import math
 from pathlib import Path
 import random
 import struct
-import subprocess
 import sys
+
+from oracle_driver import native_integer_width, verify_json_oracle
 
 # Coefficients are generated locally, not supplied by external callers.
 sys.set_int_max_str_digits(0)
@@ -84,8 +84,9 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.samples <= 1000:
         parser.error('--samples must be in [1,1000]')
-    subprocess.run(['php', str(Path(__file__).with_suffix('.php'))],
-                   input=json.dumps(vectors(args.samples)), text=True, check=True)
+    width = native_integer_width()
+    verify_json_oracle(['php', str(Path(__file__).with_suffix('.php'))],
+                       vectors(args.samples), 'independent long decimal rounding checks passed.', width=width)
 
 
 if __name__ == '__main__':

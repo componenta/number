@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Check ordinary and extreme represented powers against directed Decimal intervals."""
-import json
 import math
 from pathlib import Path
 import random
 import struct
-import subprocess
 
 from verify_power import bits, rounded_power
+
+from oracle_driver import native_integer_width, verify_json_oracle
 
 
 def vectors():
@@ -35,6 +35,11 @@ def vectors():
     return rows
 
 
+def main():
+    width = native_integer_width()
+    verify_json_oracle(['php', str(Path(__file__).with_suffix('.php'))],
+                       vectors(), 'independently rounded ordinary and extreme power checks passed.', width=width)
+
+
 if __name__ == '__main__':
-    subprocess.run(['php', str(Path(__file__).with_suffix('.php'))],
-                   input=json.dumps(vectors()), text=True, check=True)
+    main()

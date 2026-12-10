@@ -2,13 +2,13 @@
 """Independently bound integer powers of represented binary64 operands."""
 import argparse
 from decimal import Decimal, localcontext, ROUND_FLOOR, ROUND_CEILING
-import json
 import math
 from pathlib import Path
 import random
 import struct
-import subprocess
 import sys
+
+from oracle_driver import native_integer_width, verify_json_oracle
 
 
 def bits(value):
@@ -86,12 +86,12 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.samples <= 10000:
         parser.error('--samples must be in [1,10000]')
-    width = subprocess.check_output(['php', '-r', 'echo PHP_INT_SIZE;'], text=True)
-    if width.strip() != '8':
+    width = native_integer_width()
+    if width == 32:
         print('Large native integer exponents require 64-bit PHP; 32-bit exponent range is exact in binary64.')
         return
-    subprocess.run(['php', str(Path(__file__).with_suffix('.php'))],
-                   input=json.dumps(vectors(args.samples)), text=True, check=True)
+    verify_json_oracle(['php', str(Path(__file__).with_suffix('.php'))],
+                       vectors(args.samples), 'independently bounded large integer power checks passed.')
 
 
 if __name__ == '__main__':

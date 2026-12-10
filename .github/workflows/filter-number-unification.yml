@@ -37,6 +37,14 @@ jobs:
       - run: php tools/verify_divisibility_tolerance.php
       - run: php tools/verify_rounded_divisibility.php
       - run: python3 tools/verify_divisibility.py --samples 500
+      - run: python3 tools/verify_tolerance.py --samples 10
+      - run: python3 tools/verify_float_rounding.py --samples 5
+      - run: python3 tools/verify_long_decimals.py --samples 1
+      - run: python3 tools/verify_power.py --samples 1
+      - run: python3 tools/verify_power_interior.py
+      - run: python3 tools/verify_power_boundaries.py --samples 1
+      - run: python3 tools/verify_half_power.py
+      - run: python3 tools/verify_fractional_power.py --samples 1
       - run: python3 tools/verify_policy_mutations.py
       - run: composer style
 

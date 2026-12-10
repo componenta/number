@@ -2,11 +2,11 @@
 """Independent exact-rational square-root oracle for half-integer powers."""
 from decimal import Decimal, localcontext
 from fractions import Fraction
-import json
 import math
 from pathlib import Path
 import struct
-import subprocess
+
+from oracle_driver import native_integer_width, verify_json_oracle
 
 
 def bits(value):
@@ -70,6 +70,11 @@ def vectors():
     return rows
 
 
+def main():
+    width = native_integer_width()
+    verify_json_oracle(['php', str(Path(__file__).with_suffix('.php'))],
+                       vectors(), 'independent half-integer power checks passed.', width=width)
+
+
 if __name__ == '__main__':
-    subprocess.run(['php', str(Path(__file__).with_suffix('.php'))],
-                   input=json.dumps(vectors()), text=True, check=True)
+    main()

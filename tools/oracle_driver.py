@@ -4,6 +4,16 @@ import re
 import subprocess
 
 
+def native_integer_width():
+    """Verify the actual PHP CLI platform; malformed probes must fail, not skip."""
+    result = subprocess.run(['php', '-r', 'echo PHP_INT_SIZE;'], text=True,
+                            capture_output=True, check=False, timeout=30)
+    if result.returncode != 0 or result.stderr or result.stdout not in ('4', '8'):
+        raise RuntimeError(f'Unable to verify native PHP integer width: exit={result.returncode}, '
+                           f'output={result.stdout[:1000]!r}, diagnostics={result.stderr[:1000]!r}')
+    return int(result.stdout) * 8
+
+
 def verify_json_oracle(command, rows, summary, *, width=None, timeout=180):
     if not rows:
         raise RuntimeError('No numerical oracle cases generated')
