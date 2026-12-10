@@ -26,6 +26,7 @@ jobs:
       - run: vendor/bin/pest tests/ExactNumericTest.php
       - run: python3 tools/verify_static_numeric_oracles.py
       - run: python3 tools/verify_binary64_fixtures.py
+      - run: python3 tools/verify_interval_fixtures.py
       - run: python3 -m unittest discover -s tools -p 'test_*driver*.py'
       - run: python3 tools/verify_percentage_boundaries.py --samples 10
       - run: php tools/verify_native_mutation.php --width=8 src/Percentage.php
