@@ -222,6 +222,8 @@ function arithmeticCompletionCases(string $group): \Generator
     // products. Include zero, exhausted limits, nondivisible tails and
     // coefficients that force the multi-limb paths on both widths.
     foreach ([
+        // A nonzero extraction limit must stop before all factors are removed.
+        ['8', 2, 1, [1, '4']],
         ['0', 2, null, [0, '0']], ['0', 5, null, [0, '0']],
         ['2', 2, 0, [0, '2']], ['6', 2, null, [1, '3']], ['125', 5, null, [3, '1']],
         ['17', 2, null, [0, '17']], ['1', 5, null, [0, '1']],
@@ -234,6 +236,9 @@ function arithmeticCompletionCases(string $group): \Generator
         ['1188950301625810944', 2, 33, [33, '138412032']],
         // 2^28 × 5^14 leaves exactly 2^28 after removing the fives.
         ['1638400000000000000', 5, 14, [14, '268435456']],
+        // 2^66 reduces to one exactly; no diagnostic is permitted when
+        // extraction consumes the last remaining multi-limb coefficient.
+        ['73786976294838206464', 2, null, [66, '1']],
         ['18446744073709551616', 2, null, [64, '1']],
         ['55340232221128654848', 2, null, [64, '3']],
         ['55340232221128654848', 2, 63, [63, '6']],

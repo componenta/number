@@ -6,6 +6,8 @@ namespace Componenta\Number\Tests\Support;
 
 use Componenta\Number\Internal\UnsignedDecimal as D;
 
+require_once __DIR__.'/ArithmeticCompletion.php';
+
 /** @return \Generator<int, array{mixed, mixed, string}> */
 function unsignedDecimalCases(string $group): \Generator
 {
@@ -35,10 +37,14 @@ function unsignedDecimalCases(string $group): \Generator
                 break;
             case 'factors':
                 [$value, $factor, $limit, $count, $quotient] = $row;
-                yield [D::factorOut($value, $factor, $limit), [$count, $quotient], $label];
+                yield [guardedArithmeticCall(fn () => D::factorOut($value, $factor, $limit)), [$count, $quotient], $label];
                 break;
             case 'division':
+                [$numerator, $denominator, $expected] = $row;
+                yield [guardedArithmeticCall(fn () => D::isDivisible($numerator, $denominator)), $expected, $label];
+                break;
             case 'correction':
+                // The long carry-chain cases have a separate resource profile.
                 [$numerator, $denominator, $expected] = $row;
                 yield [D::isDivisible($numerator, $denominator), $expected, $label];
                 break;
