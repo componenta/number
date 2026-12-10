@@ -71,6 +71,7 @@ jobs:
       - run: python3 tools/verify_static_numeric_oracles.py
       - run: python3 tools/verify_divisibility_fixtures.py
       - run: python3 -m unittest discover -s tools -p 'test_divisibility_fixture_driver.py'
+      - run: python3 -m unittest discover -s tools -p 'test_decimal_representation_fixture_driver.py'
       - run: node tools/generate_numeric_oracle.mjs && git diff --exit-code -- tests/Fixtures/extended-numeric-oracle.json
       - run: node tools/generate_divisibility_oracle.mjs && git diff --exit-code -- tests/Fixtures/divisibility-limbs-oracle.json
       - run: node tools/generate_boundary_oracle.mjs && git diff --exit-code -- tests/Fixtures/native-boundary-oracle.json

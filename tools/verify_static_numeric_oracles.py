@@ -220,6 +220,10 @@ def main():
         verify_native_boundaries(fixtures / "native-boundary-oracle.json")
         verify_percentage_floor(fixtures / "percentage-floor-oracle.json")
 
+        # The Filter compatibility job uses this script alone in decimal-only mode.
+        from verify_decimal_representation_fixtures import verify_file
+        verify_file(fixtures / "decimal-representation-oracle.json")
+
 
 if __name__ == "__main__":
     main()
