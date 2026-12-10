@@ -7,6 +7,7 @@ use Componenta\Number\NumericRange;
 use Componenta\Number\NumericSequence;
 use Componenta\Number\Percentage;
 
+use function Componenta\Number\Tests\Support\floatResultBits;
 use function Componenta\Number\Tests\Support\restoreNumericPayload;
 
 require_once __DIR__.'/Support/ContractExpectations.php';
@@ -66,4 +67,32 @@ it('preserves exact positive and negative hundred percent identities without nat
         ->and(Percentage::of(100.0, -101.0))->toBe(-101.0);
     // A finite ratio must not overflow merely because part*100 does.
     expect(Percentage::ratio(PHP_FLOAT_MAX, PHP_FLOAT_MAX))->toBe(100.0);
+});
+
+
+it('enforces homogeneous decoded sequence types in lossless serialized state', function (): void {
+    // All three tagged representations are valid separately. Rejecting a
+    // mixed state must come from the sequence contract, not invalid encoding.
+    $zero = ['float' => '8000000000000000'];
+    $two = ['float' => '4000000000000000'];
+    $one = ['float' => '3ff0000000000000'];
+
+    foreach ([[$zero, $two, $one], [-0.0, $two, 1.0]] as $state) {
+        $sequence = restoreNumericPayload(NumericSequence::class, $state);
+        expect(floatResultBits($sequence->start))->toBe('8000000000000000')
+            ->and(floatResultBits($sequence->end))->toBe('4000000000000000')
+            ->and(floatResultBits($sequence->step))->toBe('3ff0000000000000');
+    }
+
+    foreach ([
+        [$zero, 2, 1],
+        [0, $two, 1],
+        [0, 2, $one],
+        [$zero, $two, 1],
+        [$zero, 2, $one],
+        [0, $two, $one],
+    ] as $state) {
+        expect(fn () => restoreNumericPayload(NumericSequence::class, $state))
+            ->toThrow(InvalidNumberException::class);
+    }
 });
