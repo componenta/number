@@ -116,6 +116,7 @@ register_shutdown_function(static function () use ($destination): void {
                 'src/Internal/DyadicArithmetic.php',
                 'src/Internal/PowerInterval.php',
                 'src/NumericAggregate.php',
+                'src/Percentage.php',
             ], true)) {
                 $entry['source'] = $source;
             }

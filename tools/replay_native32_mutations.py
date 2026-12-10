@@ -123,6 +123,33 @@ def smoke_check():
             raise RuntimeError('Native replay accepted missing class')
 
 
+def percentage_smoke_check():
+    """Verify that the Percentage replay actually detects a wrong public result."""
+    path = 'src/Percentage.php'
+    source = (ROOT / path).read_text(encoding='utf-8')
+    before = '+ intdiv(($count % 100) * $integer, 100);'
+    after = '+ intdiv(($count % 100) * $integer, 101);'
+    if source.count(before) != 1:
+        raise RuntimeError('Stale Percentage replay smoke fault')
+    with tempfile.TemporaryDirectory(prefix='number-native-percentage-smoke-') as temp:
+        directory = Path(temp)
+        baseline = execute(ROOT, directory, path)
+        if baseline['status'] != 'passed':
+            raise RuntimeError(f'Percentage smoke baseline failed: {baseline}')
+        for label, content, expected in (
+            ('unchanged', source, 'passed'),
+            ('wrong-percentage', source.replace(before, after, 1), 'mismatch'),
+        ):
+            filename = label + '.php'
+            (directory / filename).write_text(content, encoding='utf-8')
+            digest = hashlib.sha256(content.encode()).hexdigest()
+            outcome = execute(ROOT, directory, path, filename, digest)
+            validate_replay_count(outcome, baseline['checks'])
+            if outcome['status'] != expected:
+                raise RuntimeError(f'Percentage replay smoke {label}: {outcome}')
+            print(f"Percentage replay smoke {label}: {outcome['status']} ({outcome['checks']} checks)", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--report', type=Path)
@@ -135,6 +162,7 @@ def main():
         if any(value is not None for value in (args.report, args.output, args.revision, args.shard)):
             parser.error('--smoke is independent of report replay')
         smoke_check()
+        percentage_smoke_check()
         return
     if any(value is None for value in (args.report, args.output, args.revision, args.shard)):
         parser.error('--report, --output, --revision and --shard are required for replay')

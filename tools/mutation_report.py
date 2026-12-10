@@ -124,6 +124,7 @@ REPLAY_KERNEL_PATHS = {
     'src/Internal/DyadicArithmetic.php',
     'src/Internal/PowerInterval.php',
     'src/NumericAggregate.php',
+    'src/Percentage.php',
 }
 
 
