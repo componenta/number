@@ -15,7 +15,7 @@ function generateDivisibilityOracle() {
     for (const f of [2n,5n]) {
         for (const n of [1,7,8,13,14,15,16,17,18,32,33,34,63,64,65,255,1024]) {
             const b=17n*f**BigInt(n);
-            const s=Math.max(1,n-2);
+            const s=Math.max(0,n-2);
             append(17n*f**BigInt(n-s),s,b,0,`factor-${f}-${n}-exact`);
             append(17n*f**BigInt(Math.max(0,n-s-1)),s,b,0,`factor-${f}-${n}-missing`);
             append(17n,n,b,0,`factor-${f}-${n}-scale-sufficient`);
