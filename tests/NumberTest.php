@@ -65,9 +65,27 @@ it('interpolates and compares safely at extreme bounds', function (): void {
 
 it('serializes a finite numeric scalar and restores a valid object', function (): void {
     $n = new Number(1.25);
-    expect(json_encode($n, JSON_THROW_ON_ERROR))->toBe('1.25')
-        ->and((float)(string)$n)->toBe(1.25)
-        ->and(unserialize(serialize($n))->value)->toBe(1.25);
+    $previous = ini_get('serialize_precision');
+
+    try {
+        // JSON's wire spelling is a PHP configuration-dependent operation.
+        // Control that configuration instead of assuming the runner default.
+        ini_set('serialize_precision', '-1');
+        expect($n->jsonSerialize())->toBe(1.25)
+            ->and(json_encode($n, JSON_THROW_ON_ERROR))->toBe('1.25');
+
+        foreach (['-1', '1'] as $precision) {
+            ini_set('serialize_precision', $precision);
+            $restored = unserialize(serialize($n), ['allowed_classes' => [Number::class]]);
+            expect($restored)->toBeInstanceOf(Number::class)
+                ->and($restored->value)->toBe(1.25)
+                ->and($n->jsonSerialize())->toBe(1.25)
+                ->and((float) (string) $n)->toBe(1.25)
+                ->and(ini_get('serialize_precision'))->toBe($precision);
+        }
+    } finally {
+        ini_set('serialize_precision', (string) $previous);
+    }
 });
 
 
