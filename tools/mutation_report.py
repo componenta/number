@@ -125,6 +125,7 @@ REPLAY_KERNEL_PATHS = {
     'src/Internal/PowerInterval.php',
     'src/NumericAggregate.php',
     'src/Percentage.php',
+    'src/NumericComparator.php',
 }
 
 

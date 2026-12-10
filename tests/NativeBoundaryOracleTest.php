@@ -2,27 +2,16 @@
 
 declare(strict_types=1);
 
-use Componenta\Number\Number;
-use Componenta\Number\NumericComparator;
 use Componenta\Number\Percentage;
 
-function nativeBoundaryOracle(): array
-{
-    return json_decode(
-        file_get_contents(__DIR__.'/Fixtures/native-boundary-oracle.json'),
-        true,
-        flags: JSON_THROW_ON_ERROR,
-    )[PHP_INT_SIZE * 8];
-}
+use function Componenta\Number\Tests\Support\nativeBoundaryOracle;
+use function Componenta\Number\Tests\Support\nativeComparisonCases;
+
+require_once __DIR__.'/Support/NativeComparisonOracle.php';
 
 it('orders adjacent native integer and binary64 values using independent exact rational expectations', function (): void {
-    foreach (nativeBoundaryOracle()['comparison'] as [$integer, $bits, $expected]) {
-        $integer = (int) $integer;
-        $floating = unpack('Evalue', hex2bin($bits))['value'];
-        expect(NumericComparator::compareNative($integer, $floating))->toBe($expected)
-            ->and(NumericComparator::compareNative($floating, $integer))->toBe(-$expected)
-            ->and((new Number($integer))->equals($floating))->toBe($expected === 0)
-            ->and((new Number($floating))->compareTo($integer))->toBe(-$expected);
+    foreach (nativeComparisonCases() as [$actual, $expected, $label]) {
+        expect($actual)->toBe($expected, $label);
     }
 });
 

@@ -1,4 +1,5 @@
 import hashlib
+from itertools import product
 from pathlib import Path
 import tempfile
 import unittest
@@ -14,12 +15,14 @@ def make_manifest(root, entries, plugin_version='4.0.1'):
                 compile_failures=[], worker_failures=[])
 
 
-class PercentageReplayTest(unittest.TestCase):
-    def test_manifest_retains_percentage_mutations_for_native_width_replay(self):
-        for status in ('untested', 'uncovered', 'timeout'):
-            with self.subTest(status=status), tempfile.TemporaryDirectory() as temp:
+class PublicNumericReplayTest(unittest.TestCase):
+    def test_manifest_retains_public_numeric_mutations_for_native_width_replay(self):
+        for path, status in product(
+            ('src/Percentage.php', 'src/NumericComparator.php'),
+            ('untested', 'uncovered', 'timeout'),
+        ):
+            with self.subTest(path=path, status=status), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
-                path = 'src/Percentage.php'
                 target = root / path
                 target.parent.mkdir(parents=True)
                 target.write_text('<?php\n$x = 1;\n')

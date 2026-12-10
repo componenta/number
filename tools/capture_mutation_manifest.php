@@ -117,6 +117,7 @@ register_shutdown_function(static function () use ($destination): void {
                 'src/Internal/PowerInterval.php',
                 'src/NumericAggregate.php',
                 'src/Percentage.php',
+                'src/NumericComparator.php',
             ], true)) {
                 $entry['source'] = $source;
             }
