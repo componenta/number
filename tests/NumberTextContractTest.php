@@ -93,3 +93,40 @@ it('preserves a previous JSON error when converting a number to text', function 
         ini_set('serialize_precision', (string) $previous);
     }
 });
+
+it('preserves canonical numeric text when ini_get is unavailable', function (): void {
+    // Independent exact decimal expectations for these represented inputs.
+    $vectors = [
+        ['3ff4000000000000', '1.25'],
+        ['3ff0000000000001', '1.0000000000000002'],
+        ['8000000000000000', '-0.0'],
+    ];
+    // Verify the same public contract in the normal test process.
+    foreach ($vectors as [$bits, $decimal]) {
+        $value = unpack('Evalue', hex2bin($bits))['value'];
+        expect(decimalLexeme((string) new Number($value)))->toBe(decimalLexeme($decimal));
+    }
+
+    $process = new \Symfony\Component\Process\Process(
+        [PHP_BINARY, '-d', 'disable_functions=ini_get', '-d', 'serialize_precision=3',
+            '-d', 'opcache.enable_cli=0', '-d', 'display_errors=stderr',
+            __DIR__.'/Support/restricted_numeric_text.php'],
+        dirname(__DIR__),
+        input: json_encode(array_column($vectors, 0), JSON_THROW_ON_ERROR),
+        timeout: 15,
+    );
+    $process->run();
+    expect($process->getExitCode())->toBe(0, $process->getErrorOutput())
+        ->and($process->getErrorOutput())->toBe('');
+
+    $texts = json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+    expect(is_array($texts) && array_is_list($texts))->toBeTrue()
+        ->and($texts)->toHaveCount(count($vectors));
+    foreach ($vectors as $index => [$bits, $decimal]) {
+        $text = $texts[$index];
+        expect($text)->toBeString()
+            ->and(decimalLexeme($text))->toBe(decimalLexeme($decimal))
+            ->and(strpbrk($text, '.eE') !== false)->toBeTrue()
+            ->and(floatResultBits((float) $text))->toBe($bits);
+    }
+});
