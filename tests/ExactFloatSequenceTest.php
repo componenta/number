@@ -62,3 +62,24 @@ it('remains lazy and raises the domain exception at the first nonadvancing round
     $ascending->next();
     expect($ascending->current())->toBe(0.1);
 });
+
+it('preserves exact binary grids across zero and the last representable grid point', function (): void {
+    $bits = floatResultBits(...);
+    expect(array_map($bits, iterator_to_array(S::floats(-0.25, 0.25, 0.125))))->toBe([
+        'bfd0000000000000', 'bfc0000000000000', '0000000000000000',
+        '3fc0000000000000', '3fd0000000000000',
+    ])->and(array_map($bits, iterator_to_array(S::floats(0.25, -0.25, -0.125))))->toBe([
+        '3fd0000000000000', '3fc0000000000000', '0000000000000000',
+        'bfc0000000000000', 'bfd0000000000000',
+    ])->and(array_map($bits, iterator_to_array(S::floats(9007199254740990.0, 9007199254740992.0, 1.0))))->toBe([
+        '433ffffffffffffe', '433fffffffffffff', '4340000000000000',
+    ]);
+
+    $unsafe = S::floats(9007199254740990.0, 9007199254740996.0, 1.0)->getIterator();
+    expect($unsafe->current())->toBe(9007199254740990.0);
+    $unsafe->next();
+    expect($unsafe->current())->toBe(9007199254740991.0);
+    $unsafe->next();
+    expect($unsafe->current())->toBe(9007199254740992.0)
+        ->and(fn () => $unsafe->next())->toThrow(NumberDomainException::class);
+});

@@ -27,7 +27,7 @@ final class Binary64Arithmetic
 
     /**
      * Round each term of start + i*step from an exact dyadic accumulator.
-     * The previous rounded term is never fed back into the progression.
+     * Only a proven exactly representable grid may use the previous term.
      * Only finite, validated, direction-compatible operands reach here.
      * @return \Generator<int, int|float>
      * @throws NumberDomainException
@@ -39,7 +39,19 @@ final class Binary64Arithmetic
         $value = $start;
         $ascending = $step > 0;
         $preferInteger = is_int($start) && is_int($step);
-        $order = NumericComparator::compareNative($value, $end);
+        $homogeneousFloat = is_float($start) && is_float($end) && is_float($step);
+        $exactGrid = false;
+        if ($homogeneousFloat) {
+            // Every exact term is an integer multiple of 2^grid. All such
+            // multiples with magnitude <= 2^(grid+53) fit binary64 exactly.
+            // If both endpoints lie in this interval, every accepted term
+            // is exact. The first step outside it is rounded just once and
+            // cannot be fed back into a continuing in-range progression.
+            $grid = $state[0] === 0 ? $increment[2] : min($state[2], $increment[2]);
+            $bound = $grid >= 971 ? PHP_FLOAT_MAX : 2.0 ** ($grid + 53);
+            $exactGrid = max(abs($start), abs($end)) <= $bound;
+        }
+        $order = $homogeneousFloat ? $value <=> $end : NumericComparator::compareNative($value, $end);
 
         while ($ascending ? $order <= 0 : $order >= 0) {
             yield $value;
@@ -47,18 +59,23 @@ final class Binary64Arithmetic
                 return;
             }
 
-            // The exact state retains low bits below the output ULP.
-            $state = DyadicArithmetic::sum([$state, $increment]);
-            $next = self::sequenceValue($state, $preferInteger);
+            if ($exactGrid) {
+                // Both operands and every in-range result are exact here.
+                $next = $value + $step;
+            } else {
+                // The exact state retains low bits below the output ULP.
+                $state = DyadicArithmetic::sum([$state, $increment]);
+                $next = self::sequenceValue($state, $preferInteger);
+            }
             if (!is_finite($next)) {
                 return;
             }
-            $advance = NumericComparator::compareNative($next, $value);
+            $advance = $homogeneousFloat ? $next <=> $value : NumericComparator::compareNative($next, $value);
             if ($ascending ? $advance <= 0 : $advance >= 0) {
                 throw new NumberDomainException('Float step no longer advances the sequence.');
             }
             $value = $next;
-            $order = NumericComparator::compareNative($value, $end);
+            $order = $homogeneousFloat ? $value <=> $end : NumericComparator::compareNative($value, $end);
         }
     }
 
