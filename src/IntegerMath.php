@@ -21,7 +21,13 @@ final class IntegerMath
      */
     public static function add(int $a, int $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
     {
-        return self::finishBinary($a + $b, $a, $b, $mode, 'add');
+        // PHP returns float when an integer operator overflows.
+        /** @var int|float $result */
+        $result = $a + $b;
+        if (is_int($result)) {
+            return $result;
+        }
+        return self::finishOverflow($a, $b, $mode, 'add');
     }
 
     /**
@@ -30,7 +36,13 @@ final class IntegerMath
      */
     public static function subtract(int $a, int $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
     {
-        return self::finishBinary($a - $b, $a, $b, $mode, 'subtract');
+        // PHP returns float when an integer operator overflows.
+        /** @var int|float $result */
+        $result = $a - $b;
+        if (is_int($result)) {
+            return $result;
+        }
+        return self::finishOverflow($a, $b, $mode, 'subtract');
     }
 
     /**
@@ -39,7 +51,13 @@ final class IntegerMath
      */
     public static function multiply(int $a, int $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
     {
-        return self::finishBinary($a * $b, $a, $b, $mode, 'multiply');
+        // PHP returns float when an integer operator overflows.
+        /** @var int|float $result */
+        $result = $a * $b;
+        if (is_int($result)) {
+            return $result;
+        }
+        return self::finishOverflow($a, $b, $mode, 'multiply');
     }
 
     /** @throws NumberOverflowException */
@@ -215,17 +233,13 @@ final class IntegerMath
     }
 
     /**
-     * PHP promotes overflowing integer operators to float. This typed boundary
-     * accepts that actual runtime result, not a necessarily exact approximation.
+     * Resolve only an overflowing integer operator. The original operands
+     * must be retained for exact rounding, not the native float probe.
      * @param 'add'|'subtract'|'multiply' $operation
-     * @return ($mode is NativeResultMode::Checked ? int : int|float)
      * @throws NumberOverflowException
      */
-    private static function finishBinary(int|float $result, int $a, int $b, NativeResultMode $mode, string $operation): int|float
+    private static function finishOverflow(int $a, int $b, NativeResultMode $mode, string $operation): float
     {
-        if (is_int($result)) {
-            return $result;
-        }
         if ($mode === NativeResultMode::Checked) {
             throw new NumberOverflowException('Integer result exceeds native range.');
         }

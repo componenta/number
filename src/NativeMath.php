@@ -102,9 +102,9 @@ final class NativeMath
             throw new NumberDivisionByZeroException('Division by zero.');
         }
         if ($mode === NativeResultMode::PreferInteger && (is_int($a) || is_int($b) || is_int($divisor))) {
-            $a = NumberParser::tryParseInt($a) ?? $a;
-            $b = NumberParser::tryParseInt($b) ?? $b;
-            $divisor = NumberParser::tryParseInt($divisor) ?? $divisor;
+            $a = is_int($a) ? $a : NumberParser::tryParseInt($a) ?? $a;
+            $b = is_int($b) ? $b : NumberParser::tryParseInt($b) ?? $b;
+            $divisor = is_int($divisor) ? $divisor : NumberParser::tryParseInt($divisor) ?? $divisor;
         }
         $integral = is_int($a) && is_int($b) && is_int($divisor);
         if ($integral) {
@@ -150,7 +150,10 @@ final class NativeMath
     /** @return array{int|float, int|float} */
     private static function normalizePair(int|float $a, int|float $b): array
     {
-        return [NumberParser::tryParseInt($a) ?? $a, NumberParser::tryParseInt($b) ?? $b];
+        // Only mixed pairs reach this path; the existing int needs no parsing.
+        return is_int($a)
+            ? [$a, NumberParser::tryParseInt($b) ?? $b]
+            : [NumberParser::tryParseInt($a) ?? $a, $b];
     }
 
     private static function needsExactArithmetic(int|float $a, int|float $b): bool

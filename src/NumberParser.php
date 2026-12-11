@@ -51,7 +51,7 @@ final class NumberParser
      */
     public static function parseInt(mixed $value): int
     {
-        return self::readInteger($value, true);
+        return is_int($value) ? $value : self::readInteger($value, true);
     }
 
     /**
@@ -60,9 +60,6 @@ final class NumberParser
      */
     private static function readInteger(mixed $value, bool $checked): ?int
     {
-        if (is_int($value)) {
-            return $value;
-        }
         if (is_float($value)) {
             if (!is_finite($value) || floor($value) !== $value) {
                 return $checked ? throw new InvalidNumberException('Expected a finite integral value.') : null;
@@ -138,7 +135,7 @@ final class NumberParser
 
     public static function tryParseInt(mixed $value): ?int
     {
-        return self::readInteger($value, false);
+        return is_int($value) ? $value : self::readInteger($value, false);
     }
 
     /** Explicit approximate conversion to binary64; rejects overflow and nonzero underflow to zero.
