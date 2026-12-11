@@ -170,19 +170,19 @@ final class NumberParser
             return self::parseFloat($value, $allowUnderflow);
         }
 
-        self::validateScaleFactor($factor);
-
         // For a plain fractional lexeme, multiplying by an exact decimal
         // power of ten is equivalent to appending its decimal exponent.
-        // Narrow only once, through the existing floating parser. Integer
-        // lexemes and existing exponents retain the general exact path.
+        // The factor predicate also validates the complete factor grammar.
+        // Integer lexemes and existing exponents retain the general path.
         if (!$integerLexeme && strlen($value) <= self::LONG_FLOAT_INPUT_LENGTH
-            && $factor[0] === '1' && strspn($factor, '0', 1) === strlen($factor) - 1
+            && $factor !== '' && $factor[0] === '1' && strspn($factor, '0', 1) === strlen($factor) - 1
             && strpbrk($value, 'eE') === false) {
             $scaled = trim($value, " \t\n\r\v\f") . 'e' . (strlen($factor) - 1);
 
             return self::parseFloat($scaled, $allowUnderflow);
         }
+
+        self::validateScaleFactor($factor);
 
         // A positive exact power of two simply shifts the binary exponent.
         // For short literals rounded strictly above the smallest normal
@@ -290,18 +290,28 @@ final class NumberParser
      */
     public static function parseFloat(mixed $value, bool $allowUnderflow = false): float
     {
-        if (is_string($value) && strlen($value) > self::LONG_FLOAT_INPUT_LENGTH) {
-            return self::parseLongFloat($value, $allowUnderflow);
+        if (is_string($value)) {
+            if (strlen($value) > self::LONG_FLOAT_INPUT_LENGTH) {
+                return self::parseLongFloat($value, $allowUnderflow);
+            }
+            if (!is_numeric($value)) {
+                throw new InvalidNumberException('Expected a finite decimal number.');
+            }
+            $result = (float) $value;
+            if (is_finite($result) && ($allowUnderflow || $result != 0.0)) {
+                return $result;
+            }
+            return self::finishDecimalFloat(
+                $result,
+                !$allowUnderflow && $result == 0.0 && NumericComparator::compare($value, 0) !== 0,
+            );
         }
 
         if (!NumericComparator::isNumeric($value)) {
             throw new InvalidNumberException('Expected a finite decimal number.');
         }
-        $result = (float) $value;
-        return self::finishDecimalFloat(
-            $result,
-            !$allowUnderflow && $result == 0.0 && is_string($value) && NumericComparator::compare($value, 0) !== 0,
-        );
+        // The remaining accepted types are finite native numbers.
+        return (float) $value;
     }
 
     /**
