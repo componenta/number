@@ -190,7 +190,10 @@ final class NativeMath
 
     private static function needsExactArithmetic(int|float $a, int|float $b): bool
     {
-        if (!Binary64Arithmetic::losesIntegerPrecision($a) && !Binary64Arithmetic::losesIntegerPrecision($b)) {
+        // Every integer in [-2^53, 2^53] is exactly representable; on
+        // 32-bit this covers every integer. Probe only larger native ints.
+        if (!(is_int($a) && ($a < -9_007_199_254_740_992 || $a > 9_007_199_254_740_992) && Binary64Arithmetic::losesIntegerPrecision($a))
+            && !(is_int($b) && ($b < -9_007_199_254_740_992 || $b > 9_007_199_254_740_992) && Binary64Arithmetic::losesIntegerPrecision($b))) {
             return false;
         }
         if (is_float($a)) {

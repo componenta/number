@@ -224,6 +224,13 @@ final class UnsignedDecimal
      */
     public static function multiply(string $left, string $right): string
     {
+        // The product has at most the sum of the coefficient lengths.
+        // 18 decimal digits on 64-bit, or 9 on 32-bit, always fit int.
+        // This is a conservative proof, not a floating overflow probe.
+        if (strlen($left) + strlen($right) <= (PHP_INT_SIZE === 8 ? 18 : 9)) {
+            return (string) ((int) $left * (int) $right);
+        }
+
         [$base, $digitsPerLimb] = self::LIMB_FORMAT;
         $a = self::decimalToLimbs($left, $digitsPerLimb);
         $b = self::decimalToLimbs($right, $digitsPerLimb);

@@ -87,7 +87,19 @@ final class NumberParser
         if ($normalized === null) {
             return $checked ? throw new InvalidNumberException('Expected an integral decimal value.') : null;
         }
-        [$sign, $digits, , [$scaleSign, $scaleMagnitude]] = $normalized;
+        [$sign, $digits, , $scale] = $normalized;
+        return self::integerFromParts($sign, $digits, $scale, $checked);
+    }
+
+    /**
+     * @param -1|0|1 $sign
+     * @param array{-1|0|1, string} $scale
+     * @return ($checked is true ? int : int|null)
+     * @throws InvalidNumberException|NumberOverflowException
+     */
+    private static function integerFromParts(int $sign, string $digits, array $scale, bool $checked): ?int
+    {
+        [$scaleSign, $scaleMagnitude] = $scale;
         if ($sign === 0) {
             return 0;
         }
@@ -147,15 +159,37 @@ final class NumberParser
      */
     public static function scaleDecimal(string $value, string $factor, bool $allowUnderflow = false): int|float
     {
-        $scaled = self::scaledDecimalLiteral($value, $factor);
-        if (strpbrk($value, '.eE') === false) {
-            $integer = self::tryParseInt($scaled);
+        $integerLexeme = strpbrk($value, '.eE') === false;
+        if ($factor === '1') {
+            if ($integerLexeme) {
+                $integer = self::tryParseInt($value);
+                if ($integer !== null) {
+                    return $integer;
+                }
+            }
+            return self::parseFloat($value, $allowUnderflow);
+        }
+
+        [$sign, $digits, $scale] = self::scaledDecimalParts($value, $factor);
+        if ($integerLexeme) {
+            $integer = self::integerFromParts($sign, $digits, $scale, false);
             if ($integer !== null) {
                 return $integer;
             }
         }
+        if ($sign === 0) {
+            $negative = str_starts_with(ltrim($value, " \t\n\r\v\f"), '-');
+            return $negative ? -0.0 : 0.0;
+        }
 
-        return self::parseFloat($scaled, $allowUnderflow);
+        [$scaleSign, $scaleMagnitude] = $scale;
+        $scaled = ($sign < 0 ? '-' : '') . $digits . 'e' . ($scaleSign < 0 ? '-' : '') . $scaleMagnitude;
+        if (strlen($scaled) > self::LONG_FLOAT_INPUT_LENGTH) {
+            return self::parseLongFloat($scaled, $allowUnderflow);
+        }
+        // The coefficient and exponent were validated and constructed above.
+        // No second lexical validation or normalization is needed.
+        return self::finishDecimalFloat((float) $scaled, !$allowUnderflow);
     }
 
     /**
@@ -165,34 +199,44 @@ final class NumberParser
      */
     public static function scaleDecimalToInt(string $value, string $factor): int
     {
-        return self::parseInt(self::scaledDecimalLiteral($value, $factor));
+        if ($factor === '1') {
+            return self::parseInt($value);
+        }
+        [$sign, $digits, $scale] = self::scaledDecimalParts($value, $factor);
+        return self::integerFromParts($sign, $digits, $scale, true);
     }
 
-    /** Apply an exact positive integer factor without narrowing the exponent. */
-    private static function scaledDecimalLiteral(string $value, string $factor): string
+    /**
+     * Apply an exact positive integer factor without narrowing the exponent.
+     * @return array{-1|0|1, string, array{-1|0|1, string}}
+     */
+    private static function scaledDecimalParts(string $value, string $factor): array
     {
         if ($factor === '' || $factor[0] === '0' || strspn($factor, '0123456789') !== strlen($factor)) {
             throw new InvalidNumberException('Expected a positive decimal integer scale factor.');
         }
-        // The receiving parser already validates and converts the unscaled
-        // literal. Avoid materializing a redundant coefficient for unit scale.
-        if ($factor === '1') {
-            return $value;
-        }
-
         $normalized = NumericValueComparator::normalize($value);
         if ($normalized === null) {
             throw new InvalidNumberException('Expected a finite decimal number.');
         }
-        [$sign, $digits, , [$scaleSign, $scaleMagnitude]] = $normalized;
-        if ($sign === 0) {
-            return str_starts_with(ltrim($value, " \t\n\r\v\f"), '-') ? '-0.0' : '0.0';
+        [$sign, $digits, , $scale] = $normalized;
+        if ($sign !== 0) {
+            $digits = UnsignedDecimal::multiply($digits, $factor);
         }
 
-        // Retain the decimal exponent as text; do not narrow it or expand
-        // arbitrary powers of ten into a buffer.
-        $product = UnsignedDecimal::multiply($digits, $factor);
-        return ($sign < 0 ? '-' : '') . $product . 'e' . ($scaleSign < 0 ? '-' : '') . $scaleMagnitude;
+        return [$sign, $digits, $scale];
+    }
+
+    /** Reject overflow and, for a known nonzero decimal, disallowed underflow. */
+    private static function finishDecimalFloat(float $result, bool $rejectZero): float
+    {
+        if (!is_finite($result)) {
+            throw new NumberOverflowException('Value exceeds the finite float range.');
+        }
+        if ($rejectZero && $result == 0.0) {
+            throw new NumberOverflowException('Nonzero decimal underflows to zero.');
+        }
+        return $result;
     }
 
     /** Explicit approximate conversion to binary64; rejects overflow and, by default, nonzero underflow to zero.
@@ -208,13 +252,10 @@ final class NumberParser
             throw new InvalidNumberException('Expected a finite decimal number.');
         }
         $result = (float) $value;
-        if (!is_finite($result)) {
-            throw new NumberOverflowException('Value exceeds the finite float range.');
-        }
-        if (!$allowUnderflow && $result == 0.0 && is_string($value) && NumericComparator::compare($value, 0) !== 0) {
-            throw new NumberOverflowException('Nonzero decimal underflows to zero.');
-        }
-        return $result;
+        return self::finishDecimalFloat(
+            $result,
+            !$allowUnderflow && $result == 0.0 && is_string($value) && NumericComparator::compare($value, 0) !== 0,
+        );
     }
 
     /**
