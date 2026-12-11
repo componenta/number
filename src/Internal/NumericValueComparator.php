@@ -206,7 +206,20 @@ final class NumericValueComparator
             return [0, '0', [0, '0'], [0, '0']];
         }
 
-        $exponent = self::parseSignedInteger($matches[4] ?? null);
+        if ($matches[4] === null) {
+            // With no explicit exponent, both values are differences of
+            // native string lengths, so arbitrary decimal arithmetic is
+            // unnecessary. The normalized representation is unchanged.
+            $places = strlen($fraction);
+            $decimalOrder = strlen($digits) - $places;
+            return [
+                $sign, $digits,
+                [$decimalOrder <=> 0, (string) abs($decimalOrder)],
+                [$places === 0 ? 0 : -1, (string) $places],
+            ];
+        }
+
+        $exponent = self::parseSignedInteger($matches[4]);
         $scale = self::addSmallInteger($exponent, -strlen($fraction));
         $order = self::addSmallInteger($scale, strlen($digits));
 

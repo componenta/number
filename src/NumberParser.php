@@ -170,6 +170,24 @@ final class NumberParser
             return self::parseFloat($value, $allowUnderflow);
         }
 
+        self::validateScaleFactor($factor);
+
+        // A positive exact power of two simply shifts the binary exponent.
+        // For short literals rounded strictly above the smallest normal
+        // magnitude, that shift commutes with nearest-even rounding.
+        // At the normal/subnormal boundary there are additional rounding
+        // points after scaling, so retain the exact decimal fallback there.
+        if (!$integerLexeme && strlen($value) <= self::LONG_FLOAT_INPUT_LENGTH
+            && strlen($factor) <= (PHP_INT_SIZE === 8 ? 18 : 9)) {
+            $nativeFactor = (int) $factor;
+            if (($nativeFactor & ($nativeFactor - 1)) === 0) {
+                $source = self::parseFloat($value, allowUnderflow: true);
+                if (abs($source) > PHP_FLOAT_MIN) {
+                    return self::finishDecimalFloat($source * $nativeFactor, false);
+                }
+            }
+        }
+
         [$sign, $digits, $scale] = self::scaledDecimalParts($value, $factor);
         if ($integerLexeme) {
             $integer = self::integerFromParts($sign, $digits, $scale, false);
@@ -202,6 +220,7 @@ final class NumberParser
         if ($factor === '1') {
             return self::parseInt($value);
         }
+        self::validateScaleFactor($factor);
         [$sign, $digits, $scale] = self::scaledDecimalParts($value, $factor);
         return self::integerFromParts($sign, $digits, $scale, true);
     }
@@ -212,9 +231,6 @@ final class NumberParser
      */
     private static function scaledDecimalParts(string $value, string $factor): array
     {
-        if ($factor === '' || $factor[0] === '0' || strspn($factor, '0123456789') !== strlen($factor)) {
-            throw new InvalidNumberException('Expected a positive decimal integer scale factor.');
-        }
         $normalized = NumericValueComparator::normalize($value);
         if ($normalized === null) {
             throw new InvalidNumberException('Expected a finite decimal number.');
@@ -225,6 +241,14 @@ final class NumberParser
         }
 
         return [$sign, $digits, $scale];
+    }
+
+    /** @throws InvalidNumberException */
+    private static function validateScaleFactor(string $factor): void
+    {
+        if ($factor === '' || $factor[0] === '0' || strspn($factor, '0123456789') !== strlen($factor)) {
+            throw new InvalidNumberException('Expected a positive decimal integer scale factor.');
+        }
     }
 
     /** Reject overflow and, for a known nonzero decimal, disallowed underflow. */
