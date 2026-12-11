@@ -41,11 +41,14 @@ final class NativeMath
 
     public static function multiply(int|float $a, int|float $b, ?NativeResultMode $mode = null): int|float
     {
-        if ($mode === NativeResultMode::PreferInteger && is_int($a) !== is_int($b)) {
-            [$a, $b] = self::normalizePair($a, $b);
-        }
         if (is_int($a) && is_int($b)) {
             return IntegerMath::multiply($a, $b, $mode);
+        }
+        if ($mode === NativeResultMode::PreferInteger && is_int($a) !== is_int($b)) {
+            [$a, $b] = self::normalizePair($a, $b);
+            if (is_int($a) && is_int($b)) {
+                return IntegerMath::multiply($a, $b, $mode);
+            }
         }
         return self::needsExactArithmetic($a, $b)
             ? FloatMath::finiteResult(Binary64Arithmetic::multiplyNative($a, $b))
@@ -59,7 +62,7 @@ final class NativeMath
             if (is_int($a) !== is_int($b)) {
                 [$a, $b] = self::normalizePair($a, $b);
             }
-            if (is_int($a) && is_int($b) && IntegerMath::remainder($a, $b) === 0) {
+            if (is_int($a) && is_int($b) && ($b === 0 || $a % $b === 0)) {
                 return IntegerMath::divide($a, $b, $mode);
             }
         }

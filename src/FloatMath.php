@@ -53,18 +53,24 @@ final class FloatMath
     /** @throws InvalidNumberException|NumberOverflowException */
     public static function multiply(float $a, float $b): float
     {
-        return self::finiteResult(self::requireFinite($a) * self::requireFinite($b));
+        if (!is_finite($a) || !is_finite($b)) {
+            throw new InvalidNumberException('Expected a finite float.');
+        }
+        $result = $a * $b;
+        return is_finite($result) ? $result : self::finiteResult($result);
     }
 
     /** @throws InvalidNumberException|NumberDivisionByZeroException|NumberOverflowException */
     public static function divide(float $a, float $b): float
     {
-        self::requireFinite($a);
-        self::requireFinite($b);
+        if (!is_finite($a) || !is_finite($b)) {
+            throw new InvalidNumberException('Expected a finite float.');
+        }
         if ($b == 0.0) {
             throw new NumberDivisionByZeroException('Division by zero.');
         }
-        return self::finiteResult($a / $b);
+        $result = $a / $b;
+        return is_finite($result) ? $result : self::finiteResult($result);
     }
 
     /** @throws InvalidNumberException|NumberDivisionByZeroException */
