@@ -239,6 +239,27 @@ class MutationReportTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'No generated mutations'):
                 validate_manifest(root, result, manifest, [a, empty], [])
 
+    def test_manifest_accepts_only_the_reviewed_case_only_enum_without_generated_mutations(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'src').mkdir()
+            path = 'src/A.php'
+            enum = 'src/NativeResultMode.php'
+            (root / path).write_text('<?php\nreturn 1;\n')
+            reviewed = (Path(__file__).resolve().parents[1] / enum).read_bytes()
+            (root / enum).write_bytes(reviewed)
+            entry = dict(ordinal=0, id='0000000000000001', path=path, line=2, end_line=2,
+                         mutator='IncrementInteger', status='tested', seconds=0.1,
+                         timeout_diff=None, source=None, source_sha256='a' * 64)
+            result = dict(generated=1, files=1, tested=1, untested=0, uncovered=0, timeout=0, pending=0)
+            manifest = make_manifest(root, [entry])
+            self.assertEqual(validate_manifest(root, result, manifest, [path, enum], []), {entry['id']})
+            # A source change must not silently inherit the zero-generation
+            # allowance, even when it is still named NativeResultMode.php.
+            (root / enum).write_bytes(reviewed.rstrip()[:-1] + b'    public function value(): int { return 1; }\n}\n')
+            with self.assertRaisesRegex(ValueError, 'No generated mutations'):
+                validate_manifest(root, result, manifest, [path, enum], [])
+
     def test_native_replay_requires_complete_passes_and_real_mismatch_positions(self):
         validate_replay_count(dict(status='passed', checks=10), 10)
         validate_replay_count(dict(status='mismatch', checks=1), 10)
