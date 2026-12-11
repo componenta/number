@@ -170,14 +170,17 @@ final class NumberParser
             return self::parseFloat($value, $allowUnderflow);
         }
 
+        $shortFloat = !$integerLexeme && strlen($value) <= self::LONG_FLOAT_INPUT_LENGTH;
+        $factorLength = strlen($factor);
+
         // For a plain fractional lexeme, multiplying by an exact decimal
         // power of ten is equivalent to appending its decimal exponent.
         // The factor predicate also validates the complete factor grammar.
         // Integer lexemes and existing exponents retain the general path.
-        if (!$integerLexeme && strlen($value) <= self::LONG_FLOAT_INPUT_LENGTH
-            && $factor !== '' && $factor[0] === '1' && strspn($factor, '0', 1) === strlen($factor) - 1
+        if ($shortFloat && $factorLength > 0 && $factor[$factorLength - 1] === '0'
+            && $factor[0] === '1' && strspn($factor, '0', 1) === $factorLength - 1
             && strpbrk($value, 'eE') === false) {
-            $scaled = trim($value, " \t\n\r\v\f") . 'e' . (strlen($factor) - 1);
+            $scaled = trim($value, " \t\n\r\v\f") . 'e' . ($factorLength - 1);
 
             return self::parseFloat($scaled, $allowUnderflow);
         }
@@ -189,8 +192,7 @@ final class NumberParser
         // magnitude, that shift commutes with nearest-even rounding.
         // At the normal/subnormal boundary there are additional rounding
         // points after scaling, so retain the exact decimal fallback there.
-        if (!$integerLexeme && strlen($value) <= self::LONG_FLOAT_INPUT_LENGTH
-            && strlen($factor) <= (PHP_INT_SIZE === 8 ? 18 : 9)) {
+        if ($shortFloat && $factorLength <= (PHP_INT_SIZE === 8 ? 18 : 9)) {
             $nativeFactor = (int) $factor;
             if (($nativeFactor & ($nativeFactor - 1)) === 0) {
                 // The input is a bounded string and is_numeric is the
