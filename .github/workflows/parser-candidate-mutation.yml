@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [NumberParser, NativeMath, NumericAggregate]
+        target: [NumberParser, NativeMath, NumericAggregate, IntegerMath]
     env:
       MUTATION_TARGET: ${{ matrix.target }}
     if: github.ref == 'refs/heads/refactor/unify-byte-number-parser'
@@ -39,7 +39,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           php -r 'if (PHP_INT_SIZE !== 8) { throw new RuntimeException("Expected 64-bit PHP"); }'
           python3 -m unittest discover -s tools -p 'test_*.py'
-          vendor/bin/pest tests/ParserTest.php tests/LongDecimalParsingTest.php tests/NativeMathContractTest.php tests/AggregateNativeOracleTest.php tests/NumericAggregateTest.php
+          vendor/bin/pest tests/ParserTest.php tests/LongDecimalParsingTest.php tests/NativeMathContractTest.php tests/AggregateNativeOracleTest.php tests/NumericAggregateTest.php tests/IntegerPromotionOracleTest.php
           python3 tools/verify_parser_mutations.py
           timeout 15s php tools/verify_arithmetic_completion.php --verify-guard
       - name: Execute the complete mutation set for the selected public contract
@@ -86,7 +86,7 @@ jobs:
           if-no-files-found: warn
 
   aggregate-oracle:
-    name: Aggregate oracle (${{ matrix.php }}, ${{ matrix.width }}-bit)
+    name: Native contract oracle (${{ matrix.php }}, ${{ matrix.width }}-bit)
     if: github.ref == 'refs/heads/refactor/unify-byte-number-parser'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -135,3 +135,8 @@ jobs:
           php tools/verify_aggregate.php
           python3 tools/verify_aggregate_oracle.py --samples 250 --long-samples 10 --boundary-samples 25
           python3 tools/verify_aggregate_mutations.py
+          if [[ "$EXPECTED_WIDTH" == 64 ]]; then
+            php tools/verify_native_mutation.php --width=8 src/IntegerMath.php
+          else
+            php tools/verify_native_mutation.php src/IntegerMath.php
+          fi
