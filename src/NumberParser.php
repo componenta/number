@@ -138,13 +138,49 @@ final class NumberParser
         return is_int($value) ? $value : self::readInteger($value, false);
     }
 
-    /** Explicit approximate conversion to binary64; rejects overflow and nonzero underflow to zero.
+    /**
+     * Scale a decimal literal by an exact positive decimal integer before
+     * narrowing to a native value. Integral lexemes retain native integers
+     * whenever representable; decimal/exponent lexemes retain float.
+     * The factor must be a nonzero unsigned decimal integer, not a float.
      * @throws InvalidNumberException|NumberOverflowException
      */
-    public static function parseFloat(mixed $value): float
+    public static function scaleDecimal(string $value, string $factor, bool $allowUnderflow = false): int|float
+    {
+        if ($factor === '' || $factor[0] === '0' || strspn($factor, '0123456789') !== strlen($factor)) {
+            throw new InvalidNumberException('Expected a positive decimal integer scale factor.');
+        }
+        $normalized = NumericValueComparator::normalize($value);
+        if ($normalized === null) {
+            throw new InvalidNumberException('Expected a finite decimal number.');
+        }
+        [$sign, $digits, , [$scaleSign, $scaleMagnitude]] = $normalized;
+        $integerLexeme = strpbrk($value, '.eE') === false;
+        if ($sign === 0) {
+            return $integerLexeme ? 0 : (str_starts_with(ltrim($value, " \t\n\r\v\f"), '-') ? -0.0 : 0.0);
+        }
+
+        // Retain the decimal exponent as text; do not narrow it or expand
+        // arbitrary powers of ten into a buffer.
+        $product = UnsignedDecimal::multiply($digits, $factor);
+        $scaled = ($sign < 0 ? '-' : '') . $product . 'e' . ($scaleSign < 0 ? '-' : '') . $scaleMagnitude;
+        if ($integerLexeme) {
+            $integer = self::tryParseInt($scaled);
+            if ($integer !== null) {
+                return $integer;
+            }
+        }
+
+        return self::parseFloat($scaled, $allowUnderflow);
+    }
+
+    /** Explicit approximate conversion to binary64; rejects overflow and, by default, nonzero underflow to zero.
+     * @throws InvalidNumberException|NumberOverflowException
+     */
+    public static function parseFloat(mixed $value, bool $allowUnderflow = false): float
     {
         if (is_string($value) && strlen($value) > self::LONG_FLOAT_INPUT_LENGTH) {
-            return self::parseLongFloat($value);
+            return self::parseLongFloat($value, $allowUnderflow);
         }
 
         if (!NumericComparator::isNumeric($value)) {
@@ -154,7 +190,7 @@ final class NumberParser
         if (!is_finite($result)) {
             throw new NumberOverflowException('Value exceeds the finite float range.');
         }
-        if ($result == 0.0 && is_string($value) && NumericComparator::compare($value, 0) !== 0) {
+        if (!$allowUnderflow && $result == 0.0 && is_string($value) && NumericComparator::compare($value, 0) !== 0) {
             throw new NumberOverflowException('Nonzero decimal underflows to zero.');
         }
         return $result;
@@ -166,7 +202,7 @@ final class NumberParser
      *
      * @throws InvalidNumberException|NumberOverflowException
      */
-    private static function parseLongFloat(string $value): float
+    private static function parseLongFloat(string $value, bool $allowUnderflow): float
     {
         $normalized = NumericValueComparator::normalize($value);
         if ($normalized === null) {
@@ -185,6 +221,9 @@ final class NumberParser
             throw new NumberOverflowException('Value exceeds the finite float range.');
         }
         if ($orderSign < 0 && UnsignedDecimal::compare($orderMagnitude, '323') > 0) {
+            if ($allowUnderflow) {
+                return $sign < 0 ? -0.0 : 0.0;
+            }
             throw new NumberOverflowException('Nonzero decimal underflows to zero.');
         }
         $order = $orderSign * (int) $orderMagnitude;
@@ -206,7 +245,7 @@ final class NumberParser
         if (!is_finite($result)) {
             throw new NumberOverflowException('Value exceeds the finite float range.');
         }
-        if ($result == 0.0) {
+        if (!$allowUnderflow && $result == 0.0) {
             throw new NumberOverflowException('Nonzero decimal underflows to zero.');
         }
         return $result;
