@@ -62,8 +62,20 @@ final class NativeMath
             if (is_int($a) !== is_int($b)) {
                 [$a, $b] = self::normalizePair($a, $b);
             }
-            if (is_int($a) && is_int($b) && ($b === 0 || $a % $b === 0)) {
-                return IntegerMath::divide($a, $b, $mode);
+            if (is_int($a) && is_int($b)) {
+                if ($b === 0) {
+                    throw new NumberDivisionByZeroException('Division by zero.');
+                }
+
+                // PHP's integer division operator retains an int for an
+                // exact representable quotient. Its float result is exact
+                // to nearest-even only if neither operand loses bits on
+                // conversion to binary64. Both finite integer operands
+                // guarantee that the nonzero-divisor ratio is finite.
+                $result = $a / $b;
+                return is_int($result) || !self::needsExactArithmetic($a, $b)
+                    ? $result
+                    : Binary64Arithmetic::divideNative($a, $b);
             }
         }
         if (self::needsExactArithmetic($a, $b)) {

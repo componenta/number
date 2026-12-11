@@ -181,9 +181,19 @@ final class NumberParser
             && strlen($factor) <= (PHP_INT_SIZE === 8 ? 18 : 9)) {
             $nativeFactor = (int) $factor;
             if (($nativeFactor & ($nativeFactor - 1)) === 0) {
-                $source = self::parseFloat($value, allowUnderflow: true);
+                // The input is a bounded string and is_numeric is the
+                // same decimal grammar check used by the general parser.
+                if (!is_numeric($value)) {
+                    throw new InvalidNumberException('Expected a finite decimal number.');
+                }
+                $source = (float) $value;
                 if (abs($source) > PHP_FLOAT_MIN) {
-                    return self::finishDecimalFloat($source * $nativeFactor, false);
+                    $result = $source * $nativeFactor;
+                    // A positive integral factor cannot rescue an
+                    // overflowing source or underflow a normal value.
+                    return is_finite($result)
+                        ? $result
+                        : self::finishDecimalFloat($result, false);
                 }
             }
         }
