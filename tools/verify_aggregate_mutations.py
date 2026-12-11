@@ -94,7 +94,7 @@ def main():
          'product', [near_one]*1260 + [65537, 2.0**-16], None),
         ('lost signed zero product', '$floating ? $sign * 0.0 : 0', '$floating ? 0.0 : 0',
          'product', [-0.0, 2], None),
-        ('rounded intermediate sum in mean', 'return DyadicArithmetic::quotient($total, DyadicArithmetic::decompose($count));',
+        ('rounded intermediate sum in mean', 'return DyadicArithmetic::quotient($total, $denominator);',
          'return DyadicArithmetic::quotient($total, DyadicArithmetic::ONE) / $count;',
          'average', [1.0, 2.0**-53, 0.0], None),
         ('replaced first tied extremum', '=== $direction)', '!== -$direction)',
