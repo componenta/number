@@ -7,6 +7,7 @@ namespace Componenta\Number\Internal;
 use Componenta\Number\Exception\InvalidNumberException;
 use Componenta\Number\Exception\NumberDivisionByZeroException;
 use Componenta\Number\Exception\NumberDomainException;
+use Componenta\Number\NumericComparator;
 
 /**
  * Bounded binary64 arithmetic for sensitive floating-point boundaries.
@@ -28,35 +29,82 @@ final class Binary64Arithmetic
      * Round each term of start + i*step from an exact dyadic accumulator.
      * The previous rounded term is never fed back into the progression.
      * Only finite, validated, direction-compatible operands reach here.
-     * @return \Generator<int, float>
+     * @return \Generator<int, int|float>
      * @throws NumberDomainException
      */
-    public static function floatingSequence(float $start, float $end, float $step): \Generator
+    public static function floatingSequence(int|float $start, int|float $end, int|float $step): \Generator
     {
         $state = DyadicArithmetic::decompose($start);
         $increment = DyadicArithmetic::decompose($step);
         $value = $start;
-        $ascending = $step > 0.0;
+        $ascending = $step > 0;
+        $preferInteger = is_int($start) && is_int($step);
+        $order = NumericComparator::compareNative($value, $end);
 
-        while ($ascending ? $value <= $end : $value >= $end) {
+        while ($ascending ? $order <= 0 : $order >= 0) {
             yield $value;
-            if ($value === $end) {
+            if ($order === 0) {
                 return;
             }
 
-            // Retain the exact sum, including low bits below the output ULP.
-            // Its width stays bounded by the binary64 exponent range while
-            // yielded values are finite; no native index can overflow.
+            // The exact state retains low bits below the output ULP.
             $state = DyadicArithmetic::sum([$state, $increment]);
-            $next = DyadicArithmetic::quotient($state, DyadicArithmetic::ONE);
+            $next = self::sequenceValue($state, $preferInteger);
             if (!is_finite($next)) {
                 return;
             }
-            if ($next === $value) {
+            if (NumericComparator::compareNative($next, $value) === 0) {
                 throw new NumberDomainException('Float step no longer advances the sequence.');
             }
             $value = $next;
+            $order = NumericComparator::compareNative($value, $end);
         }
+    }
+
+    /**
+     * Preflight a bounded ascending progression without walking its terms.
+     * Evaluate the first forbidden index exactly, using the same rounding
+     * rule as iteration. An endpoint rounded at an earlier index may
+     * legitimately terminate the progression before the limit.
+     */
+    public static function sequenceExceedsLimit(int|float $start, int|float $end, int|float $step, int $limit): bool
+    {
+        $origin = DyadicArithmetic::decompose($start);
+        $increment = DyadicArithmetic::decompose($step);
+        $forbidden = DyadicArithmetic::sum([
+            $origin, DyadicArithmetic::product($increment, DyadicArithmetic::decompose($limit)),
+        ]);
+        if (is_int($start) && is_int($end) && is_int($step)) {
+            // Compare exact integers before any potentially lossy rounding.
+            return DyadicArithmetic::sum([
+                $forbidden, DyadicArithmetic::negate(DyadicArithmetic::decompose($end)),
+            ])[0] <= 0;
+        }
+
+        $preferInteger = is_int($start) && is_int($step);
+        $next = self::sequenceValue($forbidden, $preferInteger);
+        if (!is_finite($next) || NumericComparator::compareNative($next, $end) > 0) {
+            return false;
+        }
+        $previous = $limit === 1 ? $start : self::sequenceValue(
+            DyadicArithmetic::sum([$forbidden, DyadicArithmetic::negate($increment)]),
+            $preferInteger,
+        );
+
+        return NumericComparator::compareNative($previous, $end) !== 0;
+    }
+
+    /** @param Dyadic $state */
+    private static function sequenceValue(array $state, bool $preferInteger): int|float
+    {
+        if ($preferInteger) {
+            $integer = DyadicArithmetic::tryIntegerQuotient($state, DyadicArithmetic::ONE);
+            if ($integer !== null) {
+                return $integer;
+            }
+        }
+
+        return DyadicArithmetic::quotient($state, DyadicArithmetic::ONE);
     }
 
     /** Whether native integer-to-binary64 conversion would discard bits. */

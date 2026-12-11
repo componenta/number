@@ -5,6 +5,7 @@ use Componenta\Number\NumericRange as R;
 use Componenta\Number\NumericSequence as S;
 use Componenta\Number\Exception\InvalidNumberException;
 use Componenta\Number\Exception\NumberDomainException;
+use Componenta\Number\Exception\NumberResourceLimitException;
 
 it('preserves exact open and closed range semantics', function (): void {
     $r = new R('9007199254740992','9007199254740994',false,true);
@@ -55,4 +56,50 @@ it('constructs enormous sequences lazily without materializing them', function (
     expect($iterator->current())->toBe(PHP_INT_MIN);
     $iterator->next();
     expect($iterator->current())->toBe(PHP_INT_MIN+1);
+});
+
+it('admits a native integer sequence whose exact length equals a small limit', function (): void {
+    $step = intdiv(PHP_INT_MAX, 4) + 1;
+    expect(iterator_to_array(S::boundedAscending(0, PHP_INT_MAX, $step, 4), false))
+        ->toBe([0, $step, 2 * $step, 3 * $step]);
+});
+
+it('counts signed endpoint sequences without overflowing the native width', function (): void {
+    $values = S::boundedAscending(PHP_INT_MIN, PHP_INT_MAX - 1, PHP_INT_MAX, 3);
+    expect(iterator_to_array($values, false))->toBe([PHP_INT_MIN, -1, PHP_INT_MAX - 1]);
+    $step = intdiv(PHP_INT_MAX, 2) + 2;
+    $overLimit = S::boundedAscending(PHP_INT_MIN + 2, PHP_INT_MAX - 1, $step, 3);
+    expect(fn () => $overLimit->current())
+        ->toThrow(NumberResourceLimitException::class, 'Range exceeds the maximum number of elements.');
+});
+
+it('preflights the inclusive integer boundary without collecting the sequence', function (): void {
+    $limit = 1_000_000;
+    $step = 1 << 40;
+    $end = $step * $limit - 1;
+    expect(S::boundedAscending(0, $end, $step, $limit)->current())->toBe(0)
+        ->and(fn () => S::boundedAscending(0, $end + 1, $step, $limit)->current())
+        ->toThrow(NumberResourceLimitException::class, 'Range exceeds the maximum number of elements.');
+})->skip(PHP_INT_SIZE !== 8, 'Requires native 64-bit integers.');
+
+it('preflights bounded floating sequences using the actual rounded endpoint', function (): void {
+    expect(iterator_to_array(S::boundedAscending(0.0, 1.0, 0.1, 11)))->toBe([
+        0.0, 0.1, 0.2, 0.30000000000000004, 0.4, 0.5,
+        0.6000000000000001, 0.7000000000000001, 0.8, 0.9, 1.0,
+    ])->and(fn () => S::boundedAscending(0.0, 1.0, 0.1, 10)->current())
+        ->toThrow(NumberResourceLimitException::class)
+        ->and(iterator_to_array(S::boundedAscending(0.0, 0.3, 0.1, 3)))->toBe([0.0, 0.1, 0.2])
+        ->and(fn () => S::boundedAscending(0, 1, 0, 3)->current())->toThrow(InvalidNumberException::class)
+        ->and(fn () => S::boundedAscending(2, 1, 1, 3)->current())->toThrow(InvalidNumberException::class)
+        ->and(fn () => S::boundedAscending(0, 1, 1, 0)->current())->toThrow(InvalidNumberException::class);
+});
+
+it('keeps mixed integral steps exact across the native upper bound', function (): void {
+    if (PHP_INT_SIZE !== 8) {
+        test()->markTestSkipped('Requires native 64-bit integers.');
+    }
+    expect(iterator_to_array(S::boundedAscending(PHP_INT_MAX - 1, -(float) PHP_INT_MIN, 1, 3)))
+        ->toBe([PHP_INT_MAX - 1, PHP_INT_MAX, -(float) PHP_INT_MIN])
+        ->and(iterator_to_array(S::boundedAscending(9007199254740993, 9007199254740995, 1.0, 3)))
+        ->toBe([9007199254740993, 9007199254740994, 9007199254740995]);
 });
