@@ -21,8 +21,12 @@ final class IntegerMath
      */
     public static function add(int $a, int $b, ?NativeResultMode $mode = null): int|float
     {
-        return self::tryNativeResult($a + $b)
-            ?? self::finishOverflow($a, $b, $mode, 'add');
+        // Subtract only a nonnegative amount from MAX, or a negative
+        // amount from MIN. Both bounds stay inside the native integer range.
+        if ($b >= 0 ? $a > PHP_INT_MAX - $b : $a < PHP_INT_MIN - $b) {
+            return self::finishOverflow($a, $b, $mode, 'add');
+        }
+        return $a + $b;
     }
 
     /**
@@ -31,8 +35,12 @@ final class IntegerMath
      */
     public static function subtract(int $a, int $b, ?NativeResultMode $mode = null): int|float
     {
-        return self::tryNativeResult($a - $b)
-            ?? self::finishOverflow($a, $b, $mode, 'subtract');
+        // Adding the subtrahend to the appropriate signed bound is safe,
+        // even for PHP_INT_MIN. Never negate the subtrahend first.
+        if ($b >= 0 ? $a < PHP_INT_MIN + $b : $a > PHP_INT_MAX + $b) {
+            return self::finishOverflow($a, $b, $mode, 'subtract');
+        }
+        return $a - $b;
     }
 
     /**
