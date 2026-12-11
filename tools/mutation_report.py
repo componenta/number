@@ -129,10 +129,12 @@ REPLAY_KERNEL_PATHS = {
 }
 
 
-# These exact, reviewed empty declarations contain no executable body.
+# These exact, reviewed bodyless declarations and case-only enums contain
+# no executable body.
 # Never exclude them from the generator: zero is allowed only if Pest
 # actually generates no mutations and the original source is unchanged.
 EMPTY_DECLARATION_BLOBS = {
+    'src/NativeResultMode.php': '7dd216e4774031a9ee7d05b4c755680b46844801',
     'src/Exception/InvalidNumberException.php': 'f22c6f9c9c9490a5a026f156d84a07b8ed6c4c5a',
     'src/Exception/NumberDivisionByZeroException.php': 'ca221b4409548e9837242e7b0be99843737e5488',
     'src/Exception/NumberDomainException.php': 'fb01cd08895f25c78679feab054ada9da3e2580a',
