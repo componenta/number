@@ -8,12 +8,12 @@ use Componenta\Number\Exception\NumberDivisionByZeroException;
 use Componenta\Number\Internal\Binary64Arithmetic;
 use Componenta\Number\Internal\DyadicArithmetic;
 
-/** Shared scalar arithmetic over the original finite native operands. */
+/** Shared scalar arithmetic over finite native operands; omitted or null mode is Checked. */
 final class NativeMath
 {
     private function __construct() {}
 
-    public static function add(int|float $a, int|float $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
+    public static function add(int|float $a, int|float $b, ?NativeResultMode $mode = null): int|float
     {
         if ($mode === NativeResultMode::PreferInteger && is_int($a) !== is_int($b)) {
             [$a, $b] = self::normalizePair($a, $b);
@@ -26,7 +26,7 @@ final class NativeMath
             : FloatMath::add($a, $b);
     }
 
-    public static function subtract(int|float $a, int|float $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
+    public static function subtract(int|float $a, int|float $b, ?NativeResultMode $mode = null): int|float
     {
         if ($mode === NativeResultMode::PreferInteger && is_int($a) !== is_int($b)) {
             [$a, $b] = self::normalizePair($a, $b);
@@ -39,7 +39,7 @@ final class NativeMath
             : FloatMath::subtract($a, $b);
     }
 
-    public static function multiply(int|float $a, int|float $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
+    public static function multiply(int|float $a, int|float $b, ?NativeResultMode $mode = null): int|float
     {
         if ($mode === NativeResultMode::PreferInteger && is_int($a) !== is_int($b)) {
             [$a, $b] = self::normalizePair($a, $b);
@@ -53,7 +53,7 @@ final class NativeMath
     }
 
     /** Ordinary checked division returns float; integer-preferred division retains an exact native integer quotient. */
-    public static function divide(int|float $a, int|float $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
+    public static function divide(int|float $a, int|float $b, ?NativeResultMode $mode = null): int|float
     {
         if ($mode === NativeResultMode::PreferInteger) {
             if (is_int($a) !== is_int($b)) {
@@ -73,7 +73,7 @@ final class NativeMath
     }
 
     /** Truncated quotient remainder, with the dividend's sign. */
-    public static function remainder(int|float $a, int|float $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
+    public static function remainder(int|float $a, int|float $b, ?NativeResultMode $mode = null): int|float
     {
         if ($mode === NativeResultMode::PreferInteger && is_int($a) !== is_int($b)) {
             [$a, $b] = self::normalizePair($a, $b);
@@ -91,7 +91,7 @@ final class NativeMath
     }
 
     /** Round the exact product/quotient only once, without an overflowing intermediate. */
-    public static function multiplyDivide(int|float $a, int|float $b, int|float $divisor, NativeResultMode $mode = NativeResultMode::Checked): int|float
+    public static function multiplyDivide(int|float $a, int|float $b, int|float $divisor, ?NativeResultMode $mode = null): int|float
     {
         foreach ([$a, $b, $divisor] as $operand) {
             if (is_float($operand)) {
@@ -134,7 +134,7 @@ final class NativeMath
         return FloatMath::finiteResult(DyadicArithmetic::quotient($numerator, $denominator));
     }
 
-    public static function round(int|float $value, int $precision = 0, \RoundingMode $rounding = \RoundingMode::HalfAwayFromZero, NativeResultMode $mode = NativeResultMode::Checked): int|float
+    public static function round(int|float $value, int $precision = 0, \RoundingMode $rounding = \RoundingMode::HalfAwayFromZero, ?NativeResultMode $mode = null): int|float
     {
         return is_int($value)
             ? IntegerMath::round($value, $precision, $rounding, $mode)

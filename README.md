@@ -222,7 +222,7 @@ See the [development guide](https://github.com/componenta/number/blob/main/docs/
 
 ## Shared native arithmetic for dimensional values
 
-`NativeMath` owns the scalar dispatch used by `Number` and adapters such as Byte. Its default `NativeResultMode::Checked` retains checked native integer arithmetic and binary64 ordinary division. `NativeResultMode::PreferInteger` keeps a native integer for mixed integral operands when both fit, preserves an exact native integer quotient, and converts an overflowing integer result directly from its exact represented operands to finite binary64. Two floating operands retain their floating type. Nonfinite inputs and results are rejected; remainder uses the dividend's sign.
+`NativeMath` owns the scalar dispatch used by `Number` and adapters such as Byte. Omitting the result mode (or passing `null`) is equivalent to explicitly passing `NativeResultMode::Checked`: checked native integer arithmetic and binary64 ordinary division. `NativeResultMode::PreferInteger` keeps a native integer for mixed integral operands when both fit, preserves an exact native integer quotient, and converts an overflowing integer result directly from its exact represented operands to finite binary64. Two floating operands retain their floating type. Nonfinite inputs and results are rejected; remainder uses the dividend's sign.
 
 `NativeMath::multiplyDivide()` evaluates the represented product divided by a nonzero divisor without overflowing or prematurely rounding the intermediate product. Integer-preferred mode retains an exact native integral result for native integral operands. `NativeMath::round()` uses the existing exact decimal rounding implementation in both modes.
 
@@ -231,3 +231,5 @@ See the [development guide](https://github.com/componenta/number/blob/main/docs/
 These contracts are developed on `refactor/unify-byte-number` from the exact Filter/Number candidate. They are not yet a published API.
 
 The integer operations `IntegerMath::add()`, `subtract()` and `multiply()` now own the overflow policy directly. The old checked-only method names are removed, not aliases. NativeMath delegates integer operands, integral division and integer rounding to IntegerMath; expected promotion and intermediate product overflow do not throw and catch exceptions. The nullable integer parser and throwing integer parser use a single exact conversion path; a rejected nullable conversion does not construct an exception. NativeMath keeps the original mixed/floating kernels and explicit result mode. No new dependencies are introduced.
+
+The strict default uses the native null default parameter rather than resolving an enum case at every call. This is not a third result mode: only explicit PreferInteger allows promotion; null and Checked retain identical value, type and failure semantics. The implementation retains one public operation and one overflow dispatcher. No compatibility alias is added.

@@ -10,36 +10,36 @@ use Componenta\Number\Exception\NumberDivisionByZeroException;
 use Componenta\Number\Internal\DecimalRounding;
 use Componenta\Number\Internal\Binary64Arithmetic;
 
-/** Arithmetic on native signed integers. Checked by default; promotion is explicit. */
+/** Arithmetic on native signed integers. Null/omitted or Checked is strict; promotion is explicit. */
 final class IntegerMath
 {
     private function __construct() {}
 
     /**
-     * @return ($mode is NativeResultMode::Checked ? int : int|float)
+     * @return ($mode is NativeResultMode::PreferInteger ? int|float : int)
      * @throws NumberOverflowException
      */
-    public static function add(int $a, int $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
+    public static function add(int $a, int $b, ?NativeResultMode $mode = null): int|float
     {
         return self::tryNativeResult($a + $b)
             ?? self::finishOverflow($a, $b, $mode, 'add');
     }
 
     /**
-     * @return ($mode is NativeResultMode::Checked ? int : int|float)
+     * @return ($mode is NativeResultMode::PreferInteger ? int|float : int)
      * @throws NumberOverflowException
      */
-    public static function subtract(int $a, int $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
+    public static function subtract(int $a, int $b, ?NativeResultMode $mode = null): int|float
     {
         return self::tryNativeResult($a - $b)
             ?? self::finishOverflow($a, $b, $mode, 'subtract');
     }
 
     /**
-     * @return ($mode is NativeResultMode::Checked ? int : int|float)
+     * @return ($mode is NativeResultMode::PreferInteger ? int|float : int)
      * @throws NumberOverflowException
      */
-    public static function multiply(int $a, int $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
+    public static function multiply(int $a, int $b, ?NativeResultMode $mode = null): int|float
     {
         return self::tryNativeResult($a * $b)
             ?? self::finishOverflow($a, $b, $mode, 'multiply');
@@ -93,16 +93,16 @@ final class IntegerMath
 
     /**
      * Truncates quotient towards zero. Only PHP_INT_MIN / -1 can overflow.
-     * @return ($mode is NativeResultMode::Checked ? int : int|float)
+     * @return ($mode is NativeResultMode::PreferInteger ? int|float : int)
      * @throws NumberDivisionByZeroException|NumberOverflowException
      */
-    public static function divide(int $a, int $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
+    public static function divide(int $a, int $b, ?NativeResultMode $mode = null): int|float
     {
         if ($b === 0) {
             throw new NumberDivisionByZeroException('Division by zero.');
         }
         if ($a === PHP_INT_MIN && $b === -1) {
-            return $mode === NativeResultMode::Checked
+            return $mode !== NativeResultMode::PreferInteger
                 ? throw new NumberOverflowException('Integer quotient exceeds native range.')
                 : -(float) PHP_INT_MIN;
         }
@@ -192,10 +192,10 @@ final class IntegerMath
 
     /**
      * Round the original integer exactly to a decimal power.
-     * @return ($resultMode is NativeResultMode::Checked ? int : int|float)
+     * @return ($resultMode is NativeResultMode::PreferInteger ? int|float : int)
      * @throws NumberOverflowException
      */
-    public static function round(int $value, int $precision = 0, \RoundingMode $mode = \RoundingMode::HalfAwayFromZero, NativeResultMode $resultMode = NativeResultMode::Checked): int|float
+    public static function round(int $value, int $precision = 0, \RoundingMode $mode = \RoundingMode::HalfAwayFromZero, ?NativeResultMode $resultMode = null): int|float
     {
         if ($value === 0 || $precision >= 0) {
             return $value;
@@ -211,7 +211,7 @@ final class IntegerMath
                 return $integer;
             }
         }
-        if ($resultMode === NativeResultMode::Checked || $precision < -308) {
+        if ($resultMode !== NativeResultMode::PreferInteger || $precision < -308) {
             throw new NumberOverflowException('Rounded integer exceeds the native range.');
         }
         return FloatMath::finiteResult((float) ($quotient . 'e' . (-$precision)));
@@ -233,9 +233,9 @@ final class IntegerMath
      * @param 'add'|'subtract'|'multiply' $operation
      * @throws NumberOverflowException
      */
-    private static function finishOverflow(int $a, int $b, NativeResultMode $mode, string $operation): float
+    private static function finishOverflow(int $a, int $b, ?NativeResultMode $mode, string $operation): float
     {
-        if ($mode === NativeResultMode::Checked) {
+        if ($mode !== NativeResultMode::PreferInteger) {
             throw new NumberOverflowException('Integer result exceeds native range.');
         }
 

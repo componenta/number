@@ -36,7 +36,7 @@ final class NumericAggregate
      * @param iterable<mixed, mixed> $values
      * @throws InvalidNumberException|NumberOverflowException
      */
-    public static function sum(iterable $values, NativeResultMode $mode = NativeResultMode::Checked): int|float
+    public static function sum(iterable $values, ?NativeResultMode $mode = null): int|float
     {
         [$total, $floating] = self::accumulate($values, false, $mode);
 
@@ -48,10 +48,10 @@ final class NumericAggregate
      * An intermediate sum may exceed both the integer and binary64 ranges.
      *
      * @param iterable<mixed, mixed> $values
-     * @return ($mode is NativeResultMode::Checked ? float : int|float)
+     * @return ($mode is NativeResultMode::PreferInteger ? int|float : float)
      * @throws InvalidNumberException|NumberDomainException|NumberResourceLimitException
      */
-    public static function average(iterable $values, NativeResultMode $mode = NativeResultMode::Checked): int|float
+    public static function average(iterable $values, ?NativeResultMode $mode = null): int|float
     {
         [$total, $floating, $count] = self::accumulate($values, true, $mode);
 
@@ -232,7 +232,7 @@ final class NumericAggregate
      * @return array{Dyadic, bool, int<0, max>}
      * @throws InvalidNumberException|NumberResourceLimitException
      */
-    private static function accumulate(iterable $values, bool $countValues, NativeResultMode $mode): array
+    private static function accumulate(iterable $values, bool $countValues, ?NativeResultMode $mode): array
     {
         $native = 0;
         $exact = null;
@@ -284,7 +284,7 @@ final class NumericAggregate
      * @param Dyadic $value
      * @throws NumberOverflowException
      */
-    private static function finish(array $value, bool $floating, NativeResultMode $mode = NativeResultMode::Checked): int|float
+    private static function finish(array $value, bool $floating, ?NativeResultMode $mode = null): int|float
     {
         if ($floating) {
             return FloatMath::finiteResult(DyadicArithmetic::quotient($value, DyadicArithmetic::ONE));
