@@ -6,7 +6,6 @@ namespace Componenta\Number;
 
 use Componenta\Number\Exception\NumberDivisionByZeroException;
 use Componenta\Number\Internal\Binary64Arithmetic;
-use Componenta\Number\Internal\DyadicArithmetic;
 
 /** Shared scalar arithmetic over finite native operands; omitted or null mode is Checked. */
 final class NativeMath
@@ -115,23 +114,10 @@ final class NativeMath
             }
             // Discard the overflowing probe. The exact final ratio may fit.
         }
-        if ($a == 0 || $b == 0) {
-            // At least one operand is zero; preserve the floating zero sign.
-            return ((float) $a * (float) $b) / (float) $divisor;
-        }
-        $numerator = DyadicArithmetic::product(DyadicArithmetic::decompose($a), DyadicArithmetic::decompose($b));
-        $denominator = DyadicArithmetic::decompose($divisor);
-        if ($denominator[0] < 0) {
-            $numerator = DyadicArithmetic::negate($numerator);
-            $denominator = DyadicArithmetic::negate($denominator);
-        }
-        if ($mode === NativeResultMode::PreferInteger && $integral) {
-            $integer = DyadicArithmetic::tryIntegerQuotient($numerator, $denominator);
-            if ($integer !== null) {
-                return $integer;
-            }
-        }
-        return FloatMath::finiteResult(DyadicArithmetic::quotient($numerator, $denominator));
+        $result = Binary64Arithmetic::multiplyDivide(
+            $a, $b, $divisor, $mode === NativeResultMode::PreferInteger && $integral,
+        );
+        return is_int($result) ? $result : FloatMath::finiteResult($result);
     }
 
     public static function round(int|float $value, int $precision = 0, \RoundingMode $rounding = \RoundingMode::HalfAwayFromZero, ?NativeResultMode $mode = null): int|float

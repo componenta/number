@@ -407,21 +407,34 @@ final class Binary64Arithmetic
     }
 
     /**
-     * Round the exact product/quotient of three finite binary64 operands.
+     * Round the exact product/quotient of three finite native operands.
      * The caller supplies a nonzero divisor and validates the final range.
+     * With integer preference, an exact native integral ratio is returned
+     * before rounding; ordinary binary64 callers retain their float contract.
+     * @return ($preferInteger is false ? float : int|float)
      */
-    public static function multiplyDivide(float $a, float $b, float $divisor): float
+    public static function multiplyDivide(int|float $a, int|float $b, int|float $divisor, bool $preferInteger = false): int|float
     {
-        if ($a == 0.0 || $b == 0.0) {
-            return ($a * $b) / $divisor;
+        if ($a == 0 || $b == 0) {
+            // Multiplying by zero is safe and preserves the IEEE zero sign.
+            return ((float) $a * (float) $b) / (float) $divisor;
         }
 
         $numerator = DyadicArithmetic::product(DyadicArithmetic::decompose($a), DyadicArithmetic::decompose($b));
-        if ($divisor < 0.0) {
+        $denominator = DyadicArithmetic::decompose($divisor);
+        if ($denominator[0] < 0) {
             $numerator = DyadicArithmetic::negate($numerator);
+            $denominator = DyadicArithmetic::negate($denominator);
         }
 
-        return DyadicArithmetic::quotient($numerator, DyadicArithmetic::decompose(abs($divisor)));
+        if ($preferInteger) {
+            $integer = DyadicArithmetic::tryIntegerQuotient($numerator, $denominator);
+            if ($integer !== null) {
+                return $integer;
+            }
+        }
+
+        return DyadicArithmetic::quotient($numerator, $denominator);
     }
 
     /**
