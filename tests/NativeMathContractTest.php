@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Componenta\Number\Exception\InvalidNumberException;
 use Componenta\Number\Exception\NumberDivisionByZeroException;
 use Componenta\Number\Exception\NumberOverflowException;
+use Componenta\Number\IntegerMath;
 use Componenta\Number\NativeMath;
 use Componenta\Number\NativeResultMode;
 use Componenta\Number\Number;
@@ -80,4 +81,33 @@ it('rounds integers before promotion rather than rounding an already converted f
         ->and(NativeMath::round(-15, -1, mode: $mode))->toBe(-20)
         ->and(NativeMath::round(PHP_INT_MAX, -1, mode: $mode))->toBe(PHP_INT_SIZE === 8 ? 9223372036854775810.0 : 2147483650.0)
         ->and(fn () => NativeMath::round(PHP_INT_MAX, -1))->toThrow(NumberOverflowException::class);
+});
+
+it('retains the strict value type and failure contract for explicit and omitted result modes', function (): void {
+    // All values are literal references, not results from another implementation.
+    foreach ([null, NativeResultMode::Checked] as $mode) {
+        expect(IntegerMath::add(4, 5, $mode))->toBe(9)
+            ->and(IntegerMath::subtract(4, 5, $mode))->toBe(-1)
+            ->and(IntegerMath::multiply(-4, 5, $mode))->toBe(-20)
+            ->and(IntegerMath::divide(-9, 2, $mode))->toBe(-4)
+            ->and(IntegerMath::round(15, -1, resultMode: $mode))->toBe(20)
+            ->and(fn () => IntegerMath::add(PHP_INT_MAX, 1, $mode))->toThrow(NumberOverflowException::class)
+            ->and(fn () => IntegerMath::subtract(PHP_INT_MIN, 1, $mode))->toThrow(NumberOverflowException::class)
+            ->and(fn () => IntegerMath::multiply(PHP_INT_MIN, -1, $mode))->toThrow(NumberOverflowException::class)
+            ->and(fn () => IntegerMath::divide(PHP_INT_MIN, -1, $mode))->toThrow(NumberOverflowException::class)
+            ->and(fn () => IntegerMath::round(PHP_INT_MAX, -1, resultMode: $mode))->toThrow(NumberOverflowException::class)
+            ->and(fn () => IntegerMath::divide(1, 0, $mode))->toThrow(NumberDivisionByZeroException::class)
+            ->and(NativeMath::add(4, 5.0, $mode))->toBe(9.0)
+            ->and(NativeMath::subtract(4, 5.0, $mode))->toBe(-1.0)
+            ->and(NativeMath::multiply(4, 5.0, $mode))->toBe(20.0)
+            ->and(NativeMath::divide(6, 2, $mode))->toBe(3.0)
+            ->and(NativeMath::remainder(5, 2.0, $mode))->toBe(1.0)
+            ->and(NativeMath::multiplyDivide(PHP_INT_MAX, 8, 8, $mode))->toBe((float) PHP_INT_MAX)
+            ->and(NativeMath::round(15, -1, mode: $mode))->toBe(20)
+            ->and(fn () => NativeMath::add(PHP_INT_MAX, 1, $mode))->toThrow(NumberOverflowException::class)
+            ->and(NumericAggregate::sum([1, 2.0], $mode))->toBe(3.0)
+            ->and(NumericAggregate::sum([1, 2], $mode))->toBe(3)
+            ->and(NumericAggregate::average([2, 4], $mode))->toBe(3.0)
+            ->and(fn () => NumericAggregate::sum([PHP_INT_MAX, 1], $mode))->toThrow(NumberOverflowException::class);
+    }
 });
