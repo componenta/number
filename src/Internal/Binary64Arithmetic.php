@@ -125,6 +125,28 @@ final class Binary64Arithmetic
         return DyadicArithmetic::quotient($state, DyadicArithmetic::ONE);
     }
 
+    /**
+     * Scale a finite nonzero native operand by an exact decimal power.
+     * The caller bounds |exponent| to 23..631. Each factor chunk is exactly
+     * represented in binary64 (10^22 has a 52-bit odd coefficient).
+     * Accumulation and the final numerator/denominator stay dyadic.
+     */
+    public static function scaleDecimalPower(int|float $value, int $exponent): float
+    {
+        $remaining = abs($exponent);
+        $factor = DyadicArithmetic::ONE;
+        while ($remaining > 0) {
+            $chunk = min(22, $remaining);
+            $factor = DyadicArithmetic::product($factor, DyadicArithmetic::decompose((float) ('1e' . $chunk)));
+            $remaining -= $chunk;
+        }
+
+        $operand = DyadicArithmetic::decompose($value);
+        return $exponent > 0
+            ? DyadicArithmetic::quotient(DyadicArithmetic::product($operand, $factor), DyadicArithmetic::ONE)
+            : DyadicArithmetic::quotient($operand, $factor);
+    }
+
     /** Whether native integer-to-binary64 conversion would discard bits. */
     public static function losesIntegerPrecision(int|float $value): bool
     {

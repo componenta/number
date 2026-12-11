@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Number;
 
 use Componenta\Number\Exception\NumberDivisionByZeroException;
+use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\Internal\Binary64Arithmetic;
 
 /** Shared scalar arithmetic over finite native operands; omitted or null mode is Checked. */
@@ -87,6 +88,57 @@ final class NativeMath
             return Binary64Arithmetic::remainderNative($a, $b);
         }
         return FloatMath::remainder($a, $b);
+    }
+
+    /**
+     * Multiply a represented native value by the exact decimal power 10^exponent.
+     * Negative exponents divide. A float input retains float representation.
+     * Integer inputs use checked multiplication by default; PreferInteger
+     * admits finite promotion and retains an exact integral quotient.
+     *
+     * @throws NumberOverflowException
+     */
+    public static function scaleByPowerOfTen(int|float $value, int $exponent, ?NativeResultMode $mode = null): int|float
+    {
+        if (is_float($value)) {
+            FloatMath::requireFinite($value);
+            // The scaling factor is conceptual, not a second native operand.
+            $mode = NativeResultMode::Checked;
+        }
+        if ($exponent === 0 || $value == 0) {
+            return is_int($value) && $exponent < 0 && $mode !== NativeResultMode::PreferInteger
+                ? 0.0
+                : $value;
+        }
+
+        // Even the least nonzero binary64 times 10^632 overflows;
+        // even the greatest finite magnitude divided by 10^632 rounds to zero.
+        // Check before abs() to handle PHP_INT_MIN without narrowing it.
+        if ($exponent >= 632) {
+            throw new NumberOverflowException('Scaled value exceeds the finite range.');
+        }
+        if ($exponent <= -632) {
+            return $value < 0 ? -0.0 : 0.0;
+        }
+
+        $power = abs($exponent);
+        $fitsNative = $power < strlen((string) PHP_INT_MAX);
+        if (is_int($value) && $exponent > 0 && !$fitsNative && $mode !== NativeResultMode::PreferInteger) {
+            throw new NumberOverflowException('Integer result exceeds native range.');
+        }
+
+        // Powers of ten through 10^22 are exactly representable in binary64.
+        // Use the ordinary shared arithmetic when the factor is exact.
+        if ($power <= 22) {
+            $factor = $fitsNative ? 10 ** $power : (float) ('1e' . $power);
+            return $exponent > 0
+                ? self::multiply($value, $factor, $mode)
+                : self::divide($value, $factor, $mode);
+        }
+
+        // A nonzero integer scaled by a positive power this large cannot
+        // fit int; a negative power cannot yield an exact nonzero integer.
+        return FloatMath::finiteResult(Binary64Arithmetic::scaleDecimalPower($value, $exponent));
     }
 
     /** Round the exact product/quotient only once, without an overflowing intermediate. */

@@ -111,3 +111,25 @@ it('retains the strict value type and failure contract for explicit and omitted 
             ->and(fn () => NumericAggregate::sum([PHP_INT_MAX, 1], $mode))->toThrow(NumberOverflowException::class);
     }
 });
+
+it('scales original native values by exact decimal powers without intermediate overflow', function (): void {
+    $mode = NativeResultMode::PreferInteger;
+    $bits = static fn (int|float $value): string => bin2hex(pack('E', $value));
+
+    expect(NativeMath::scaleByPowerOfTen(12, 3))->toBe(12000)
+        ->and(NativeMath::scaleByPowerOfTen(12000, -3))->toBe(12.0)
+        ->and(NativeMath::scaleByPowerOfTen(12000, -3, $mode))->toBe(12)
+        ->and(NativeMath::scaleByPowerOfTen(12.0, 3, $mode))->toBe(12000.0)
+        ->and(NativeMath::scaleByPowerOfTen(PHP_INT_MAX, 0))->toBe(PHP_INT_MAX)
+        ->and($bits(NativeMath::scaleByPowerOfTen(9, 24, $mode)))->toBe('451dc74be914d16b')
+        ->and($bits(NativeMath::scaleByPowerOfTen(1, -24)))->toBe('3af357c299a88ea7')
+        ->and($bits(NativeMath::scaleByPowerOfTen(1e-300, 600)))->toBe('7e37e43c8800759c')
+        ->and($bits(NativeMath::scaleByPowerOfTen(1e300, -600)))->toBe('01a56e1fc2f8f359')
+        ->and($bits(NativeMath::scaleByPowerOfTen(5e-324, 631)))->toBe('7fd196ddbb256d1d')
+        ->and($bits(NativeMath::scaleByPowerOfTen(PHP_FLOAT_MAX, -631)))->toBe('0000000000000004')
+        ->and($bits(NativeMath::scaleByPowerOfTen(-1.0, PHP_INT_MIN)))->toBe('8000000000000000')
+        ->and($bits(NativeMath::scaleByPowerOfTen(-0.0, PHP_INT_MAX)))->toBe('8000000000000000')
+        ->and(fn () => NativeMath::scaleByPowerOfTen(1, 24))->toThrow(NumberOverflowException::class)
+        ->and(fn () => NativeMath::scaleByPowerOfTen(5e-324, 632))->toThrow(NumberOverflowException::class)
+        ->and(fn () => NativeMath::scaleByPowerOfTen(NAN, 0))->toThrow(InvalidNumberException::class);
+});
