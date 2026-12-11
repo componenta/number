@@ -53,7 +53,8 @@ final class Binary64Arithmetic
             if (!is_finite($next)) {
                 return;
             }
-            if (NumericComparator::compareNative($next, $value) === 0) {
+            $advance = NumericComparator::compareNative($next, $value);
+            if ($ascending ? $advance <= 0 : $advance >= 0) {
                 throw new NumberDomainException('Float step no longer advances the sequence.');
             }
             $value = $next;
