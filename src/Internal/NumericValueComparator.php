@@ -154,7 +154,7 @@ final class NumericValueComparator
     {
         return is_int($value)
             || (is_float($value) && is_finite($value))
-            || (is_string($value) && self::matchString($value) !== null);
+            || (is_string($value) && is_numeric($value));
     }
 
     /**

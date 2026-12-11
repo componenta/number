@@ -59,3 +59,37 @@ it('parses exact exponent and fraction forms at native limits', function (): voi
         ->and(P::tryParseInt((string)PHP_INT_MAX.'e1'))->toBeNull()
         ->and(P::tryParseInt("42\0"))->toBeNull();
 });
+
+it('validates decimal syntax without requiring a representable magnitude', function (): void {
+    // Decimal grammar permits PHP numeric whitespace, an optional sign,
+    // a leading or trailing decimal point, and signed decimal exponents.
+    $valid = [" \t\n\r\v\f+1.e-2\t ", '-.5', '+.5E+003', '0001', '1e999999999999999999999'];
+    foreach ($valid as $literal) {
+        expect(\Componenta\Number\NumericComparator::isNumeric($literal))->toBeTrue();
+    }
+    expect(P::parseFloat($valid[0]))->toBe(0.01)
+        ->and(P::parseFloat($valid[1]))->toBe(-0.5)
+        ->and(P::parseFloat($valid[2]))->toBe(500.0)
+        ->and(fn () => P::parseFloat($valid[4]))->toThrow(NumberOverflowException::class);
+
+    foreach (['.', '+.', '-.', '1e', '1e+', '1e 2', '1 2', '0x10', '1_0', "\x001", "1\x00", "\u{00a0}1", "1\u{00a0}", 'INF', 'NAN'] as $literal) {
+        expect(\Componenta\Number\NumericComparator::isNumeric($literal))->toBeFalse()
+            ->and(fn () => P::parseFloat($literal))->toThrow(InvalidNumberException::class)
+            ->and(fn () => P::scaleDecimal($literal, '1024'))->toThrow(InvalidNumberException::class);
+    }
+    expect(\Componenta\Number\NumericComparator::isNumeric(INF))->toBeFalse()
+        ->and(\Componenta\Number\NumericComparator::isNumeric(NAN))->toBeFalse()
+        ->and(\Componenta\Number\NumericComparator::isNumeric(true))->toBeFalse();
+});
+
+it('preserves exact power-of-two decimal scaling and whole-integer rejection', function (): void {
+    expect(P::scaleDecimal('1.125', '1024'))->toBe(1152.0)
+        ->and(P::scaleDecimal('1.125e0', '1024'))->toBe(1152.0)
+        ->and(P::scaleDecimalToInt('1.125', '1024'))->toBe(1152)
+        ->and(P::scaleDecimalToInt('0.0009765625', '1024'))->toBe(1)
+        ->and(fn () => P::scaleDecimalToInt('0.00097656250000000000001', '1024'))->toThrow(InvalidNumberException::class)
+        ->and(fn () => P::scaleDecimal('1.0', '0'))->toThrow(InvalidNumberException::class)
+        ->and(fn () => P::scaleDecimal('1.0', '01024'))->toThrow(InvalidNumberException::class)
+        ->and(fn () => P::scaleDecimal('1e-1000', '1024'))->toThrow(NumberOverflowException::class)
+        ->and(bin2hex(pack('E', P::scaleDecimal('-1e-1000', '1024', allowUnderflow: true))))->toBe('8000000000000000');
+});
