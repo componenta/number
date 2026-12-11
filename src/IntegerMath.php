@@ -21,13 +21,7 @@ final class IntegerMath
      */
     public static function add(int $a, int $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
     {
-        $result = $a + $b;
-        if ($mode === NativeResultMode::Checked) {
-            return self::checked($result);
-        }
-        // An overflowing native expression is only a range probe: its
-        // float may have rounded either original integer before arithmetic.
-        return is_int($result) ? $result : Binary64Arithmetic::addNative($a, $b);
+        return self::finishBinary($a + $b, $a, $b, $mode, 'add');
     }
 
     /**
@@ -36,13 +30,7 @@ final class IntegerMath
      */
     public static function subtract(int $a, int $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
     {
-        $result = $a - $b;
-        if ($mode === NativeResultMode::Checked) {
-            return self::checked($result);
-        }
-        // An overflowing native expression is only a range probe: its
-        // float may have rounded either original integer before arithmetic.
-        return is_int($result) ? $result : Binary64Arithmetic::subtractNative($a, $b);
+        return self::finishBinary($a - $b, $a, $b, $mode, 'subtract');
     }
 
     /**
@@ -51,13 +39,7 @@ final class IntegerMath
      */
     public static function multiply(int $a, int $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
     {
-        $result = $a * $b;
-        if ($mode === NativeResultMode::Checked) {
-            return self::checked($result);
-        }
-        // An overflowing native expression is only a range probe: its
-        // float may have rounded either original integer before arithmetic.
-        return is_int($result) ? $result : Binary64Arithmetic::multiplyNative($a, $b);
+        return self::finishBinary($a * $b, $a, $b, $mode, 'multiply');
     }
 
     /** @throws NumberOverflowException */
@@ -230,6 +212,30 @@ final class IntegerMath
             throw new NumberOverflowException('Rounded integer exceeds the native range.');
         }
         return FloatMath::finiteResult((float) ($quotient . 'e' . (-$precision)));
+    }
+
+    /**
+     * PHP promotes overflowing integer operators to float. This typed boundary
+     * accepts that actual runtime result, not a necessarily exact approximation.
+     * @param 'add'|'subtract'|'multiply' $operation
+     * @return ($mode is NativeResultMode::Checked ? int : int|float)
+     * @throws NumberOverflowException
+     */
+    private static function finishBinary(int|float $result, int $a, int $b, NativeResultMode $mode, string $operation): int|float
+    {
+        if (is_int($result)) {
+            return $result;
+        }
+        if ($mode === NativeResultMode::Checked) {
+            throw new NumberOverflowException('Integer result exceeds native range.');
+        }
+
+        // Recompute from the original operands only when promotion is required.
+        return match ($operation) {
+            'add' => Binary64Arithmetic::addNative($a, $b),
+            'subtract' => Binary64Arithmetic::subtractNative($a, $b),
+            'multiply' => Binary64Arithmetic::multiplyNative($a, $b),
+        };
     }
 
     private static function saturate(int|float $result): int

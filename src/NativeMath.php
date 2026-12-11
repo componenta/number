@@ -108,8 +108,9 @@ final class NativeMath
         }
         $integral = is_int($a) && is_int($b) && is_int($divisor);
         if ($integral) {
-            $product = $a * $b;
-            if (is_int($product)) {
+            // The native operator returns float on integer overflow.
+            $product = self::exactNativeInteger($a * $b);
+            if ($product !== null) {
                 return self::divide($product, $divisor, $mode);
             }
             // Discard the overflowing probe. The exact final ratio may fit.
@@ -138,6 +139,12 @@ final class NativeMath
         return is_int($value)
             ? IntegerMath::round($value, $precision, $rounding, $mode)
             : FloatMath::round($value, $precision, $rounding);
+    }
+
+    /** Do not narrow a rounded float produced by overflowing native arithmetic. */
+    private static function exactNativeInteger(int|float $result): ?int
+    {
+        return is_int($result) ? $result : null;
     }
 
     /** @return array{int|float, int|float} */
