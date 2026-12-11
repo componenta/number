@@ -93,3 +93,30 @@ it('preserves exact power-of-two decimal scaling and whole-integer rejection', f
         ->and(fn () => P::scaleDecimal('1e-1000', '1024'))->toThrow(NumberOverflowException::class)
         ->and(bin2hex(pack('E', P::scaleDecimal('-1e-1000', '1024', allowUnderflow: true))))->toBe('8000000000000000');
 });
+
+it('scales plain fractional decimals by exact powers of ten before rounding', function (): void {
+    expect(P::scaleDecimal('1.001', '1000'))->toBe(1001.0)
+        ->and(P::scaleDecimal("\t+1. \n", '1000'))->toBe(1000.0)
+        ->and(P::scaleDecimal('-.125', '1000'))->toBe(-125.0)
+        ->and(P::scaleDecimal('9007199254740.802', '1000'))->toBe(9007199254740802.0)
+        ->and(P::scaleDecimal('1.001e0', '1000'))->toBe(1001.0)
+        ->and(P::scaleDecimal('1', '1000'))->toBe(1000)
+        ->and(P::scaleDecimal('1.001', '1001'))->toBe(1002.001)
+        ->and(bin2hex(pack('E', P::scaleDecimal('-0.0', '1000'))))->toBe('8000000000000000');
+});
+
+it('preserves finite range and malformed-input contracts for decimal power scaling', function (): void {
+    // Exact 5e-327 * 1000 rounds to the least positive binary64 value.
+    $subnormal = '0.' . str_repeat('0', 326) . '5';
+    $underflow = '-0.' . str_repeat('0', 327) . '1';
+    expect(bin2hex(pack('E', P::scaleDecimal($subnormal, '1000'))))->toBe('0000000000000001')
+        ->and(fn () => P::scaleDecimal($underflow, '1000'))->toThrow(NumberOverflowException::class)
+        ->and(bin2hex(pack('E', P::scaleDecimal($underflow, '1000', allowUnderflow: true))))->toBe('8000000000000000')
+        ->and(fn () => P::scaleDecimal(str_repeat('9', 306) . '.0', '1000'))->toThrow(NumberOverflowException::class)
+        ->and(P::scaleDecimal('0.' . str_repeat('0', 1200) . '1', '1' . str_repeat('0', 1201)))->toBe(1.0);
+
+    foreach (['.', '+.', '-.', '1. 2', "1.0\0", "\u{00a0}1.0", '1.0x'] as $literal) {
+        expect(fn () => P::scaleDecimal($literal, '1000'))->toThrow(InvalidNumberException::class);
+    }
+});
+

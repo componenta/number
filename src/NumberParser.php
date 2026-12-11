@@ -172,6 +172,18 @@ final class NumberParser
 
         self::validateScaleFactor($factor);
 
+        // For a plain fractional lexeme, multiplying by an exact decimal
+        // power of ten is equivalent to appending its decimal exponent.
+        // Narrow only once, through the existing floating parser. Integer
+        // lexemes and existing exponents retain the general exact path.
+        if (!$integerLexeme && strlen($value) <= self::LONG_FLOAT_INPUT_LENGTH
+            && $factor[0] === '1' && strspn($factor, '0', 1) === strlen($factor) - 1
+            && strpbrk($value, 'eE') === false) {
+            $scaled = trim($value, " \t\n\r\v\f") . 'e' . (strlen($factor) - 1);
+
+            return self::parseFloat($scaled, $allowUnderflow);
+        }
+
         // A positive exact power of two simply shifts the binary exponent.
         // For short literals rounded strictly above the smallest normal
         // magnitude, that shift commutes with nearest-even rounding.
