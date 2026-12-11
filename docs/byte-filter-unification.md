@@ -1,0 +1,20 @@
+# Byte / Filter integration and parser candidate checkpoint
+
+The parser candidate `f755511b56f0fe4543e8f7a76fd88e328feffaf1` is three commits ahead of Number `f85018fa449e40fd8f2af54c6e3175d7b4bb58ae`. The only changed production file is `src/NumberParser.php`; the only changed test file is `tests/ParserTest.php`. Both consumers pin the same candidate. No package is published or merged into main.
+
+## Verified consumer runs
+
+| Consumer | Revision | Evidence |
+| --- | --- | --- |
+| Byte | [edbf9ee](https://github.com/componenta/byte/commit/edbf9eebdc58d31ee58e8a7e921af8ae3a338c3f) | [CI](https://github.com/componenta/byte/actions/runs/48844596952): 130 Byte tests, 783 Number tests, PHPStan MAX; [rational oracle](https://github.com/componenta/byte/actions/runs/48844596930): 251,426 cases without mismatches on PHP 8.4/8.5 and native i386 |
+| Filter | [eba3499](https://github.com/componenta/filter/commit/eba349902e4c1eeb7baabf9abcac3b49e579ddd6) | [Tests](https://github.com/componenta/filter/actions/runs/48845778070): PHP 8.4 603 passed / 3 skipped, PHP 8.5 606 passed; normal/random/reverse order; [differential](https://github.com/componenta/filter/actions/runs/48845778022): 24,942 comparisons per PHP version, no differences; [Iterator integration](https://github.com/componenta/filter/actions/runs/48845778481) passed |
+
+Filter's [mutation audit](https://github.com/componenta/filter/actions/runs/48845778047) verified 1,410 / 1,551 detections (90.91%) on PHP 8.4 and 1,421 / 1,551 (91.62%) on PHP 8.5. Ten timeouts per runtime were not counted as detections.
+
+## Open Number acceptance work
+
+The [original full mutation workflow](https://github.com/componenta/number/actions/runs/48805793271) has ten completed mutation shards and the final UnsignedBinary shard in progress. This is evidence for its own revision only, not for the parser candidate. The existing global 90% gates and 32-bit survivor replay remain required. Do not combine reports from different source revisions or dependency locks.
+
+The candidate-only workflow runs the existing validated mutation reporter with a singleton NumberParser partition. It preserves complete mutation counts, compiler-rejection and worker-outcome evidence, and excludes timeouts, compiler rejections and unverified outcomes from its verified detection count. It also executes the existing parser contracts and selected independent parser fault probes. Its score is diagnostic for this file, not a replacement for the global gate. The source and test trees are unchanged by this workflow-only checkpoint.
+
+Byte's [paired benchmarks](https://github.com/componenta/byte/actions/runs/48844596956) confirm incremental improvements with the same Number source in both workers. The residual SI parsing overhead against the original baseline is still open; avoid adding duplicate arithmetic to remove it. No performance threshold or release criterion has been relaxed.

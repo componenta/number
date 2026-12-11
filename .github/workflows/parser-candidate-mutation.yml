@@ -1,0 +1,79 @@
+name: Parser Candidate Mutation
+on:
+  push:
+    branches: [refactor/unify-byte-number-parser]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parser:
+    if: github.ref == 'refs/heads/refactor/unify-byte-number-parser'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: number-parser-candidate-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4.28'
+          tools: composer:v2
+          extensions: pcntl
+          coverage: xdebug
+      - run: composer install --no-interaction --prefer-dist
+      - name: Verify the baseline contracts and mutation reporter
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          php -r 'if (PHP_INT_SIZE !== 8) { throw new RuntimeException("Expected 64-bit PHP"); }'
+          python3 -m unittest discover -s tools -p 'test_*.py'
+          vendor/bin/pest tests/ParserTest.php tests/LongDecimalParsingTest.php
+          python3 tools/verify_parser_mutations.py
+          timeout 15s php tools/verify_arithmetic_completion.php --verify-guard
+      - name: Execute the complete mutation set for NumberParser
+        shell: bash
+        env:
+          XDEBUG_MODE: coverage
+        run: |
+          set -euo pipefail
+          count=$(find src -type f -name '*.php' | wc -l)
+          shard=$(python3 tools/mutation_report.py --count "$count" plan | python3 -c 'import json,sys; print(next(x["shard"] for x in json.load(sys.stdin)["include"] if x["paths"] == ["src/NumberParser.php"]))')
+          python3 tools/mutation_report.py --count "$count" run --shard "$shard" --revision "$GITHUB_SHA" --output "$RUNNER_TEMP/parser-mutation.json"
+          python3 - "$RUNNER_TEMP/parser-mutation.json" "$GITHUB_SHA" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          report = json.loads(Path(sys.argv[1]).read_text())
+          if report["revision"] != sys.argv[2] or report["paths"] != ["src/NumberParser.php"]:
+              raise SystemExit("Incorrect candidate revision or mutation scope")
+          result = report["result"]
+          manifest = report["manifest"]
+          compiler_rejections = len(manifest["compile_failures"])
+          worker_failures = sum(f["status"] == "tested" for f in manifest["worker_failures"])
+          killed = result["tested"] - compiler_rejections - worker_failures
+          print(json.dumps({
+              "revision": report["revision"],
+              "paths": report["paths"],
+              "result": result,
+              "compiler_rejections": compiler_rejections,
+              "unverified_detections": worker_failures,
+              "verified_killed": killed,
+              "verified_detection_percent": round(100 * killed / result["generated"], 2),
+              "scope": "NumberParser only; not a global mutation gate",
+          }, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parser-candidate-mutation-report
+          path: |
+            ${{ runner.temp }}/parser-mutation.json
+            ${{ runner.temp }}/parser-mutation.log
+            ${{ runner.temp }}/parser-mutation.manifest
+          if-no-files-found: warn
