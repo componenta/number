@@ -21,8 +21,8 @@ POWER_INTERVAL = 'src/Internal/PowerInterval.php'
 ZERO_EXPONENT = "if ($magnitude === '') {\n            return [0, '0'];"
 FAULTS = (
     (BINARY64, 'zero percent loses its sign',
-     'if ($a == 0.0 || $b == 0.0) {',
-     'if ($a == 0.0 || $b == 1.0) {'),
+     'if ($a == 0 || $b == 0) {\n            // Multiplying by zero is safe and preserves the IEEE zero sign.',
+     'if ($a == 0 || $b == 1) {\n            // Multiplying by zero is safe and preserves the IEEE zero sign.'),
     (COMPARATOR, 'negative signed zero exponent', ZERO_EXPONENT,
      ZERO_EXPONENT.replace("[0, '0']", "[-1, '0']")),
     (COMPARATOR, 'positive signed zero exponent', ZERO_EXPONENT,
