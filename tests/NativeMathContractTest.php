@@ -133,3 +133,91 @@ it('scales original native values by exact decimal powers without intermediate o
         ->and(fn () => NativeMath::scaleByPowerOfTen(5e-324, 632))->toThrow(NumberOverflowException::class)
         ->and(fn () => NativeMath::scaleByPowerOfTen(NAN, 0))->toThrow(InvalidNumberException::class);
 });
+
+it('preserves integer-preferred subtraction for either mixed operand position', function (): void {
+    $mode = NativeResultMode::PreferInteger;
+    expect(NativeMath::subtract(5, 2.0, $mode))->toBe(3)
+        ->and(NativeMath::subtract(5.0, 2, $mode))->toBe(3)
+        ->and(NativeMath::subtract(5.0, 2.0, $mode))->toBe(3.0)
+        ->and(NativeMath::subtract(5, 2.5, $mode))->toBe(2.5)
+        ->and(NativeMath::subtract(5.5, 2, $mode))->toBe(3.5);
+});
+
+it('rounds a nonintegral quotient of original large native integers before narrowing', function (): void {
+    // Python Fraction over the exact integer operands gives the upper
+    // adjacent binary64 value; converting the numerator to float first does not.
+    $n = (int) '9007199254740993';
+    $mode = NativeResultMode::PreferInteger;
+    expect(bin2hex(pack('E', NativeMath::divide($n, 6, $mode))))->toBe('4315555555555556')
+        ->and(bin2hex(pack('E', NativeMath::divide(-$n, 6, $mode))))->toBe('c315555555555556')
+        ->and(NativeMath::divide($n, 3.0, $mode))->toBe(3002399751580331);
+})->skip(PHP_INT_SIZE !== 8, 'Requires a native integer beyond binary64 exact integer precision.');
+
+it('preserves the result representation for each position of mixed integral product quotient operands', function (int|float $a, int|float $b, int|float $divisor, int|float $expected): void {
+    expect(NativeMath::multiplyDivide($a, $b, $divisor, NativeResultMode::PreferInteger))->toBe($expected)
+        ->and(NativeMath::multiplyDivide($a, $b, $divisor))->toBe(9.0)
+        ->and(NativeMath::multiplyDivide($a, $b, $divisor, NativeResultMode::Checked))->toBe(9.0);
+})->with([
+    'all integers' => [6, 3, 2, 9],
+    'first float' => [6.0, 3, 2, 9],
+    'second float' => [6, 3.0, 2, 9],
+    'third float' => [6, 3, 2.0, 9],
+    'only first integer' => [6, 3.0, 2.0, 9],
+    'only second integer' => [6.0, 3, 2.0, 9],
+    'only divisor integer' => [6.0, 3.0, 2, 9],
+    'all floats' => [6.0, 3.0, 2.0, 9.0],
+]);
+
+it('retains the fractional operand representation even if the exact product quotient is integral', function (): void {
+    $mode = NativeResultMode::PreferInteger;
+    expect(NativeMath::multiplyDivide(0.5, 6, 1, $mode))->toBe(3.0)
+        ->and(NativeMath::multiplyDivide(6, 0.5, 1, $mode))->toBe(3.0)
+        ->and(NativeMath::multiplyDivide(2, 3, 0.5, $mode))->toBe(12.0);
+});
+
+it('validates every product quotient operand before accepting a finite result or a zero divisor', function (): void {
+    foreach ([NAN, INF, -INF] as $invalid) {
+        expect(fn () => NativeMath::multiplyDivide($invalid, 2, 0))->toThrow(InvalidNumberException::class)
+            ->and(fn () => NativeMath::multiplyDivide(2, $invalid, 0))->toThrow(InvalidNumberException::class)
+            ->and(fn () => NativeMath::multiplyDivide(0, 2, $invalid))->toThrow(InvalidNumberException::class);
+    }
+    foreach ([0, 0.0, -0.0] as $zero) {
+        expect(fn () => NativeMath::multiplyDivide(6, 3, $zero))->toThrow(NumberDivisionByZeroException::class)
+            ->and(fn () => NativeMath::multiplyDivide(6, 3, $zero, NativeResultMode::PreferInteger))->toThrow(NumberDivisionByZeroException::class);
+    }
+});
+
+it('retains strict and integer-preferred zero representation under decimal scaling', function (): void {
+    $mode = NativeResultMode::PreferInteger;
+    expect(NativeMath::scaleByPowerOfTen(0, -1))->toBe(0.0)
+        ->and(NativeMath::scaleByPowerOfTen(0, -1, NativeResultMode::Checked))->toBe(0.0)
+        ->and(NativeMath::scaleByPowerOfTen(0, -1, $mode))->toBe(0)
+        ->and(NativeMath::scaleByPowerOfTen(0, 1))->toBe(0)
+        ->and(bin2hex(pack('E', NativeMath::scaleByPowerOfTen(-0.0, -1, $mode))))->toBe('8000000000000000')
+        ->and(bin2hex(pack('E', NativeMath::scaleByPowerOfTen(1, -632))))->toBe('0000000000000000')
+        ->and(bin2hex(pack('E', NativeMath::scaleByPowerOfTen(-1, -632))))->toBe('8000000000000000');
+});
+
+it('scales through both sides of the largest exactly representable decimal power', function (): void {
+    // Binary64 expectations computed from exact integer powers and reciprocals.
+    $mode = NativeResultMode::PreferInteger;
+    foreach ([
+        [9, 22, '44b30ee8e7179044'],
+        [9, 23, '44e7d2a320dd7455'],
+        [9, -22, '3b910022090d2561'],
+        [9, -23, '3b5b3369a815089b'],
+    ] as [$value, $exponent, $bits]) {
+        $result = NativeMath::scaleByPowerOfTen($value, $exponent, $mode);
+        expect(is_float($result))->toBeTrue()
+            ->and(bin2hex(pack('E', $result)))->toBe($bits);
+    }
+    expect(fn () => NativeMath::scaleByPowerOfTen(1, strlen((string) PHP_INT_MAX)))->toThrow(NumberOverflowException::class);
+});
+
+it('rounds to the nearest whole value when no precision is supplied', function (): void {
+    expect(NativeMath::round(2.5))->toBe(3.0)
+        ->and(NativeMath::round(-2.5))->toBe(-3.0)
+        ->and(NativeMath::round(2.5, rounding: \RoundingMode::HalfEven))->toBe(2.0)
+        ->and(NativeMath::round(2))->toBe(2);
+});
+

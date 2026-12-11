@@ -1,4 +1,4 @@
-name: Parser Candidate Mutation
+name: Candidate Contract Mutation
 on:
   push:
     branches: [refactor/unify-byte-number-parser]
@@ -8,12 +8,19 @@ permissions:
   contents: read
 
 jobs:
-  parser:
+  contract:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [NumberParser, NativeMath]
+    env:
+      MUTATION_TARGET: ${{ matrix.target }}
     if: github.ref == 'refs/heads/refactor/unify-byte-number-parser'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
-      group: number-parser-candidate-${{ github.ref }}
+      group: number-contract-candidate-${{ github.ref }}-${{ matrix.target }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -32,25 +39,25 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           php -r 'if (PHP_INT_SIZE !== 8) { throw new RuntimeException("Expected 64-bit PHP"); }'
           python3 -m unittest discover -s tools -p 'test_*.py'
-          vendor/bin/pest tests/ParserTest.php tests/LongDecimalParsingTest.php
+          vendor/bin/pest tests/ParserTest.php tests/LongDecimalParsingTest.php tests/NativeMathContractTest.php
           python3 tools/verify_parser_mutations.py
           timeout 15s php tools/verify_arithmetic_completion.php --verify-guard
-      - name: Execute the complete mutation set for NumberParser
+      - name: Execute the complete mutation set for the selected public contract
         shell: bash
         env:
           XDEBUG_MODE: coverage
         run: |
           set -euo pipefail
           count=$(find src -type f -name '*.php' | wc -l)
-          shard=$(python3 tools/mutation_report.py --count "$count" plan | python3 -c 'import json,sys; print(next(x["shard"] for x in json.load(sys.stdin)["include"] if x["paths"] == ["src/NumberParser.php"]))')
+          shard=$(python3 tools/mutation_report.py --count "$count" plan | python3 -c 'import json,sys; print(next(x["shard"] for x in json.load(sys.stdin)["include"] if x["paths"] == ["src/" + sys.argv[1] + ".php"]))' "$MUTATION_TARGET")
           python3 tools/mutation_report.py --count "$count" run --shard "$shard" --revision "$GITHUB_SHA" --output "$RUNNER_TEMP/parser-mutation.json"
-          python3 - "$RUNNER_TEMP/parser-mutation.json" "$GITHUB_SHA" <<'PY'
+          python3 - "$RUNNER_TEMP/parser-mutation.json" "$GITHUB_SHA" "$MUTATION_TARGET" <<'PY'
           import json
           import sys
           from pathlib import Path
 
           report = json.loads(Path(sys.argv[1]).read_text())
-          if report["revision"] != sys.argv[2] or report["paths"] != ["src/NumberParser.php"]:
+          if report["revision"] != sys.argv[2] or report["paths"] != ["src/" + sys.argv[3] + ".php"]:
               raise SystemExit("Incorrect candidate revision or mutation scope")
           result = report["result"]
           manifest = report["manifest"]
@@ -65,13 +72,13 @@ jobs:
               "unverified_detections": worker_failures,
               "verified_killed": killed,
               "verified_detection_percent": round(100 * killed / result["generated"], 2),
-              "scope": "NumberParser only; not a global mutation gate",
+              "scope": sys.argv[3] + " only; not a global mutation gate",
           }, indent=2))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: parser-candidate-mutation-report
+          name: candidate-mutation-report-${{ matrix.target }}
           path: |
             ${{ runner.temp }}/parser-mutation.json
             ${{ runner.temp }}/parser-mutation.log
