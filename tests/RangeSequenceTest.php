@@ -103,3 +103,14 @@ it('keeps mixed integral steps exact across the native upper bound', function ()
         ->and(iterator_to_array(S::boundedAscending(9007199254740993, 9007199254740995, 1.0, 3)))
         ->toBe([9007199254740993, 9007199254740994, 9007199254740995]);
 });
+
+it('never yields a rounded value behind the original mixed native start', function (): void {
+    if (PHP_INT_SIZE !== 8) {
+        test()->markTestSkipped('Requires native 64-bit integers.');
+    }
+    // The exact next term is 18014398509481985.25. Its nearest binary64
+    // value is 18014398509481984.0, behind the original integer start.
+    $values = S::boundedAscending(18014398509481985, 18014398509481990, 0.25, 100);
+    expect($values->current())->toBe(18014398509481985)
+        ->and(fn () => $values->next())->toThrow(NumberDomainException::class);
+});
