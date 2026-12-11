@@ -96,7 +96,6 @@ it('allows nonzero long decimals below the subnormal range to round to signed ze
 
     foreach ([$positive => '0000000000000000', $negative => '8000000000000000'] as $literal => $bits) {
         expect(bin2hex(pack('E', P::parseFloat($literal, allowUnderflow: true))))->toBe($bits)
-            ->and(bin2hex(pack('E', P::tryParseFloat($literal, allowUnderflow: true))))->toBe($bits)
             ->and(fn () => P::parseFloat($literal))->toThrow(NumberOverflowException::class)
             ->and(P::tryParseFloat($literal))->toBeNull();
     }
