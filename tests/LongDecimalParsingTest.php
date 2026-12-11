@@ -89,3 +89,16 @@ it('accepts long compensated finite boundary decimals and rejects true rounding 
             ->and(P::tryParseFloat($input))->toBeNull();
     }
 });
+
+it('allows nonzero long decimals below the subnormal range to round to signed zero only when requested', function (): void {
+    $positive = str_repeat('0', 1100) . '1e-400';
+    $negative = '-' . $positive;
+
+    foreach ([$positive => '0000000000000000', $negative => '8000000000000000'] as $literal => $bits) {
+        expect(bin2hex(pack('E', P::parseFloat($literal, allowUnderflow: true))))->toBe($bits)
+            ->and(bin2hex(pack('E', P::tryParseFloat($literal, allowUnderflow: true))))->toBe($bits)
+            ->and(fn () => P::parseFloat($literal))->toThrow(NumberOverflowException::class)
+            ->and(P::tryParseFloat($literal))->toBeNull();
+    }
+});
+

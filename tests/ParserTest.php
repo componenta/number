@@ -120,3 +120,86 @@ it('preserves finite range and malformed-input contracts for decimal power scali
     }
 });
 
+it('preserves lexical representation when scaling by the identity factor', function (): void {
+    $beyondMax = PHP_INT_SIZE === 8 ? '9223372036854775808' : '2147483648';
+    $beyondBits = PHP_INT_SIZE === 8 ? '43e0000000000000' : '41e0000000000000';
+
+    expect(P::scaleDecimal('00042', '1'))->toBe(42)
+        ->and(P::scaleDecimal('-42', '1'))->toBe(-42)
+        ->and(P::scaleDecimal((string) PHP_INT_MIN, '1'))->toBe(PHP_INT_MIN)
+        ->and(P::scaleDecimal('42.0', '1'))->toBe(42.0)
+        ->and(P::scaleDecimal('42e0', '1'))->toBe(42.0)
+        ->and(bin2hex(pack('E', P::scaleDecimal($beyondMax, '1'))))->toBe($beyondBits)
+        ->and(bin2hex(pack('E', P::scaleDecimal(" \t-0.0\n", '1'))))->toBe('8000000000000000')
+        ->and(P::scaleDecimalToInt('1.2500e2', '1'))->toBe(125)
+        ->and(fn () => P::scaleDecimalToInt('0.125', '1'))->toThrow(InvalidNumberException::class)
+        ->and(fn () => P::scaleDecimalToInt($beyondMax, '1'))->toThrow(NumberOverflowException::class);
+});
+
+it('rejects invalid operand types without coercing them to integers', function (mixed $value): void {
+    expect(P::tryParseInt($value))->toBeNull()
+        ->and(fn () => P::parseInt($value))->toThrow(InvalidNumberException::class);
+})->with([
+    'null' => [null],
+    'boolean true' => [true],
+    'boolean false' => [false],
+    'array' => [[1]],
+    'object' => [new stdClass()],
+]);
+
+it('rejects scale factors outside the positive decimal integer grammar', function (string $factor): void {
+    expect(fn () => P::scaleDecimal('1.25', $factor))->toThrow(InvalidNumberException::class)
+        ->and(fn () => P::scaleDecimalToInt('2', $factor))->toThrow(InvalidNumberException::class);
+})->with([
+    'empty' => [''],
+    'zero' => ['0'],
+    'leading zero' => ['010'],
+    'positive sign' => ['+10'],
+    'negative sign' => ['-10'],
+    'decimal point' => ['10.0'],
+    'exponent' => ['1e1'],
+    'leading space' => [' 10'],
+    'trailing space' => ['10 '],
+    'internal letter' => ['1x0'],
+    'null byte' => ["10\0"],
+]);
+
+it('preserves both signs of exact decimal zero under general integer scaling', function (): void {
+    expect(P::scaleDecimal('0', '3'))->toBe(0)
+        ->and(bin2hex(pack('E', P::scaleDecimal('0.0', '3'))))->toBe('0000000000000000')
+        ->and(bin2hex(pack('E', P::scaleDecimal(" \t-0.0\n", '3'))))->toBe('8000000000000000')
+        ->and(bin2hex(pack('E', P::scaleDecimal('-0e99999', '3'))))->toBe('8000000000000000')
+        ->and(P::scaleDecimalToInt('-0.0', '3'))->toBe(0);
+});
+
+it('rounds overflowing scaled integer lexemes to float only when required', function (): void {
+    $half = PHP_INT_SIZE === 8 ? '4611686018427387904' : '1073741824';
+    $expectedBits = PHP_INT_SIZE === 8 ? '43e0000000000000' : '41e0000000000000';
+
+    expect(P::scaleDecimal('-' . $half, '2'))->toBe(PHP_INT_MIN)
+        ->and(bin2hex(pack('E', P::scaleDecimal($half, '2'))))->toBe($expectedBits)
+        ->and(fn () => P::scaleDecimalToInt($half, '2'))->toThrow(NumberOverflowException::class)
+        ->and(fn () => P::scaleDecimal('1e308', '1024'))->toThrow(NumberOverflowException::class)
+        ->and(fn () => P::scaleDecimal('1e308', '1024', allowUnderflow: true))->toThrow(NumberOverflowException::class);
+});
+
+it('rounds exact products without treating non-power factors as powers of ten or two', function (): void {
+    // The expected binary64 encodings are rounded independently from exact rational products.
+    foreach ([
+        ['1.001', '1010', '408f98147ae147ae'],
+        ['1.001', '20', '4034051eb851eb85'],
+        ['1.001', '110', '405b870a3d70a3d7'],
+        ['9007199254740993.0', '3', '4358000000000001'],
+    ] as [$value, $factor, $bits]) {
+        expect(bin2hex(pack('E', P::scaleDecimal($value, $factor))))->toBe($bits);
+    }
+});
+
+it('rounds a scaled decimal near the smallest normal float before narrowing to binary64', function (): void {
+    // The unscaled decimal rounds to the smallest normal float.
+    // Its exact product by 1024 rounds to the predecessor of 2^-1012.
+    expect(bin2hex(pack('E', P::parseFloat('2.2250738585072012e-308'))))->toBe('0010000000000000')
+        ->and(bin2hex(pack('E', P::scaleDecimal('2.2250738585072012e-308', '1024'))))->toBe('00afffffffffffff')
+        ->and(bin2hex(pack('E', P::scaleDecimal('-2.2250738585072012e-308', '1024'))))->toBe('80afffffffffffff');
+});
+
