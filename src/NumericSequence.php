@@ -61,7 +61,7 @@ final readonly class NumericSequence implements \IteratorAggregate
                 return;
             }
             try {
-                $value = IntegerMath::checkedAdd($value, $step);
+                $value = IntegerMath::add($value, $step);
             } catch (NumberOverflowException) {
                 // An overflowing step has crossed the finite native endpoint.
                 return;

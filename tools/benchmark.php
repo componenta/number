@@ -24,7 +24,7 @@ $range = new NumericRange('9007199254740992','9007199254740994');
 $floatRange = new NumericRange(-1.25,2.75);
 $subjects = [
     'native integer add (non-equivalent baseline)' => static fn (int $i) => $i + 456,
-    'checked integer add' => static fn (int $i) => IntegerMath::checkedAdd($i,456),
+    'checked integer add' => static fn (int $i) => IntegerMath::add($i,456),
     'parse decimal integer' => static fn () => NumberParser::parseInt('922337203685477580'),
     'parse integral scientific notation' => static fn () => NumberParser::parseInt('1.2345e4'),
     'compare native integers' => static fn (int $i) => NumericComparator::compare($i,456),

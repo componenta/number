@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Number;
 
 use Componenta\Number\Exception\NumberDivisionByZeroException;
-use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\Internal\Binary64Arithmetic;
-use Componenta\Number\Internal\DecimalRounding;
 use Componenta\Number\Internal\DyadicArithmetic;
 
 /** Shared scalar arithmetic over the original finite native operands. */
@@ -17,18 +15,11 @@ final class NativeMath
 
     public static function add(int|float $a, int|float $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
     {
-        if ($mode === NativeResultMode::Promoting && is_int($a) !== is_int($b)) {
+        if ($mode === NativeResultMode::PreferInteger && is_int($a) !== is_int($b)) {
             [$a, $b] = self::normalizePair($a, $b);
         }
         if (is_int($a) && is_int($b)) {
-            try {
-                return IntegerMath::checkedAdd($a, $b);
-            } catch (NumberOverflowException $failure) {
-                if ($mode === NativeResultMode::Checked) {
-                    throw $failure;
-                }
-                return FloatMath::finiteResult(Binary64Arithmetic::addNative($a, $b));
-            }
+            return IntegerMath::add($a, $b, $mode);
         }
         return self::needsExactArithmetic($a, $b)
             ? FloatMath::finiteResult(Binary64Arithmetic::addNative($a, $b))
@@ -37,18 +28,11 @@ final class NativeMath
 
     public static function subtract(int|float $a, int|float $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
     {
-        if ($mode === NativeResultMode::Promoting && is_int($a) !== is_int($b)) {
+        if ($mode === NativeResultMode::PreferInteger && is_int($a) !== is_int($b)) {
             [$a, $b] = self::normalizePair($a, $b);
         }
         if (is_int($a) && is_int($b)) {
-            try {
-                return IntegerMath::checkedSubtract($a, $b);
-            } catch (NumberOverflowException $failure) {
-                if ($mode === NativeResultMode::Checked) {
-                    throw $failure;
-                }
-                return FloatMath::finiteResult(Binary64Arithmetic::subtractNative($a, $b));
-            }
+            return IntegerMath::subtract($a, $b, $mode);
         }
         return self::needsExactArithmetic($a, $b)
             ? FloatMath::finiteResult(Binary64Arithmetic::subtractNative($a, $b))
@@ -57,37 +41,26 @@ final class NativeMath
 
     public static function multiply(int|float $a, int|float $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
     {
-        if ($mode === NativeResultMode::Promoting && is_int($a) !== is_int($b)) {
+        if ($mode === NativeResultMode::PreferInteger && is_int($a) !== is_int($b)) {
             [$a, $b] = self::normalizePair($a, $b);
         }
         if (is_int($a) && is_int($b)) {
-            try {
-                return IntegerMath::checkedMultiply($a, $b);
-            } catch (NumberOverflowException $failure) {
-                if ($mode === NativeResultMode::Checked) {
-                    throw $failure;
-                }
-                return FloatMath::finiteResult(Binary64Arithmetic::multiplyNative($a, $b));
-            }
+            return IntegerMath::multiply($a, $b, $mode);
         }
         return self::needsExactArithmetic($a, $b)
             ? FloatMath::finiteResult(Binary64Arithmetic::multiplyNative($a, $b))
             : FloatMath::multiply($a, $b);
     }
 
-    /** Ordinary checked division returns float; promoting division retains an exact native integer quotient. */
+    /** Ordinary checked division returns float; integer-preferred division retains an exact native integer quotient. */
     public static function divide(int|float $a, int|float $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
     {
-        if ($mode === NativeResultMode::Promoting) {
+        if ($mode === NativeResultMode::PreferInteger) {
             if (is_int($a) !== is_int($b)) {
                 [$a, $b] = self::normalizePair($a, $b);
             }
             if (is_int($a) && is_int($b) && IntegerMath::remainder($a, $b) === 0) {
-                try {
-                    return IntegerMath::divide($a, $b);
-                } catch (NumberOverflowException) {
-                    return FloatMath::finiteResult(Binary64Arithmetic::divideNative($a, $b));
-                }
+                return IntegerMath::divide($a, $b, $mode);
             }
         }
         if (self::needsExactArithmetic($a, $b)) {
@@ -102,7 +75,7 @@ final class NativeMath
     /** Truncated quotient remainder, with the dividend's sign. */
     public static function remainder(int|float $a, int|float $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
     {
-        if ($mode === NativeResultMode::Promoting && is_int($a) !== is_int($b)) {
+        if ($mode === NativeResultMode::PreferInteger && is_int($a) !== is_int($b)) {
             [$a, $b] = self::normalizePair($a, $b);
         }
         if (is_int($a) && is_int($b)) {
@@ -128,19 +101,18 @@ final class NativeMath
         if ($divisor == 0) {
             throw new NumberDivisionByZeroException('Division by zero.');
         }
-        if ($mode === NativeResultMode::Promoting && (is_int($a) || is_int($b) || is_int($divisor))) {
+        if ($mode === NativeResultMode::PreferInteger && (is_int($a) || is_int($b) || is_int($divisor))) {
             $a = NumberParser::tryParseInt($a) ?? $a;
             $b = NumberParser::tryParseInt($b) ?? $b;
             $divisor = NumberParser::tryParseInt($divisor) ?? $divisor;
         }
         $integral = is_int($a) && is_int($b) && is_int($divisor);
         if ($integral) {
-            try {
-                $product = IntegerMath::checkedMultiply($a, $b);
+            $product = $a * $b;
+            if (is_int($product)) {
                 return self::divide($product, $divisor, $mode);
-            } catch (NumberOverflowException) {
-                // The exact final ratio may fit even if the product does not.
             }
+            // Discard the overflowing probe. The exact final ratio may fit.
         }
         if ($a == 0 || $b == 0) {
             // At least one operand is zero; preserve the floating zero sign.
@@ -152,7 +124,7 @@ final class NativeMath
             $numerator = DyadicArithmetic::negate($numerator);
             $denominator = DyadicArithmetic::negate($denominator);
         }
-        if ($mode === NativeResultMode::Promoting && $integral) {
+        if ($mode === NativeResultMode::PreferInteger && $integral) {
             $integer = DyadicArithmetic::tryIntegerQuotient($numerator, $denominator);
             if ($integer !== null) {
                 return $integer;
@@ -163,19 +135,9 @@ final class NativeMath
 
     public static function round(int|float $value, int $precision = 0, \RoundingMode $rounding = \RoundingMode::HalfAwayFromZero, NativeResultMode $mode = NativeResultMode::Checked): int|float
     {
-        if (is_float($value)) {
-            return FloatMath::round($value, $precision, $rounding);
-        }
-        try {
-            return IntegerMath::round($value, $precision, $rounding);
-        } catch (NumberOverflowException $failure) {
-            if ($mode === NativeResultMode::Checked || $precision < -308) {
-                throw $failure;
-            }
-            // Use the same exact rounded coefficient, not a rounded input float.
-            $coefficient = DecimalRounding::integerCoefficient($value, $precision, $rounding);
-            return FloatMath::finiteResult((float) ($coefficient . 'e' . (-$precision)));
-        }
+        return is_int($value)
+            ? IntegerMath::round($value, $precision, $rounding, $mode)
+            : FloatMath::round($value, $precision, $rounding);
     }
 
     /** @return array{int|float, int|float} */

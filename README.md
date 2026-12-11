@@ -107,7 +107,8 @@ All operands and results are native integers.
 
 | Operations | Contract |
 |---|---|
-| `checkedAdd`, `checkedSubtract`, `checkedMultiply`, `checkedPower` | Exact result or overflow exception; power requires a nonnegative exponent. |
+| `add`, `subtract`, `multiply` | Exact integer result or overflow exception by default; explicit `NativeResultMode::PreferInteger` permits a finite float. |
+| `checkedPower` | Exact integer result or overflow exception; exponent must be nonnegative. |
 | `saturatingAdd`, `saturatingSubtract`, `saturatingMultiply` | Clamp overflow to the appropriate native limit. |
 | `negate`, `abs` | Throw when the result is not representable. |
 | `divide`, `floorDiv`, `ceilDiv` | Quotient toward zero, negative infinity or positive infinity. |
@@ -221,11 +222,12 @@ See the [development guide](https://github.com/componenta/number/blob/main/docs/
 
 ## Shared native arithmetic for dimensional values
 
-`NativeMath` owns the scalar dispatch used by `Number` and adapters such as Byte. Its default `NativeResultMode::Checked` retains checked native integer arithmetic and binary64 ordinary division. `NativeResultMode::Promoting` keeps a native integer for mixed integral operands when both fit, preserves an exact native integer quotient, and converts an overflowing integer result directly from its exact represented operands to finite binary64. Two floating operands retain their floating type. Nonfinite inputs and results are rejected; remainder uses the dividend's sign.
+`NativeMath` owns the scalar dispatch used by `Number` and adapters such as Byte. Its default `NativeResultMode::Checked` retains checked native integer arithmetic and binary64 ordinary division. `NativeResultMode::PreferInteger` keeps a native integer for mixed integral operands when both fit, preserves an exact native integer quotient, and converts an overflowing integer result directly from its exact represented operands to finite binary64. Two floating operands retain their floating type. Nonfinite inputs and results are rejected; remainder uses the dividend's sign.
 
-`NativeMath::multiplyDivide()` evaluates the represented product divided by a nonzero divisor without overflowing or prematurely rounding the intermediate product. Promoting mode retains an exact native integral result for native integral operands. `NativeMath::round()` uses the existing exact decimal rounding implementation in both modes.
+`NativeMath::multiplyDivide()` evaluates the represented product divided by a nonzero divisor without overflowing or prematurely rounding the intermediate product. Integer-preferred mode retains an exact native integral result for native integral operands. `NativeMath::round()` uses the existing exact decimal rounding implementation in both modes.
 
-`NumericAggregate::sum()` and `average()` accept the same optional result mode. Checked mode keeps the existing contracts. Promoting mode normalizes exactly representable integral floats to integers, retains exact native integral results when possible, and rounds other finite results once from the shared exact accumulator. It does not approximate a large integer mean by first rounding the sum.
+`NumericAggregate::sum()` and `average()` accept the same optional result mode. Checked mode keeps the existing contracts. Integer-preferred mode normalizes exactly representable integral floats to integers, retains exact native integral results when possible, and rounds other finite results once from the shared exact accumulator. It does not approximate a large integer mean by first rounding the sum.
 
 These contracts are developed on `refactor/unify-byte-number` from the exact Filter/Number candidate. They are not yet a published API.
 
+The integer operations `IntegerMath::add()`, `subtract()` and `multiply()` now own the overflow policy directly. The old checked-only method names are removed, not aliases. NativeMath delegates integer operands, integral division and integer rounding to IntegerMath; expected promotion and intermediate product overflow do not throw and catch exceptions. The nullable integer parser and throwing integer parser use a single exact conversion path; a rejected nullable conversion does not construct an exception. NativeMath keeps the original mixed/floating kernels and explicit result mode. No new dependencies are introduced.

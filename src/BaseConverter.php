@@ -38,7 +38,7 @@ final class BaseConverter
             if ($digit === false) {
                 throw new InvalidNumberException('Digit outside radix.');
             }
-            $result = IntegerMath::checkedSubtract(IntegerMath::checkedMultiply($result, $radix), $digit);
+            $result = IntegerMath::subtract(IntegerMath::multiply($result, $radix), $digit);
         }
         return $negative ? $result : IntegerMath::negate($result);
     }

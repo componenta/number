@@ -60,7 +60,7 @@ final class NumericAggregate
         }
 
         $denominator = DyadicArithmetic::decompose($count);
-        if ($mode === NativeResultMode::Promoting && !$floating) {
+        if ($mode === NativeResultMode::PreferInteger && !$floating) {
             $integer = DyadicArithmetic::tryIntegerQuotient($total, $denominator);
             if ($integer !== null) {
                 return $integer;
@@ -241,7 +241,7 @@ final class NumericAggregate
 
         foreach ($values as $value) {
             $number = self::requireNumber($value);
-            if ($mode === NativeResultMode::Promoting && is_float($number)) {
+            if ($mode === NativeResultMode::PreferInteger && is_float($number)) {
                 $number = NumberParser::tryParseInt($number) ?? $number;
             }
             if ($countValues) {
@@ -257,7 +257,7 @@ final class NumericAggregate
             if ($exact === null && (is_int($number) || ($number >= (float) PHP_INT_MIN
                 && $number < -(float) PHP_INT_MIN && floor($number) === $number))) {
                 try {
-                    $native = IntegerMath::checkedAdd($native, (int) $number);
+                    $native = IntegerMath::add($native, (int) $number);
                     continue;
                 } catch (NumberOverflowException) {
                     // Preserve both original operands below.
@@ -300,7 +300,7 @@ final class NumericAggregate
         $limit[0] = 1;
         $comparison = DyadicArithmetic::compareMagnitude([1, $bits, $scale], $limit);
         if ($comparison > 0) {
-            if ($mode === NativeResultMode::Promoting) {
+            if ($mode === NativeResultMode::PreferInteger) {
                 return FloatMath::finiteResult(DyadicArithmetic::quotient($value, DyadicArithmetic::ONE));
             }
             throw new NumberOverflowException('Integer aggregate exceeds the native range.');

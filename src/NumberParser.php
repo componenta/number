@@ -51,20 +51,29 @@ final class NumberParser
      */
     public static function parseInt(mixed $value): int
     {
+        return self::readInteger($value, true);
+    }
+
+    /**
+     * @return ($checked is true ? int : int|null)
+     * @throws InvalidNumberException|NumberOverflowException
+     */
+    private static function readInteger(mixed $value, bool $checked): ?int
+    {
         if (is_int($value)) {
             return $value;
         }
         if (is_float($value)) {
             if (!is_finite($value) || floor($value) !== $value) {
-                throw new InvalidNumberException('Expected a finite integral value.');
+                return $checked ? throw new InvalidNumberException('Expected a finite integral value.') : null;
             }
             if ($value < PHP_INT_MIN || $value >= -(float) PHP_INT_MIN) {
-                throw new NumberOverflowException('Value exceeds the native integer range.');
+                return $checked ? throw new NumberOverflowException('Value exceeds the native integer range.') : null;
             }
             return (int) $value;
         }
         if (!is_string($value)) {
-            throw new InvalidNumberException('Expected an integral decimal value.');
+            return $checked ? throw new InvalidNumberException('Expected an integral decimal value.') : null;
         }
 
         // Fast path for integer lexemes; strip only PHP numeric whitespace.
@@ -73,13 +82,13 @@ final class NumberParser
             $offset = ($lexeme[0] === '+' || $lexeme[0] === '-') ? 1 : 0;
             $length = strlen($lexeme);
             if ($length > $offset && strspn($lexeme, '0123456789', $offset) === $length - $offset) {
-                return self::fromMagnitude(substr($lexeme, $offset), $lexeme[0] === '-');
+                return self::fromMagnitude(substr($lexeme, $offset), $lexeme[0] === '-', $checked);
             }
         }
 
         $normalized = NumericValueComparator::normalize($value);
         if ($normalized === null) {
-            throw new InvalidNumberException('Expected an integral decimal value.');
+            return $checked ? throw new InvalidNumberException('Expected an integral decimal value.') : null;
         }
         [$sign, $digits, , [$scaleSign, $scaleMagnitude]] = $normalized;
         if ($sign === 0) {
@@ -89,28 +98,32 @@ final class NumberParser
         if ($scaleSign < 0) {
             $length = strlen($digits);
             if (UnsignedDecimal::compare($scaleMagnitude, (string) $length) >= 0) {
-                throw new InvalidNumberException('Expected an integral decimal value.');
+                return $checked ? throw new InvalidNumberException('Expected an integral decimal value.') : null;
             }
             $scale = (int) $scaleMagnitude;
             if (strspn($digits, '0', $length - $scale, $scale) !== $scale) {
-                throw new InvalidNumberException('Expected an integral decimal value.');
+                return $checked ? throw new InvalidNumberException('Expected an integral decimal value.') : null;
             }
             $digits = substr($digits, 0, $length - $scale);
         } elseif ($scaleSign > 0) {
             $nativeDigits = strlen((string) PHP_INT_MAX);
             if (strlen($digits) >= $nativeDigits) {
-                throw new NumberOverflowException('Value exceeds the native integer range.');
+                return $checked ? throw new NumberOverflowException('Value exceeds the native integer range.') : null;
             }
             // The suffix is bounded even when the scale does not fit an int.
             // In that case PHP saturates the cast and the full suffix still
             // produces a magnitude that fromMagnitude rejects as overflow.
             $digits .= substr(str_repeat('0', $nativeDigits), 0, (int) $scaleMagnitude);
         }
-        return self::fromMagnitude($digits, $sign < 0);
+        return self::fromMagnitude($digits, $sign < 0, $checked);
     }
 
-    /** Convert decimal magnitude after lexical/integrality validation. */
-    private static function fromMagnitude(string $digits, bool $negative): int
+    /**
+     * Convert decimal magnitude after lexical/integrality validation.
+     * @return ($checked is true ? int : int|null)
+     * @throws NumberOverflowException
+     */
+    private static function fromMagnitude(string $digits, bool $negative, bool $checked): ?int
     {
         $digits = ltrim($digits, '0');
         if ($digits === '') {
@@ -118,18 +131,14 @@ final class NumberParser
         }
         $limit = $negative ? substr((string) PHP_INT_MIN, 1) : (string) PHP_INT_MAX;
         if (UnsignedDecimal::compare($digits, $limit) > 0) {
-            throw new NumberOverflowException('Value exceeds the native integer range.');
+            return $checked ? throw new NumberOverflowException('Value exceeds the native integer range.') : null;
         }
         return (int) (($negative ? '-' : '') . $digits);
     }
 
     public static function tryParseInt(mixed $value): ?int
     {
-        try {
-            return self::parseInt($value);
-        } catch (NumberExceptionInterface) {
-            return null;
-        }
+        return self::readInteger($value, false);
     }
 
     /** Explicit approximate conversion to binary64; rejects overflow and nonzero underflow to zero.

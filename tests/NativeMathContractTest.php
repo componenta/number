@@ -11,7 +11,7 @@ use Componenta\Number\Number;
 use Componenta\Number\NumericAggregate;
 
 it('retains the checked numeric contract and explicit finite integer promotion', function (): void {
-    $mode = NativeResultMode::Promoting;
+    $mode = NativeResultMode::PreferInteger;
     expect(fn () => NativeMath::add(PHP_INT_MAX, 1))->toThrow(NumberOverflowException::class)
         ->and(fn () => (new Number(PHP_INT_MAX))->add(1))->toThrow(NumberOverflowException::class)
         ->and(NativeMath::add(PHP_INT_MAX, 1, $mode))->toBe(-(float) PHP_INT_MIN)
@@ -34,7 +34,7 @@ it('does not round an odd large integer before arithmetic with another native va
     }
 
     $n = 9007199254740993;
-    $mode = NativeResultMode::Promoting;
+    $mode = NativeResultMode::PreferInteger;
     expect(NativeMath::add($n, 0.0, $mode))->toBe($n)
         ->and(NativeMath::multiply($n, 1.0, $mode))->toBe($n)
         ->and(NativeMath::divide($n, 1.0, $mode))->toBe($n)
@@ -45,7 +45,7 @@ it('does not round an odd large integer before arithmetic with another native va
 });
 
 it('rounds an exact product quotient only after removing the intermediate scale', function (): void {
-    $mode = NativeResultMode::Promoting;
+    $mode = NativeResultMode::PreferInteger;
     expect(NativeMath::multiplyDivide(PHP_INT_MAX, 8, 8, $mode))->toBe(PHP_INT_MAX)
         ->and(NativeMath::multiplyDivide(PHP_INT_MIN, 8, 8, $mode))->toBe(PHP_INT_MIN)
         ->and(NativeMath::multiplyDivide(PHP_INT_MAX, 8, -8, $mode))->toBe(-PHP_INT_MAX)
@@ -57,7 +57,7 @@ it('rounds an exact product quotient only after removing the intermediate scale'
 });
 
 it('retains exact integral means and signed sums in promoting aggregation', function (): void {
-    $mode = NativeResultMode::Promoting;
+    $mode = NativeResultMode::PreferInteger;
     $max = PHP_INT_MAX;
     $min = PHP_INT_MIN;
     expect(NumericAggregate::average([$max, $max], $mode))->toBe($max)
@@ -75,7 +75,7 @@ it('retains exact integral means and signed sums in promoting aggregation', func
 });
 
 it('rounds integers before promotion rather than rounding an already converted float', function (): void {
-    $mode = NativeResultMode::Promoting;
+    $mode = NativeResultMode::PreferInteger;
     expect(NativeMath::round(PHP_INT_MAX, 2, mode: $mode))->toBe(PHP_INT_MAX)
         ->and(NativeMath::round(-15, -1, mode: $mode))->toBe(-20)
         ->and(NativeMath::round(PHP_INT_MAX, -1, mode: $mode))->toBe(PHP_INT_SIZE === 8 ? 9223372036854775810.0 : 2147483650.0)

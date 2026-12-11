@@ -23,7 +23,7 @@ CAST_WARNING_CASES = frozenset({
     'included exclusive native upper bound',
     'accepted float below native minimum',
 })
-CAST_SITE = '$native = IntegerMath::checkedAdd($native, (int) $number);'
+CAST_SITE = '$native = IntegerMath::add($native, (int) $number);'
 
 
 def run(rows, source=None):

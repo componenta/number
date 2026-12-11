@@ -8,12 +8,12 @@ use Componenta\Number\Exception\NumberDomainException;
 
 it('throws on integer overflow instead of returning floats', function (): void {
     foreach ([
-        fn () => M::checkedAdd(PHP_INT_MAX,1),
-        fn () => M::checkedAdd(PHP_INT_MIN,-1),
-        fn () => M::checkedSubtract(PHP_INT_MIN,1),
-        fn () => M::checkedSubtract(PHP_INT_MAX,-1),
-        fn () => M::checkedMultiply(PHP_INT_MAX,2),
-        fn () => M::checkedMultiply(PHP_INT_MIN,-1),
+        fn () => M::add(PHP_INT_MAX,1),
+        fn () => M::add(PHP_INT_MIN,-1),
+        fn () => M::subtract(PHP_INT_MIN,1),
+        fn () => M::subtract(PHP_INT_MAX,-1),
+        fn () => M::multiply(PHP_INT_MAX,2),
+        fn () => M::multiply(PHP_INT_MIN,-1),
         fn () => M::negate(PHP_INT_MIN),
         fn () => M::divide(PHP_INT_MIN,-1),
         fn () => M::checkedPower(2,PHP_INT_SIZE*8-1),

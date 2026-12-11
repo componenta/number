@@ -30,7 +30,7 @@ final class NumberBench
         $this->floatRange = new NumericRange(-1.25,2.75);
     }
 
-    public function benchCheckedAdd(): void { IntegerMath::checkedAdd(123,456); }
+    public function benchCheckedAdd(): void { IntegerMath::add(123,456); }
     public function benchParseInteger(): void { NumberParser::parseInt('922337203685477580'); }
     public function benchParseScientific(): void { NumberParser::parseInt('1.2345e4'); }
     public function benchIntegerCompare(): void { NumericComparator::compare(123,456); }

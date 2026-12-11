@@ -69,7 +69,7 @@ foreach ($decimal['parity'] as [$a,$even,$odd]) {
 $integer=$fixture('integer-oracle');
 foreach ($integer['widths'][(string)(PHP_INT_SIZE*8)] as $row) {
     [$a,$b]=[(int)$row[0],(int)$row[1]];
-    foreach (['checkedAdd'=>2,'checkedSubtract'=>3,'checkedMultiply'=>4,'saturatingAdd'=>5,'saturatingSubtract'=>6,'saturatingMultiply'=>7,'divide'=>8,'floorDiv'=>9,'ceilDiv'=>10,'remainder'=>11,'modulo'=>12] as $method=>$index) {
+    foreach (['add'=>2,'subtract'=>3,'multiply'=>4,'saturatingAdd'=>5,'saturatingSubtract'=>6,'saturatingMultiply'=>7,'divide'=>8,'floorDiv'=>9,'ceilDiv'=>10,'remainder'=>11,'modulo'=>12] as $method=>$index) {
         $op=static fn () => I::$method($a,$b);
         $context="$method($a,$b)";
         if ($row[$index]===null) {
