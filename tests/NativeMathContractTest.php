@@ -292,3 +292,37 @@ it('does not round the decimal scaling factor before applying a nonrepresentable
     expect(bin2hex(pack('E', NativeMath::scaleByPowerOfTen(3, 23, $mode))))->toBe('44cfc3842bd1f072')
         ->and(bin2hex(pack('E', NativeMath::scaleByPowerOfTen(7, -23, $mode))))->toBe('3b5527fcd8105c07');
 });
+
+it('preserves finite division and exception contracts for mixed operands that cannot become integers', function (): void {
+    foreach ([null, NativeResultMode::Checked, NativeResultMode::PreferInteger] as $mode) {
+        expect(NativeMath::divide(1, 0.5, $mode))->toBe(2.0)
+            ->and(NativeMath::divide(2.5, 2, $mode))->toBe(1.25)
+            ->and(bin2hex(pack('E', NativeMath::divide(0, -0.5, $mode))))->toBe('8000000000000000')
+            ->and(fn () => NativeMath::divide(1, 5e-324, $mode))->toThrow(NumberOverflowException::class)
+            ->and(fn () => NativeMath::divide(-1, 5e-324, $mode))->toThrow(NumberOverflowException::class);
+
+        foreach ([NAN, INF, -INF] as $invalid) {
+            expect(fn () => NativeMath::divide(1, $invalid, $mode))->toThrow(InvalidNumberException::class)
+                ->and(fn () => NativeMath::divide($invalid, 1, $mode))->toThrow(InvalidNumberException::class);
+        }
+    }
+});
+
+it('preserves the direction and original native representation of decimal scaling by one power', function (): void {
+    foreach ([null, NativeResultMode::Checked, NativeResultMode::PreferInteger] as $mode) {
+        expect(NativeMath::scaleByPowerOfTen(3, 1, $mode))->toBe(30)
+            ->and(NativeMath::scaleByPowerOfTen(-3, 1, $mode))->toBe(-30)
+            ->and(NativeMath::scaleByPowerOfTen(0.25, 1, $mode))->toBe(2.5)
+            ->and(NativeMath::scaleByPowerOfTen(3, -1, $mode))->toBeFloat()
+            ->and(bin2hex(pack('E', NativeMath::scaleByPowerOfTen(3, -1, $mode))))->toBe('3fd3333333333333');
+    }
+});
+
+it('rounds nonzero fractional magnitudes below the binary64 range to the correct signed zero', function (): void {
+    foreach ([null, NativeResultMode::Checked, NativeResultMode::PreferInteger] as $mode) {
+        expect(NativeMath::scaleByPowerOfTen(0.5, -632, $mode))->toBeFloat()
+            ->and(bin2hex(pack('E', NativeMath::scaleByPowerOfTen(0.5, -632, $mode))))->toBe('0000000000000000')
+            ->and(bin2hex(pack('E', NativeMath::scaleByPowerOfTen(-0.5, -632, $mode))))->toBe('8000000000000000');
+    }
+});
+
