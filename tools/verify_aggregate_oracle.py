@@ -14,6 +14,7 @@ from oracle_driver import verify_json_oracle
 
 
 OPERATIONS = ('sum', 'product', 'average', 'min', 'max')
+PREFERRED_OPERATIONS = ('sum-prefer-integer', 'average-prefer-integer')
 
 
 def encode(value):
@@ -23,6 +24,14 @@ def encode(value):
 
 
 def expected(method, values, budget, width):
+    preferred = method in PREFERRED_OPERATIONS
+    low, high = -(1 << (width - 1)), (1 << (width - 1)) - 1
+    if preferred:
+        method = method.removesuffix('-prefer-integer')
+        # Integer preference normalizes the exact represented value, not
+        # the decimal spelling or a cast of an out-of-range float.
+        values = [int(x) if type(x) is float and x.is_integer()
+                  and low <= int(x) <= high else x for x in values]
     floating = any(type(x) is float for x in values)
     exact = [Fraction(x) for x in values]
     if method in ('min', 'max'):
@@ -48,7 +57,9 @@ def expected(method, values, budget, width):
         result = sum(exact, Fraction(0))
         if method == 'average':
             result /= len(values)
-    if floating or method == 'average':
+    if preferred and not floating and result.denominator == 1 and low <= result <= high:
+        return encode(int(result))
+    if preferred or floating or method == 'average':
         try:
             rounded = float(result)
         except OverflowError:
@@ -220,7 +231,7 @@ def boundary_vectors(width, samples):
     return rows
 
 
-def integral_sum_vectors(width, samples):
+def integral_sum_vectors(width, samples, methods=('sum', 'average')):
     """Bracket native casts and exercise exact cancellation before later values."""
     rng = random.Random(37651)
     minimum, maximum = -(1 << (width - 1)), (1 << (width - 1)) - 1
@@ -234,7 +245,7 @@ def integral_sum_vectors(width, samples):
 
     def add(values):
         encoded = [encode(x) for x in values]
-        for method in ('sum', 'average'):
+        for method in methods:
             rows.append([method, encoded, None, expected(method, values, None, width)])
 
     for _ in range(samples):
@@ -249,6 +260,21 @@ def integral_sum_vectors(width, samples):
                              [upper, minimum], [lower, maximum, 1]])
         add(prefix + values)
         add([*values, *prefix])
+    return rows
+
+
+def preferred_vectors(width, samples):
+    """Check the integer-preferred sum and mean contract used by adapters."""
+    rows = []
+    pool = [-2, -1, 0, 1, 2, -0.0, 0.0, -1.0, 1.0, -0.5, 0.5]
+    for size in range(4):
+        for values in itertools.product(pool, repeat=size):
+            encoded = [encode(x) for x in values]
+            for method in PREFERRED_OPERATIONS:
+                rows.append([method, encoded, None, expected(method, values, None, width)])
+    # Keep the random workload bounded independently of the exhaustive
+    # short lists, while sharing the same native-width boundary generator.
+    rows.extend(integral_sum_vectors(width, min(samples, 500), PREFERRED_OPERATIONS))
     return rows
 
 
@@ -269,7 +295,8 @@ def main():
         raise RuntimeError(f'Unsupported native integer width: {width}')
     rows = (vectors(width, args.samples) + long_vectors(width, args.long_samples)
             + boundary_vectors(width, args.boundary_samples)
-            + integral_sum_vectors(width, args.samples))
+            + integral_sum_vectors(width, args.samples)
+            + preferred_vectors(width, args.samples))
     verify_json_oracle(['php', str(Path(__file__).with_suffix('.php'))],
                        rows, 'independent aggregate checks passed.', width=width)
 

@@ -111,6 +111,20 @@ def main():
          'sum', [7, 0.125, -7, -0.125, 3], None),
         ('reset nonzero exact sum', 'if ($exact[0] === 0) {', 'if ($exact[0] !== 0) {',
          'average', [0.125, 0.25, 0.5], None),
+        ('lost integer-preferred operand normalization',
+         'if ($mode === NativeResultMode::PreferInteger && is_float($number)) {',
+         'if (false) {', 'sum-prefer-integer', [2.0, 4], None),
+        ('lost preferred finite overflow promotion',
+         'return self::finish($total, $floating, $mode);',
+         'return self::finish($total, $floating);',
+         'sum-prefer-integer', [(1 << (width-1))-1, 1], None),
+        ('lost preferred exact integral mean',
+         'if ($mode === NativeResultMode::PreferInteger && !$floating) {',
+         'if (false) {', 'average-prefer-integer', [2.0, 4.0], None),
+        ('integer mean with original fractional operands',
+         'if ($mode === NativeResultMode::PreferInteger && !$floating) {',
+         'if ($mode === NativeResultMode::PreferInteger) {',
+         'average-prefer-integer', [0.5, 1.5], None),
     )
     if width == 32:
         cases += (

@@ -6,6 +6,7 @@ require __DIR__ . '/bootstrap.php';
 
 use Componenta\Number\Exception\NumberExceptionInterface;
 use Componenta\Number\NumericAggregate as A;
+use Componenta\Number\NativeResultMode;
 
 // Valid oracle cases must not produce PHP diagnostics, even if a result
 // happens to match the mathematical reference.
@@ -42,8 +43,10 @@ foreach ($rows as $index => [$method, $encoded, $budget, $expected]) {
     try {
         $result = match ($method) {
             'sum' => A::sum($values),
+            'sum-prefer-integer' => A::sum($values, NativeResultMode::PreferInteger),
             'product' => $budget === null ? A::product($values) : A::product($values, $budget),
             'average' => A::average($values),
+            'average-prefer-integer' => A::average($values, NativeResultMode::PreferInteger),
             'min' => A::min($values),
             'max' => A::max($values),
             default => throw new LogicException('Unknown aggregate oracle operation.'),

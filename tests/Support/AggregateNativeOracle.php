@@ -7,6 +7,7 @@ namespace Componenta\Number\Tests\Support;
 use Componenta\Number\Exception\NumberExceptionInterface;
 use Componenta\Number\Exception\NumberOverflowException;
 use Componenta\Number\NumericAggregate as A;
+use Componenta\Number\NativeResultMode;
 
 /**
  * Independent native-width public contract witnesses. Expected floating
@@ -105,6 +106,32 @@ function aggregateNativeCases(): \Generator
         ['late zero and sign after product budget exhaustion', 'product', [...array_fill(0, 3 * $width, 3), 0, -0.5], $width, $negativeZero],
         ['invalid value after product budget exhaustion', 'product', [...array_fill(0, 3 * $width, 3), 0, INF], $width,
             ['e', 'InvalidNumberException']],
+        // Integer preference applies to the actual represented input.
+        // Exact sums and means below are independent rational references.
+        ['preferred empty sum', 'sum-prefer-integer', [], null, ['i', '0']],
+        ['preferred empty average', 'average-prefer-integer', [], null, ['e', 'NumberDomainException']],
+        ['preferred integral float sum', 'sum-prefer-integer', [2.0, 4.0], null, ['i', '6']],
+        ['preferred integral float mean', 'average-prefer-integer', [2.0, 4.0], null, ['i', '3']],
+        ['preferred positive overflow', 'sum-prefer-integer', [$maximum, 1], null,
+            ['f', $native64 ? '43e0000000000000' : '41e0000000000000']],
+        ['preferred negative overflow', 'sum-prefer-integer', [$minimum, -1], null,
+            ['f', $native64 ? 'c3e0000000000000' : 'c1e0000000200000']],
+        ['preferred exclusive upper bound remains floating', 'sum-prefer-integer', [-(float) $minimum, $minimum, 1], null,
+            ['f', '3ff0000000000000']],
+        ['preferred exact maximum mean', 'average-prefer-integer', [$maximum, $maximum], null, ['i', (string) $maximum]],
+        ['preferred exact minimum mean', 'average-prefer-integer', [$minimum, $minimum], null, ['i', (string) $minimum]],
+        ['preferred overflow cancellation', 'sum-prefer-integer', [$maximum, 1, $minimum], null, ['i', '0']],
+        ['preferred fractional inputs keep floating mean', 'average-prefer-integer', [0.5, 1.5], null, ['f', '3ff0000000000000']],
+        ['preferred fractional inputs keep floating sum', 'sum-prefer-integer', [0.5, 1.5], null, ['f', '4000000000000000']],
+        ['preferred cancellation of mixed integral inputs', 'sum-prefer-integer', [$maximum, 1.0, -$maximum], null, ['i', '1']],
+        ['preferred nonintegral mean', 'average-prefer-integer', [$maximum, 1.0, -$maximum], null, ['f', '3fd5555555555555']],
+        ['preferred negative underflow mean', 'average-prefer-integer', [-$tiny, 0.0], null, $negativeZero],
+        ['preferred inclusive minimum normalizes', 'sum-prefer-integer', [(float) $minimum, $maximum], null, ['i', '-1']],
+        ['preferred inclusive minimum mean', 'average-prefer-integer', [(float) $minimum, $maximum], null, ['f', 'bfe0000000000000']],
+        ['preferred width-dependent integral float cancellation', 'sum-prefer-integer', [1e16, 1.0, -1e16], null,
+            $native64 ? ['i', '1'] : ['f', '3ff0000000000000']],
+        ['preferred invalid sum operand', 'sum-prefer-integer', [1, '2'], null, ['e', 'InvalidNumberException']],
+        ['preferred invalid mean operand', 'average-prefer-integer', [1, NAN], null, ['e', 'InvalidNumberException']],
     ];
 
     foreach ($cases as [$label, $operation, $operands, $budget, $expected]) {
@@ -116,8 +143,10 @@ function aggregateNativeCases(): \Generator
         try {
             $value = match ($operation) {
                 'sum' => A::sum($values),
+                'sum-prefer-integer' => A::sum($values, NativeResultMode::PreferInteger),
                 'product' => $budget === null ? A::product($values) : A::product($values, $budget),
                 'average' => A::average($values),
+                'average-prefer-integer' => A::average($values, NativeResultMode::PreferInteger),
                 'min' => A::min($values),
                 'max' => A::max($values),
             };

@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [NumberParser, NativeMath]
+        target: [NumberParser, NativeMath, NumericAggregate]
     env:
       MUTATION_TARGET: ${{ matrix.target }}
     if: github.ref == 'refs/heads/refactor/unify-byte-number-parser'
@@ -39,7 +39,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           php -r 'if (PHP_INT_SIZE !== 8) { throw new RuntimeException("Expected 64-bit PHP"); }'
           python3 -m unittest discover -s tools -p 'test_*.py'
-          vendor/bin/pest tests/ParserTest.php tests/LongDecimalParsingTest.php tests/NativeMathContractTest.php
+          vendor/bin/pest tests/ParserTest.php tests/LongDecimalParsingTest.php tests/NativeMathContractTest.php tests/AggregateNativeOracleTest.php tests/NumericAggregateTest.php
           python3 tools/verify_parser_mutations.py
           timeout 15s php tools/verify_arithmetic_completion.php --verify-guard
       - name: Execute the complete mutation set for the selected public contract
@@ -84,3 +84,54 @@ jobs:
             ${{ runner.temp }}/parser-mutation.log
             ${{ runner.temp }}/parser-mutation.manifest
           if-no-files-found: warn
+
+  aggregate-oracle:
+    name: Aggregate oracle (${{ matrix.php }}, ${{ matrix.width }}-bit)
+    if: github.ref == 'refs/heads/refactor/unify-byte-number-parser'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - php: '8.4'
+            width: 64
+          - php: '8.5'
+            width: 64
+          - php: '8.4'
+            width: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        if: matrix.width == 64
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Configure actual native 32-bit PHP
+        if: matrix.width == 32
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/386 php:8.4.28-cli-trixie
+          mkdir -p "$RUNNER_TEMP/php32-bin"
+          cat > "$RUNNER_TEMP/php32-bin/php" <<'SH'
+          #!/usr/bin/env bash
+          exec docker run --rm --platform linux/386 --network none -i \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" \
+            -w "$GITHUB_WORKSPACE" php:8.4.28-cli-trixie php "$@"
+          SH
+          chmod +x "$RUNNER_TEMP/php32-bin/php"
+          echo "$RUNNER_TEMP/php32-bin" >> "$GITHUB_PATH"
+      - name: Run exact aggregate contracts and selected fault probes
+        shell: bash
+        env:
+          EXPECTED_WIDTH: ${{ matrix.width }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(php -r 'echo PHP_INT_SIZE * 8;')" = "$EXPECTED_WIDTH"
+          php tools/verify_aggregate.php
+          python3 tools/verify_aggregate_oracle.py --samples 250 --long-samples 10 --boundary-samples 25
+          python3 tools/verify_aggregate_mutations.py
