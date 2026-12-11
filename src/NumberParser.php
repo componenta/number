@@ -147,24 +147,8 @@ final class NumberParser
      */
     public static function scaleDecimal(string $value, string $factor, bool $allowUnderflow = false): int|float
     {
-        if ($factor === '' || $factor[0] === '0' || strspn($factor, '0123456789') !== strlen($factor)) {
-            throw new InvalidNumberException('Expected a positive decimal integer scale factor.');
-        }
-        $normalized = NumericValueComparator::normalize($value);
-        if ($normalized === null) {
-            throw new InvalidNumberException('Expected a finite decimal number.');
-        }
-        [$sign, $digits, , [$scaleSign, $scaleMagnitude]] = $normalized;
-        $integerLexeme = strpbrk($value, '.eE') === false;
-        if ($sign === 0) {
-            return $integerLexeme ? 0 : (str_starts_with(ltrim($value, " \t\n\r\v\f"), '-') ? -0.0 : 0.0);
-        }
-
-        // Retain the decimal exponent as text; do not narrow it or expand
-        // arbitrary powers of ten into a buffer.
-        $product = UnsignedDecimal::multiply($digits, $factor);
-        $scaled = ($sign < 0 ? '-' : '') . $product . 'e' . ($scaleSign < 0 ? '-' : '') . $scaleMagnitude;
-        if ($integerLexeme) {
+        $scaled = self::scaledDecimalLiteral($value, $factor);
+        if (strpbrk($value, '.eE') === false) {
             $integer = self::tryParseInt($scaled);
             if ($integer !== null) {
                 return $integer;
@@ -172,6 +156,43 @@ final class NumberParser
         }
 
         return self::parseFloat($scaled, $allowUnderflow);
+    }
+
+    /**
+     * Scale a decimal literal before checking exact integrality and range.
+     * Fractional or overflowing scaled results never pass through binary64.
+     * @throws InvalidNumberException|NumberOverflowException
+     */
+    public static function scaleDecimalToInt(string $value, string $factor): int
+    {
+        return self::parseInt(self::scaledDecimalLiteral($value, $factor));
+    }
+
+    /** Apply an exact positive integer factor without narrowing the exponent. */
+    private static function scaledDecimalLiteral(string $value, string $factor): string
+    {
+        if ($factor === '' || $factor[0] === '0' || strspn($factor, '0123456789') !== strlen($factor)) {
+            throw new InvalidNumberException('Expected a positive decimal integer scale factor.');
+        }
+        // The receiving parser already validates and converts the unscaled
+        // literal. Avoid materializing a redundant coefficient for unit scale.
+        if ($factor === '1') {
+            return $value;
+        }
+
+        $normalized = NumericValueComparator::normalize($value);
+        if ($normalized === null) {
+            throw new InvalidNumberException('Expected a finite decimal number.');
+        }
+        [$sign, $digits, , [$scaleSign, $scaleMagnitude]] = $normalized;
+        if ($sign === 0) {
+            return str_starts_with(ltrim($value, " \t\n\r\v\f"), '-') ? '-0.0' : '0.0';
+        }
+
+        // Retain the decimal exponent as text; do not narrow it or expand
+        // arbitrary powers of ten into a buffer.
+        $product = UnsignedDecimal::multiply($digits, $factor);
+        return ($sign < 0 ? '-' : '') . $product . 'e' . ($scaleSign < 0 ? '-' : '') . $scaleMagnitude;
     }
 
     /** Explicit approximate conversion to binary64; rejects overflow and, by default, nonzero underflow to zero.
