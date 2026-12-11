@@ -221,3 +221,74 @@ it('rounds to the nearest whole value when no precision is supplied', function (
         ->and(NativeMath::round(2))->toBe(2);
 });
 
+it('rounds the exact represented product quotient once across ordinary and extreme float operands', function (string $aBits, string $bBits, string $divisorBits, string $expected): void {
+    // Independent Python Fraction products of the exact binary64 operands.
+    // These include ordinary double-rounding witnesses, ties at the
+    // subnormal boundary and recoverable intermediate overflow/underflow.
+    $a = unpack('Evalue', hex2bin($aBits))['value'];
+    $b = unpack('Evalue', hex2bin($bBits))['value'];
+    $divisor = unpack('Evalue', hex2bin($divisorBits))['value'];
+
+    foreach ([null, NativeResultMode::Checked, NativeResultMode::PreferInteger] as $mode) {
+        $result = NativeMath::multiplyDivide($a, $b, $divisor, $mode);
+        expect($result)->toBeFloat()
+            ->and(bin2hex(pack('E', $result)))->toBe($expected);
+    }
+})->with([
+    'ordinary positive rounding upward' => ['4037270a690985c7', '408cf39c395d40ff', '40654c12f1a5c3a3', '405f794905489461'],
+    'ordinary positive second witness' => ['408f0747b9aa8bd9', '407f5c720947b2f3', '4089bc84ac5e405e', '4082e7a55e3412ca'],
+    'ordinary positive rounding downward' => ['4077249268078c03', '406e9bee5c6eff1e', '408cee58dc4b8bc3', '40587c35b251d981'],
+    'ordinary negative rounding toward zero' => ['c07857fb16dafcf6', '408a9725666f45b1', '4088d8d002b55a19', 'c07a0d463b54f536'],
+    'ordinary negative rounding away from zero' => ['c08502a80a31074f', '4083d3ce85d76daf', '408dc58ae6afa368', 'c07bfc2bfdd27157'],
+    'ordinary negative second witness' => ['c084a44c2652b3c1', '408ef1631748c653', '40866450b59ef93e', 'c08c86476e7138ea'],
+    'recoverable largest finite product overflow' => ['7fefffffffffffff', '4000000000000000', '4010000000000000', '7fdfffffffffffff'],
+    'recoverable least subnormal product underflow' => ['0000000000000001', '3fe0000000000000', '3fd0000000000000', '0000000000000002'],
+    'positive midpoint rounds to zero' => ['0000000000000001', '3ff0000000000000', '4000000000000000', '0000000000000000'],
+    'negative midpoint rounds to signed zero' => ['8000000000000001', '3ff0000000000000', '4000000000000000', '8000000000000000'],
+    'subnormal midpoint rounds to even' => ['0000000000000003', '3ff0000000000000', '4000000000000000', '0000000000000002'],
+    'recoverable tiny intermediate product' => ['01a56e1fc2f8f359', '01a56e1fc2f8f359', '01a56e1fc2f8f359', '01a56e1fc2f8f359'],
+    'recoverable huge intermediate product' => ['7e37e43c8800759c', '7e37e43c8800759c', '7e37e43c8800759c', '7e37e43c8800759c'],
+]);
+
+it('retains the original odd native integer when a mixed product quotient requires a floating result', function (string $integer, float $factor, float $divisor, string $expected): void {
+    // Independently rounded rational results, not native multiplication or division.
+    $value = (int) $integer;
+    foreach ([null, NativeResultMode::Checked, NativeResultMode::PreferInteger] as $mode) {
+        foreach ([[$value, $factor], [$factor, $value]] as [$a, $b]) {
+            $result = NativeMath::multiplyDivide($a, $b, $divisor, $mode);
+            expect($result)->toBeFloat()
+                ->and(bin2hex(pack('E', $result)))->toBe($expected);
+        }
+    }
+})->with([
+    'positive fractional factors' => ['9007199254740993', 0.5, 1.5, '4325555555555556'],
+    'positive integral factors' => ['9007199254740993', 3.0, 2.0, '4348000000000001'],
+    'negative fractional factors' => ['-9007199254740993', 0.5, 1.5, 'c325555555555556'],
+    'negative integral factors' => ['-9007199254740993', 3.0, 2.0, 'c348000000000001'],
+])->skip(PHP_INT_SIZE !== 8, 'Requires native integers beyond binary64 exact integer precision.');
+
+it('rejects a truly unrepresentable final product quotient in every result mode', function (): void {
+    foreach ([null, NativeResultMode::Checked, NativeResultMode::PreferInteger] as $mode) {
+        expect(fn () => NativeMath::multiplyDivide(PHP_FLOAT_MAX, 2.0, 1.0, $mode))->toThrow(NumberOverflowException::class)
+            ->and(fn () => NativeMath::multiplyDivide(-PHP_FLOAT_MAX, 2.0, 1.0, $mode))->toThrow(NumberOverflowException::class);
+    }
+});
+
+it('rejects nonfinite operands in either position when the other operand is a lossy native integer', function (string $method): void {
+    $integer = (int) '9007199254740993';
+    foreach ([null, NativeResultMode::Checked, NativeResultMode::PreferInteger] as $mode) {
+        foreach ([NAN, INF, -INF] as $invalid) {
+            expect(fn () => NativeMath::$method($integer, $invalid, $mode))->toThrow(InvalidNumberException::class)
+                ->and(fn () => NativeMath::$method($invalid, $integer, $mode))->toThrow(InvalidNumberException::class);
+        }
+    }
+})->with(['add', 'subtract', 'multiply', 'divide', 'remainder'])
+    ->skip(PHP_INT_SIZE !== 8, 'Requires native integers beyond binary64 exact integer precision.');
+
+it('does not round the decimal scaling factor before applying a nonrepresentable power of ten', function (): void {
+    // Both witnesses differ by one ULP if the factor 10^23 is first
+    // narrowed to binary64. Python Fraction supplies the expected encodings.
+    $mode = NativeResultMode::PreferInteger;
+    expect(bin2hex(pack('E', NativeMath::scaleByPowerOfTen(3, 23, $mode))))->toBe('44cfc3842bd1f072')
+        ->and(bin2hex(pack('E', NativeMath::scaleByPowerOfTen(7, -23, $mode))))->toBe('3b5527fcd8105c07');
+});
