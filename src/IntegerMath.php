@@ -21,13 +21,8 @@ final class IntegerMath
      */
     public static function add(int $a, int $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
     {
-        // PHP returns float when an integer operator overflows.
-        /** @var int|float $result */
-        $result = $a + $b;
-        if (is_int($result)) {
-            return $result;
-        }
-        return self::finishOverflow($a, $b, $mode, 'add');
+        return self::tryNativeResult($a + $b)
+            ?? self::finishOverflow($a, $b, $mode, 'add');
     }
 
     /**
@@ -36,13 +31,8 @@ final class IntegerMath
      */
     public static function subtract(int $a, int $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
     {
-        // PHP returns float when an integer operator overflows.
-        /** @var int|float $result */
-        $result = $a - $b;
-        if (is_int($result)) {
-            return $result;
-        }
-        return self::finishOverflow($a, $b, $mode, 'subtract');
+        return self::tryNativeResult($a - $b)
+            ?? self::finishOverflow($a, $b, $mode, 'subtract');
     }
 
     /**
@@ -51,13 +41,8 @@ final class IntegerMath
      */
     public static function multiply(int $a, int $b, NativeResultMode $mode = NativeResultMode::Checked): int|float
     {
-        // PHP returns float when an integer operator overflows.
-        /** @var int|float $result */
-        $result = $a * $b;
-        if (is_int($result)) {
-            return $result;
-        }
-        return self::finishOverflow($a, $b, $mode, 'multiply');
+        return self::tryNativeResult($a * $b)
+            ?? self::finishOverflow($a, $b, $mode, 'multiply');
     }
 
     /** @throws NumberOverflowException */
@@ -230,6 +215,16 @@ final class IntegerMath
             throw new NumberOverflowException('Rounded integer exceeds the native range.');
         }
         return FloatMath::finiteResult((float) ($quotient . 'e' . (-$precision)));
+    }
+
+    /**
+     * @internal PHP's native integer operators may return float on overflow.
+     * Return only an actual integer result; never reinterpret an overflowing
+     * rounded float as an exact integer, even if its value fits the range.
+     */
+    public static function tryNativeResult(int|float $result): ?int
+    {
+        return is_int($result) ? $result : null;
     }
 
     /**
