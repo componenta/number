@@ -218,3 +218,14 @@ composer mutate
 ```
 
 See the [development guide](https://github.com/componenta/number/blob/main/docs/DEVELOPMENT.md) for independent numerical oracles, benchmarks and mutation testing, and the [audit notes](https://github.com/componenta/number/blob/main/docs/AUDIT.md) for revision-specific results. See [NOTICE](NOTICE.md) for provenance and [SECURITY](SECURITY.md) for reporting security issues.
+
+## Shared native arithmetic for dimensional values
+
+`NativeMath` owns the scalar dispatch used by `Number` and adapters such as Byte. Its default `NativeResultMode::Checked` retains checked native integer arithmetic and binary64 ordinary division. `NativeResultMode::Promoting` keeps a native integer for mixed integral operands when both fit, preserves an exact native integer quotient, and converts an overflowing integer result directly from its exact represented operands to finite binary64. Two floating operands retain their floating type. Nonfinite inputs and results are rejected; remainder uses the dividend's sign.
+
+`NativeMath::multiplyDivide()` evaluates the represented product divided by a nonzero divisor without overflowing or prematurely rounding the intermediate product. Promoting mode retains an exact native integral result for native integral operands. `NativeMath::round()` uses the existing exact decimal rounding implementation in both modes.
+
+`NumericAggregate::sum()` and `average()` accept the same optional result mode. Checked mode keeps the existing contracts. Promoting mode normalizes exactly representable integral floats to integers, retains exact native integral results when possible, and rounds other finite results once from the shared exact accumulator. It does not approximate a large integer mean by first rounding the sum.
+
+These contracts are developed on `refactor/unify-byte-number` from the exact Filter/Number candidate. They are not yet a published API.
+

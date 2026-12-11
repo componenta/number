@@ -180,19 +180,14 @@ final class IntegerMath
             return $value;
         }
 
-        $negative = $value < 0;
-        $digits = ltrim((string) $value, '-');
-        $length = strlen($digits);
-        // Cap the discard count before negating a potentially minimal int.
-        $discard = $precision < -$length ? $length + 1 : -$precision;
-        $quotient = DecimalRounding::coefficient($digits, $discard, $negative, $mode);
+        $quotient = DecimalRounding::integerCoefficient($value, $precision, $mode);
         if ($quotient === '0') {
             return 0;
         }
         if ($precision <= -strlen((string) PHP_INT_MAX)) {
             throw new NumberOverflowException('Rounded integer exceeds the native range.');
         }
-        return NumberParser::parseInt(($negative ? '-' : '') . $quotient . str_repeat('0', -$precision));
+        return NumberParser::parseInt($quotient . str_repeat('0', -$precision));
     }
 
     private static function saturate(int|float $result): int

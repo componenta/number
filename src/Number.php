@@ -36,53 +36,25 @@ final readonly class Number implements \Stringable, \JsonSerializable
     /** @throws InvalidNumberException|NumberOverflowException */
     public function add(int|float|self $other): self
     {
-        $b = self::unwrap($other);
-        if (is_int($this->value) && is_int($b)) {
-            return new self(IntegerMath::checkedAdd($this->value, $b));
-        }
-        if ($this->needsExactArithmetic($b)) {
-            return new self(FloatMath::finiteResult(Binary64Arithmetic::addNative($this->value, $b)));
-        }
-        return new self(FloatMath::add($this->value, $b));
+        return new self(NativeMath::add($this->value, self::unwrap($other)));
     }
 
     /** @throws InvalidNumberException|NumberOverflowException */
     public function subtract(int|float|self $other): self
     {
-        $b = self::unwrap($other);
-        if (is_int($this->value) && is_int($b)) {
-            return new self(IntegerMath::checkedSubtract($this->value, $b));
-        }
-        if ($this->needsExactArithmetic($b)) {
-            return new self(FloatMath::finiteResult(Binary64Arithmetic::subtractNative($this->value, $b)));
-        }
-        return new self(FloatMath::subtract($this->value, $b));
+        return new self(NativeMath::subtract($this->value, self::unwrap($other)));
     }
 
     /** @throws InvalidNumberException|NumberOverflowException */
     public function multiply(int|float|self $other): self
     {
-        $b = self::unwrap($other);
-        if (is_int($this->value) && is_int($b)) {
-            return new self(IntegerMath::checkedMultiply($this->value, $b));
-        }
-        if ($this->needsExactArithmetic($b)) {
-            return new self(FloatMath::finiteResult(Binary64Arithmetic::multiplyNative($this->value, $b)));
-        }
-        return new self(FloatMath::multiply($this->value, $b));
+        return new self(NativeMath::multiply($this->value, self::unwrap($other)));
     }
 
     /** @throws InvalidNumberException|NumberDivisionByZeroException|NumberOverflowException */
     public function divide(int|float|self $other): self
     {
-        $b = self::unwrap($other);
-        if ($this->needsExactArithmetic($b)) {
-            if ($b == 0) {
-                throw new NumberDivisionByZeroException('Division by zero.');
-            }
-            return new self(FloatMath::finiteResult(Binary64Arithmetic::divideNative($this->value, $b)));
-        }
-        return new self(FloatMath::divide($this->value, $b));
+        return new self(NativeMath::divide($this->value, self::unwrap($other)));
     }
 
     /** @throws InvalidNumberException|NumberDivisionByZeroException|NumberOverflowException */
@@ -94,17 +66,7 @@ final readonly class Number implements \Stringable, \JsonSerializable
     /** @throws InvalidNumberException|NumberDivisionByZeroException */
     public function remainder(int|float|self $other): self
     {
-        $b = self::unwrap($other);
-        if (is_int($this->value) && is_int($b)) {
-            return new self(IntegerMath::remainder($this->value, $b));
-        }
-        if ($this->needsExactArithmetic($b)) {
-            if ($b == 0) {
-                throw new NumberDivisionByZeroException('Division by zero.');
-            }
-            return new self(Binary64Arithmetic::remainderNative($this->value, $b));
-        }
-        return new self(FloatMath::remainder($this->value, $b));
+        return new self(NativeMath::remainder($this->value, self::unwrap($other)));
     }
 
     /** @throws InvalidNumberException|NumberDivisionByZeroException|NumberOverflowException */
@@ -153,9 +115,7 @@ final readonly class Number implements \Stringable, \JsonSerializable
     /** @throws NumberOverflowException */
     public function round(int $precision = 0, \RoundingMode $mode = \RoundingMode::HalfAwayFromZero): self
     {
-        return new self(is_int($this->value)
-            ? IntegerMath::round($this->value, $precision, $mode)
-            : FloatMath::round($this->value, $precision, $mode));
+        return new self(NativeMath::round($this->value, $precision, $mode));
     }
 
     public function floor(): self
@@ -228,18 +188,6 @@ final readonly class Number implements \Stringable, \JsonSerializable
             throw new InvalidNumberException('Invalid serialized number.');
         }
         $this->__construct($value);
-    }
-
-    private function needsExactArithmetic(int|float $other): bool
-    {
-        if (!Binary64Arithmetic::losesIntegerPrecision($this->value)
-            && !Binary64Arithmetic::losesIntegerPrecision($other)) {
-            return false;
-        }
-        if (is_float($other)) {
-            FloatMath::requireFinite($other);
-        }
-        return true;
     }
 
     private static function unwrap(int|float|self $value): int|float

@@ -220,6 +220,44 @@ final class DyadicArithmetic
     }
 
     /**
+     * Return an exact integral ratio only when it fits the native signed range.
+     * The denominator must be positive and nonzero.
+     * @param Dyadic $numerator
+     * @param Dyadic $denominator
+     */
+    public static function tryIntegerQuotient(array $numerator, array $denominator): ?int
+    {
+        [$sign, $n, $nScale] = $numerator;
+        [, $d, $dScale] = $denominator;
+        if ($sign === 0) {
+            return 0;
+        }
+        $limit = self::decompose($sign < 0 ? PHP_INT_MIN : PHP_INT_MAX);
+        $limit[0] = 1;
+        if (self::compareMagnitude([1, $n, $nScale], self::product($limit, $denominator)) > 0) {
+            return null;
+        }
+        $shift = $nScale - $dScale;
+        if ($shift >= 0) {
+            $n .= str_repeat('0', $shift);
+        } else {
+            $d .= str_repeat('0', -$shift);
+        }
+        if ($d === '1') {
+            $q = $n;
+        } else {
+            [$q, $r] = UnsignedBinary::divide($n, $d);
+            if ($r !== '0') {
+                return null;
+            }
+        }
+        if ($sign < 0 && $q === '1' . str_repeat('0', PHP_INT_SIZE * 8 - 1)) {
+            return PHP_INT_MIN;
+        }
+        return $sign * (int) bindec($q);
+    }
+
+    /**
      * Round the exact signed dyadic ratio once to binary64 nearest-even.
      * A nonzero positive denominator is required.
      * @param Dyadic $numerator

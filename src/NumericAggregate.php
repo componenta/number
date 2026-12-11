@@ -36,11 +36,11 @@ final class NumericAggregate
      * @param iterable<mixed, mixed> $values
      * @throws InvalidNumberException|NumberOverflowException
      */
-    public static function sum(iterable $values): int|float
+    public static function sum(iterable $values, NativeResultMode $mode = NativeResultMode::Checked): int|float
     {
-        [$total, $floating] = self::accumulate($values, false);
+        [$total, $floating] = self::accumulate($values, false, $mode);
 
-        return self::finish($total, $floating);
+        return self::finish($total, $floating, $mode);
     }
 
     /**
@@ -48,17 +48,25 @@ final class NumericAggregate
      * An intermediate sum may exceed both the integer and binary64 ranges.
      *
      * @param iterable<mixed, mixed> $values
+     * @return ($mode is NativeResultMode::Checked ? float : int|float)
      * @throws InvalidNumberException|NumberDomainException|NumberResourceLimitException
      */
-    public static function average(iterable $values): float
+    public static function average(iterable $values, NativeResultMode $mode = NativeResultMode::Checked): int|float
     {
-        [$total, , $count] = self::accumulate($values, true);
+        [$total, $floating, $count] = self::accumulate($values, true, $mode);
 
         if ($count === 0) {
             throw new NumberDomainException('Average requires at least one value.');
         }
 
-        return DyadicArithmetic::quotient($total, DyadicArithmetic::decompose($count));
+        $denominator = DyadicArithmetic::decompose($count);
+        if ($mode === NativeResultMode::Promoting && !$floating) {
+            $integer = DyadicArithmetic::tryIntegerQuotient($total, $denominator);
+            if ($integer !== null) {
+                return $integer;
+            }
+        }
+        return DyadicArithmetic::quotient($total, $denominator);
     }
 
     /**
@@ -224,7 +232,7 @@ final class NumericAggregate
      * @return array{Dyadic, bool, int<0, max>}
      * @throws InvalidNumberException|NumberResourceLimitException
      */
-    private static function accumulate(iterable $values, bool $countValues): array
+    private static function accumulate(iterable $values, bool $countValues, NativeResultMode $mode): array
     {
         $native = 0;
         $exact = null;
@@ -233,6 +241,9 @@ final class NumericAggregate
 
         foreach ($values as $value) {
             $number = self::requireNumber($value);
+            if ($mode === NativeResultMode::Promoting && is_float($number)) {
+                $number = NumberParser::tryParseInt($number) ?? $number;
+            }
             if ($countValues) {
                 if ($count === PHP_INT_MAX) {
                     throw new NumberResourceLimitException('Average item count exceeds the native integer range.');
@@ -273,7 +284,7 @@ final class NumericAggregate
      * @param Dyadic $value
      * @throws NumberOverflowException
      */
-    private static function finish(array $value, bool $floating): int|float
+    private static function finish(array $value, bool $floating, NativeResultMode $mode = NativeResultMode::Checked): int|float
     {
         if ($floating) {
             return FloatMath::finiteResult(DyadicArithmetic::quotient($value, DyadicArithmetic::ONE));
@@ -289,6 +300,9 @@ final class NumericAggregate
         $limit[0] = 1;
         $comparison = DyadicArithmetic::compareMagnitude([1, $bits, $scale], $limit);
         if ($comparison > 0) {
+            if ($mode === NativeResultMode::Promoting) {
+                return FloatMath::finiteResult(DyadicArithmetic::quotient($value, DyadicArithmetic::ONE));
+            }
             throw new NumberOverflowException('Integer aggregate exceeds the native range.');
         }
         if ($sign < 0 && $comparison === 0) {

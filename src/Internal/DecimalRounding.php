@@ -9,6 +9,19 @@ final class DecimalRounding
 {
     private function __construct() {}
 
+    /** Exact signed coefficient for rounding a nonzero integer at negative precision. */
+    public static function integerCoefficient(int $value, int $precision, \RoundingMode $mode): string
+    {
+        $negative = $value < 0;
+        $digits = ltrim((string) $value, '-');
+        $length = strlen($digits);
+        $discard = $precision < -$length ? $length + 1 : -$precision;
+        /** @var non-empty-string $digits */
+        /** @var positive-int $discard */
+        $quotient = self::coefficient($digits, $discard, $negative, $mode);
+        return $negative && $quotient !== '0' ? '-' . $quotient : $quotient;
+    }
+
     /**
      * Round a nonzero unsigned decimal coefficient after discarding positive
      * decimal places. The caller applies the sign and the target exponent.
