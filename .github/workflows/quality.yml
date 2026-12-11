@@ -1,7 +1,7 @@
 name: Quality
 on:
   push:
-    branches: [main, refactor/unify-filter-number]
+    branches: [main, refactor/unify-filter-number, refactor/unify-byte-number]
   pull_request:
   workflow_dispatch:
 

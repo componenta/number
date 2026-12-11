@@ -1,7 +1,7 @@
 name: Filter Number Unification
 on:
   push:
-    branches: [refactor/unify-filter-number]
+    branches: [refactor/unify-filter-number, refactor/unify-byte-number]
   workflow_dispatch:
 
 permissions:
