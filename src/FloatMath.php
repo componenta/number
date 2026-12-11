@@ -53,24 +53,37 @@ final class FloatMath
     /** @throws InvalidNumberException|NumberOverflowException */
     public static function multiply(float $a, float $b): float
     {
+        $result = $a * $b;
+        // A finite product proves both binary64 operands are finite.
+        // Classify invalid inputs before overflow only on the failure path.
+        if (is_finite($result)) {
+            return $result;
+        }
         if (!is_finite($a) || !is_finite($b)) {
             throw new InvalidNumberException('Expected a finite float.');
         }
-        $result = $a * $b;
-        return is_finite($result) ? $result : self::finiteResult($result);
+        return self::finiteResult($result);
     }
 
     /** @throws InvalidNumberException|NumberDivisionByZeroException|NumberOverflowException */
     public static function divide(float $a, float $b): float
     {
-        if (!is_finite($a) || !is_finite($b)) {
+        // A nonfinite divisor can produce a finite zero, so it must be
+        // validated before the operation. For a finite nonzero divisor
+        // a finite quotient also proves the numerator is finite.
+        if (!is_finite($b)) {
             throw new InvalidNumberException('Expected a finite float.');
         }
         if ($b == 0.0) {
+            self::requireFinite($a);
             throw new NumberDivisionByZeroException('Division by zero.');
         }
         $result = $a / $b;
-        return is_finite($result) ? $result : self::finiteResult($result);
+        if (is_finite($result)) {
+            return $result;
+        }
+        self::requireFinite($a);
+        return self::finiteResult($result);
     }
 
     /** @throws InvalidNumberException|NumberDivisionByZeroException */
