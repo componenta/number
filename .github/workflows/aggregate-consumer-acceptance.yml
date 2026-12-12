@@ -1,0 +1,200 @@
+name: Aggregate consumer acceptance
+
+on:
+  push:
+    branches: [refactor/unify-number-aggregate-native-sum]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NUMBER_BASELINE: dd4d4d7842329638f9c18e61707c84e737751858
+  BYTE_REVISION: 4cc78fbaa348f49252de591761c7a422388343d3
+  FILTER_REVISION: eb1b563ce7d9c8a633b17bd49029e51fcc934d5c
+
+jobs:
+  consumer:
+    name: ${{ matrix.package }}, PHP ${{ matrix.php }}
+    if: github.ref == 'refs/heads/refactor/unify-number-aggregate-native-sum'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [byte, filter]
+        php: ['8.4', '8.5']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: number
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: componenta/number
+          ref: ${{ env.NUMBER_BASELINE }}
+          path: number-baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: componenta/${{ matrix.package }}
+          ref: ${{ matrix.package == 'byte' && env.BYTE_REVISION || env.FILTER_REVISION }}
+          path: consumer
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer:v2
+          extensions: opcache
+          coverage: none
+      - name: Install exact Number in disposable consumer checkout
+        working-directory: consumer
+        env:
+          CONSUMER_REVISION: ${{ matrix.package == 'byte' && env.BYTE_REVISION || env.FILTER_REVISION }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C ../number rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C ../number-baseline rev-parse HEAD)" = "$NUMBER_BASELINE"
+          test "$(git rev-parse HEAD)" = "$CONSUMER_REVISION"
+          composer validate --strict
+          composer config --json repositories.unified-number '{"type":"path","url":"../number","options":{"symlink":false,"versions":{"componenta/number":"1.2.0"}}}'
+          composer install --no-interaction --prefer-dist
+          diff -qr ../number/src vendor/componenta/number/src
+          php -r '
+              $lock = json_decode(file_get_contents("composer.lock"), true, flags: JSON_THROW_ON_ERROR);
+              $packages = array_column($lock["packages"], null, "name");
+              $number = $packages["componenta/number"] ?? null;
+              if ($number === null || $number["version"] !== "1.2.0"
+                  || ($number["dist"]["type"] ?? null) !== "path"
+                  || realpath($number["dist"]["url"] ?? "") !== realpath("../number")) {
+                  throw new RuntimeException("Expected exact Number candidate path package.");
+              }
+              if (($lock["minimum-stability"] ?? null) !== "stable"
+                  || !empty($lock["stability-flags"]) || !empty($lock["aliases"])) {
+                  throw new RuntimeException("Unexpected change to stable dependency resolution.");
+              }
+          '
+          composer check-platform-reqs
+          echo "Verified Number $GITHUB_SHA with consumer $CONSUMER_REVISION"
+      - name: Run existing consumer contracts
+        working-directory: consumer
+        run: vendor/bin/pest
+      - name: Run Filter order and independent numeric fixture checks
+        if: matrix.package == 'filter'
+        working-directory: consumer
+        shell: bash
+        run: |
+          set -euo pipefail
+          vendor/bin/pest --order-by=random --random-order-seed=20260912
+          vendor/bin/pest --reverse-order
+          python3 ../number/tools/verify_static_numeric_oracles.py --decimal-only tests/Fixtures/exact-numeric-vectors.json
+          node tests/Fixtures/generate-divisibility-vectors.mjs
+          git diff --exit-code -- tests/Fixtures/divisibility-vectors.json
+      - name: Compare Filter with only the Number source changed
+        if: matrix.package == 'filter'
+        working-directory: consumer
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Disposable source-only differential fixture. The baseline uses
+          # the same dependency tree, not a second Composer resolution.
+          baseline="$RUNNER_TEMP/filter-number-baseline"
+          mkdir "$baseline"
+          cp -a src vendor composer.json composer.lock "$baseline/"
+          mv "$baseline/vendor/componenta/number/src" "$RUNNER_TEMP/filter-candidate-number-src"
+          cp -a ../number-baseline/src "$baseline/vendor/componenta/number/src"
+          diff -qr src "$baseline/src"
+          diff -qr ../number-baseline/src "$baseline/vendor/componenta/number/src"
+          diff -qr ../number/src vendor/componenta/number/src
+          cmp composer.lock "$baseline/composer.lock"
+          for root in "$PWD" "$baseline"; do
+            php -r '
+                require $argv[1] . "/vendor/autoload.php";
+                $expected = realpath($argv[1] . "/vendor/componenta/number/src/NumberParser.php");
+                $loaded = (new ReflectionClass(\Componenta\Number\NumberParser::class))->getFileName();
+                if ($expected === false || $loaded !== $expected) {
+                    throw new RuntimeException("Incorrect differential Number source.");
+                }
+            ' "$root"
+          done
+          for mode in default low-precision restricted; do
+            args=(-d opcache.enable_cli=0 -d serialize_precision=-1)
+            if [[ "$mode" != default ]]; then args=(-d opcache.enable_cli=0 -d serialize_precision=3); fi
+            if [[ "$mode" == restricted ]]; then args+=(-d disable_functions=ini_get,ini_set); fi
+            php "${args[@]}" .github/scripts/compare-multiple-of.php "$baseline/vendor/autoload.php" > "$RUNNER_TEMP/before-$mode.txt"
+            php "${args[@]}" .github/scripts/compare-multiple-of.php "$PWD/vendor/autoload.php" > "$RUNNER_TEMP/after-$mode.txt"
+            echo "$mode: $(wc -l < "$RUNNER_TEMP/before-$mode.txt") baseline observations"
+            diff -u "$RUNNER_TEMP/before-$mode.txt" "$RUNNER_TEMP/after-$mode.txt"
+          done
+      - name: Compare Byte performance with the same exact consumer source
+        if: matrix.package == 'byte'
+        working-directory: consumer
+        shell: bash
+        run: |
+          set -euo pipefail
+          php tools/benchmark-native-modes.php ../number-baseline . ../number 0 current
+          php tools/benchmark-native-modes.php ../number-baseline . ../number 1 current
+      - name: Verify installed candidate remains unchanged
+        working-directory: consumer
+        run: diff -qr ../number/src vendor/componenta/number/src
+
+  byte-oracle:
+    name: Byte rational oracle (PHP ${{ matrix.php }}, ${{ matrix.width }}-bit)
+    if: github.ref == 'refs/heads/refactor/unify-number-aggregate-native-sum'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - php: '8.4'
+            width: 64
+          - php: '8.5'
+            width: 64
+          - php: '8.4'
+            width: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: number
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: componenta/byte
+          ref: ${{ env.BYTE_REVISION }}
+          path: byte
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        if: matrix.width == 64
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Configure native i386 PHP
+        if: matrix.width == 32
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/386 php:8.4.28-cli-trixie
+          mkdir -p "$RUNNER_TEMP/php32-bin"
+          cat > "$RUNNER_TEMP/php32-bin/php" <<'SH'
+          #!/usr/bin/env bash
+          exec docker run --rm --platform linux/386 --network none -i \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" \
+            -w "$PWD" php:8.4.28-cli-trixie php "$@"
+          SH
+          chmod +x "$RUNNER_TEMP/php32-bin/php"
+          echo "$RUNNER_TEMP/php32-bin" >> "$GITHUB_PATH"
+      - name: Execute the existing independent quantity oracle
+        working-directory: byte
+        env:
+          EXPECTED_WIDTH: ${{ matrix.width }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C ../number rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$BYTE_REVISION"
+          test "$(php -r 'echo PHP_INT_SIZE * 8;')" = "$EXPECTED_WIDTH"
+          python3 tools/verify-unit-conversion.py ../number --width "$EXPECTED_WIDTH"
