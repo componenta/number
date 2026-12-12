@@ -72,8 +72,7 @@ def classify_fault(result, label, row, source):
                        f'exit={result.returncode}\n{result.stdout}\n{result.stderr}')
 
 
-def main():
-    width = int(subprocess.check_output(['php', '-r', 'echo PHP_INT_SIZE * 8;'], text=True, cwd=ROOT))
+def fault_cases(width):
     if width not in (32, 64):
         raise RuntimeError(f'Unsupported native integer width: {width}')
     near_one = 1.0 + 2.0**-52
@@ -94,8 +93,9 @@ def main():
          'product', [near_one]*1260 + [65537, 2.0**-16], None),
         ('lost signed zero product', '$floating ? $sign * 0.0 : 0', '$floating ? 0.0 : 0',
          'product', [-0.0, 2], None),
-        ('rounded intermediate sum in mean', 'return DyadicArithmetic::quotient($total, $denominator);',
-         'return DyadicArithmetic::quotient($total, DyadicArithmetic::ONE) / $count;',
+        ('rounded intermediate sum in mean',
+         'return DyadicArithmetic::quotient(\n            is_int($total) ? DyadicArithmetic::decompose($total) : $total,\n            $denominator,\n        );',
+         'return DyadicArithmetic::quotient(\n            is_int($total) ? DyadicArithmetic::decompose($total) : $total,\n            DyadicArithmetic::ONE,\n        ) / $count;',
          'average', [1.0, 2.0**-53, 0.0], None),
         ('replaced first tied extremum', '=== $direction)', '!== -$direction)',
          'min', [-0.0, 0.0], None),
@@ -134,17 +134,28 @@ def main():
             ('lost wide binary64 coefficient', '$bits = UnsignedBinary::multiply($bits, $factor);',
              '$bits = $bits;', 'product', [near_one, 0.5], None),
         )
+    return cases
+
+
+def require_fault_anchors(original, cases):
+    for label, before, after, *_ in cases:
+        if original.count(before) != 1 or before == after:
+            raise RuntimeError(f'Stale or ambiguous aggregate fault: {label}')
+
+
+def main():
+    width = int(subprocess.check_output(['php', '-r', 'echo PHP_INT_SIZE * 8;'], text=True, cwd=ROOT))
+    cases = fault_cases(width)
+    original = TARGET.read_text(encoding='utf-8')
+    require_fault_anchors(original, cases)
     rows = [[method, [encode(x) for x in values], budget, expected(method, values, budget, width)]
             for _, _, _, method, values, budget in cases]
-    original = TARGET.read_text(encoding='utf-8')
     baseline = run(rows)
     require_baseline(baseline, width, len(rows))
     counts = {'numerical mismatch': 0, 'out-of-range cast warning': 0}
     # The workspace-local directory remains visible inside the i386 CI wrapper.
     with tempfile.TemporaryDirectory(prefix='.number-aggregate-faults-', dir=ROOT) as temp:
         for index, (label, before, after, *_rest) in enumerate(cases):
-            if original.count(before) != 1 or before == after:
-                raise RuntimeError(f'Stale or ambiguous aggregate fault: {label}')
             source = Path(temp) / f'fault-{index}.php'
             source.write_text(original.replace(before, after, 1), encoding='utf-8')
             result = run([rows[index]], source)

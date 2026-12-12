@@ -6,7 +6,8 @@ import tempfile
 import unittest
 
 from verify_aggregate_mutations import (
-    CAST_SITE, DIAGNOSTIC, MARKER, classify_fault, require_baseline,
+    CAST_SITE, DIAGNOSTIC, MARKER, TARGET, classify_fault, fault_cases,
+    require_baseline, require_fault_anchors,
 )
 
 
@@ -68,6 +69,23 @@ class AggregateMutationDiagnosticTest(unittest.TestCase):
                        CompletedProcess([], 1, '', 'PHP Fatal error\n')):
             with self.subTest(result=result), self.assertRaises(RuntimeError):
                 classify_fault(result, self.label, self.row, self.source)
+
+    def test_fault_anchors_match_checked_out_source_on_both_native_widths(self):
+        original = TARGET.read_text(encoding='utf-8')
+        for width in (32, 64):
+            with self.subTest(width=width):
+                require_fault_anchors(original, fault_cases(width))
+
+    def test_fault_anchor_preflight_rejects_stale_ambiguous_and_noop_mutations(self):
+        for original, before, after in (
+            ('different', 'old', 'new'),
+            ('old old', 'old', 'new'),
+            ('old', 'old', 'old'),
+        ):
+            with self.subTest(original=original, before=before, after=after):
+                with self.assertRaisesRegex(RuntimeError, 'Stale or ambiguous aggregate fault: probe'):
+                    require_fault_anchors(original, [('probe', before, after)])
+        require_fault_anchors('old', [('probe', 'old', 'new')])
 
     def test_baseline_requires_complete_success_without_diagnostics(self):
         output = 'PHP 8.5.13 (64-bit): 15 independent aggregate checks passed.\n'
