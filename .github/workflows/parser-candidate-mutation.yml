@@ -184,6 +184,11 @@ jobs:
           ref: f23c702eddf8d906c885c633932a490a247b6268
           path: .aggregate-previous
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 46d683913892fe43a0161af4877592a5ec30c8e7
+          path: .parser-baseline
+          persist-credentials: false
       - name: Compare exact revisions in isolated workers
         shell: bash
         run: |
@@ -195,3 +200,6 @@ jobs:
           php tools/benchmark_aggregate_native_sum.php .aggregate-baseline .
           echo "BENCHMARK_BASELINE previous"
           php tools/benchmark_aggregate_native_sum.php .aggregate-previous .
+          test "$(git -C .parser-baseline rev-parse HEAD)" = '46d683913892fe43a0161af4877592a5ec30c8e7'
+          echo "BENCHMARK_BASELINE parser"
+          php tools/benchmark_aggregate_native_sum.php .parser-baseline . parser

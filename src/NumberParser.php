@@ -17,6 +17,7 @@ final class NumberParser
     // digits, including the zero/subnormal and finite/infinite boundaries.
     private const int ROUNDING_SIGNIFICANT_DIGITS = 800;
     private const int LONG_FLOAT_INPUT_LENGTH = 1024;
+    private const int NATIVE_DECIMAL_DIGITS = PHP_INT_SIZE === 8 ? 18 : 9;
 
     private function __construct() {}
 
@@ -176,7 +177,7 @@ final class NumberParser
         // For a plain fractional lexeme, multiplying by an exact decimal
         // power of ten is equivalent to appending its decimal exponent.
         // The factor predicate also validates the complete factor grammar.
-        // Integer lexemes and existing exponents retain the general path.
+        // Integer lexemes and existing exponents do not use this shortcut.
         if ($shortFloat && $factorLength > 0 && $factor[$factorLength - 1] === '0'
             && $factor[0] === '1' && strspn($factor, '0', 1) === $factorLength - 1
             && strpbrk($value, 'eE') === false) {
@@ -187,12 +188,22 @@ final class NumberParser
 
         self::validateScaleFactor($factor);
 
+        // The entire lexeme length is a conservative upper bound on its
+        // decimal digit count. Only products proven to fit use this path;
+        // wider products retain the existing exact decimal algorithm.
+        if ($integerLexeme && strlen($value) + $factorLength <= self::NATIVE_DECIMAL_DIGITS) {
+            $integer = self::tryScaleNativeInteger($value, $factor);
+            if ($integer !== null) {
+                return $integer;
+            }
+        }
+
         // A positive exact power of two simply shifts the binary exponent.
         // For short literals rounded strictly above the smallest normal
         // magnitude, that shift commutes with nearest-even rounding.
         // At the normal/subnormal boundary there are additional rounding
         // points after scaling, so retain the exact decimal fallback there.
-        if ($shortFloat && $factorLength <= (PHP_INT_SIZE === 8 ? 18 : 9)) {
+        if ($shortFloat && $factorLength <= self::NATIVE_DECIMAL_DIGITS) {
             $nativeFactor = (int) $factor;
             if (($nativeFactor & ($nativeFactor - 1)) === 0) {
                 // The input is a bounded string and is_numeric is the
@@ -245,8 +256,24 @@ final class NumberParser
             return self::parseInt($value);
         }
         self::validateScaleFactor($factor);
+        if (strpbrk($value, '.eE') === false && strlen($value) + strlen($factor) <= self::NATIVE_DECIMAL_DIGITS) {
+            $integer = self::tryScaleNativeInteger($value, $factor);
+            if ($integer !== null) {
+                return $integer;
+            }
+        }
         [$sign, $digits, $scale] = self::scaledDecimalParts($value, $factor);
         return self::integerFromParts($sign, $digits, $scale, true);
+    }
+
+    /**
+     * The factor is already validated and both lexemes are length-bounded.
+     * Preserve the general path's diagnostics on unsuccessful parsing.
+     */
+    private static function tryScaleNativeInteger(string $value, string $factor): ?int
+    {
+        $integer = self::tryParseInt($value);
+        return $integer === null ? null : IntegerMath::tryNativeResult($integer * (int) $factor);
     }
 
     /**

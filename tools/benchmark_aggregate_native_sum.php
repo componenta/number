@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 use Componenta\Number\NativeResultMode;
 use Componenta\Number\NumericAggregate;
+use Componenta\Number\NumberParser;
 
 function aggregateBenchmarkEncode(int|float $value): array
 {
     return is_int($value) ? ['i', (string) $value] : ['f', bin2hex(pack('E', $value))];
 }
 
-function aggregateBenchmarkWorker(string $root, bool $opcache): array
+function aggregateBenchmarkWorker(string $root, bool $opcache, string $suite): array
 {
     $root = realpath($root);
     if ($root === false) {
@@ -21,42 +22,70 @@ function aggregateBenchmarkWorker(string $root, bool $opcache): array
         throw new RuntimeException('Unexpected OPcache or JIT state.');
     }
     require $root . '/tools/bootstrap.php';
-    if ((new ReflectionClass(NumericAggregate::class))->getFileName() !== $root . '/src/NumericAggregate.php') {
-        throw new RuntimeException('Incorrect aggregate source loaded.');
+    $class = match ($suite) {
+        'aggregate' => NumericAggregate::class,
+        'parser' => NumberParser::class,
+        default => throw new InvalidArgumentException('Unknown benchmark suite.'),
+    };
+    $reflection = new ReflectionClass($class);
+    if ($reflection->getFileName() !== $root . '/src/' . $reflection->getShortName() . '.php') {
+        throw new RuntimeException('Incorrect benchmark source loaded.');
     }
 
-    $prefer = NativeResultMode::PreferInteger;
-    $workloads = [
-        ['sum-empty', 'sum', [], null, 0, 15000],
-        ['sum-one', 'sum', [42], null, 42, 15000],
-        ['sum-4', 'sum', [1, 2, -3, 9], null, 9, 12000],
-        ['sum-32', 'sum', range(-15, 16), null, 16, 3000],
-        ['sum-1024', 'sum', range(1, 1024), null, 524800, 150],
-        ['sum-integral-floats', 'sum', [10.0, 12.0, -2.0, 1.0], null, 21.0, 6000],
-        ['sum-preferred-floats', 'sum', [10.0, 12.0, -2.0, 1.0], $prefer, 21, 6000],
-        ['sum-fractional', 'sum', [0.125, 0.25, 0.5, -0.125], null, 0.75, 1500],
-        ['sum-overflow-cancel', 'sum', [PHP_INT_MAX, 1, -1], null, PHP_INT_MAX, 1000],
-        ['average-4', 'average', [1, 2, -3, 9], null, 2.25, 5000],
-        ['average-32', 'average', range(-15, 16), null, 0.5, 2000],
-        ['average-preferred', 'average', [3, 5, 7, 9], $prefer, 6, 3000],
-        ['average-preferred-floats', 'average', [2.0, 4.0, 6.0], $prefer, 4, 3000],
-        ['average-preferred-fractional', 'average', [1, 2], $prefer, 1.5, 3000],
-        ['average-preferred-fractional-input', 'average', [0.5, 1.5], $prefer, 1.0, 1000],
-        ['average-preferred-exact-overflow', 'average', [PHP_INT_MAX, PHP_INT_MAX], $prefer, PHP_INT_MAX, 1000],
-        ['average-fractional', 'average', [0.125, 0.25, 0.5, -0.125], null, 0.1875, 1000],
-    ];
+    if ($suite === 'parser' && PHP_INT_SIZE !== 8) {
+        throw new RuntimeException('Parser timing fixtures require 64-bit PHP; native-width correctness is checked separately.');
+    }
+    if ($suite === 'aggregate') {
+        $prefer = NativeResultMode::PreferInteger;
+        $workloads = [
+            ['sum-empty', 'sum', [], null, 0, 15000],
+            ['sum-one', 'sum', [42], null, 42, 15000],
+            ['sum-4', 'sum', [1, 2, -3, 9], null, 9, 12000],
+            ['sum-32', 'sum', range(-15, 16), null, 16, 3000],
+            ['sum-1024', 'sum', range(1, 1024), null, 524800, 150],
+            ['sum-integral-floats', 'sum', [10.0, 12.0, -2.0, 1.0], null, 21.0, 6000],
+            ['sum-preferred-floats', 'sum', [10.0, 12.0, -2.0, 1.0], $prefer, 21, 6000],
+            ['sum-fractional', 'sum', [0.125, 0.25, 0.5, -0.125], null, 0.75, 1500],
+            ['sum-overflow-cancel', 'sum', [PHP_INT_MAX, 1, -1], null, PHP_INT_MAX, 1000],
+            ['average-4', 'average', [1, 2, -3, 9], null, 2.25, 5000],
+            ['average-32', 'average', range(-15, 16), null, 0.5, 2000],
+            ['average-preferred', 'average', [3, 5, 7, 9], $prefer, 6, 3000],
+            ['average-preferred-floats', 'average', [2.0, 4.0, 6.0], $prefer, 4, 3000],
+            ['average-preferred-fractional', 'average', [1, 2], $prefer, 1.5, 3000],
+            ['average-preferred-fractional-input', 'average', [0.5, 1.5], $prefer, 1.0, 1000],
+            ['average-preferred-exact-overflow', 'average', [PHP_INT_MAX, PHP_INT_MAX], $prefer, PHP_INT_MAX, 1000],
+            ['average-fractional', 'average', [0.125, 0.25, 0.5, -0.125], null, 0.1875, 1000],
+        ];
+    } else {
+        // Literal expectations and exact integer/power-of-two identities
+        // are independent of both parser implementations.
+        $workloads = [
+            ['scale-int-si', 'scaleDecimal', '12345', '1000', 12345000, 15000],
+            ['scale-int-iec', 'scaleDecimal', '12345', '1024', 12641280, 15000],
+            ['scale-signed-int', 'scaleDecimal', "\t-00042", '3', -126, 15000],
+            ['scale-int-zero', 'scaleDecimal', '-0', '1000', 0, 15000],
+            ['scale-int-wide-fit', 'scaleDecimal', (string) intdiv(PHP_INT_MAX, 10), '10', intdiv(PHP_INT_MAX, 10) * 10, 10000],
+            ['scale-int-overflow', 'scaleDecimal', (string) PHP_INT_MAX, '1024', 2.0 ** (PHP_INT_SIZE * 8 + 9), 5000],
+            ['scale-fraction-si', 'scaleDecimal', '123.125', '1000', 123125.0, 15000],
+            ['scale-fraction-iec', 'scaleDecimal', '123.125', '1024', 126080.0, 15000],
+            ['whole-int', 'scaleDecimalToInt', '12345', '1000', 12345000, 15000],
+            ['whole-fraction', 'scaleDecimalToInt', '123.125', '1024', 126080, 15000],
+            ['whole-exponent', 'scaleDecimalToInt', '1.25e2', '1024', 128000, 10000],
+            ['scale-large-factor', 'scaleDecimal', '123', '10000000000000000000', 1.23e21, 5000],
+        ];
+    }
     $result = [];
     foreach ($workloads as [$name, $method, $values, $mode, $expected, $iterations]) {
         $expected = aggregateBenchmarkEncode($expected);
-        if (aggregateBenchmarkEncode(NumericAggregate::$method($values, $mode)) !== $expected) {
+        if (aggregateBenchmarkEncode($class::$method($values, $mode)) !== $expected) {
             throw new RuntimeException('Unexpected benchmark result: ' . $name);
         }
         for ($i = 0; $i < max(100, intdiv($iterations, 10)); ++$i) {
-            NumericAggregate::$method($values, $mode);
+            $class::$method($values, $mode);
         }
         $start = hrtime(true);
         for ($i = 0; $i < $iterations; ++$i) {
-            $value = NumericAggregate::$method($values, $mode);
+            $value = $class::$method($values, $mode);
         }
         $elapsed = hrtime(true) - $start;
         if (aggregateBenchmarkEncode($value) !== $expected) {
@@ -67,12 +96,12 @@ function aggregateBenchmarkWorker(string $root, bool $opcache): array
     return $result;
 }
 
-function aggregateBenchmarkProcess(string $root, bool $opcache): array
+function aggregateBenchmarkProcess(string $root, bool $opcache, string $suite): array
 {
     $process = proc_open([
         PHP_BINARY, '-d', 'opcache.enable_cli=' . (int) $opcache,
         '-d', 'opcache.jit=disable', '-d', 'opcache.jit_buffer_size=0',
-        __FILE__, '--worker', $root, (string) (int) $opcache,
+        __FILE__, '--worker', $root, (string) (int) $opcache, $suite,
     ], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     if (!is_resource($process)) {
         throw new RuntimeException('Unable to start benchmark worker.');
@@ -99,11 +128,15 @@ if (($argv[1] ?? null) === '--worker') {
     set_error_handler(static function (int $severity, string $message, string $file, int $line): never {
         throw new ErrorException($message, 0, $severity, $file, $line);
     });
-    echo json_encode(aggregateBenchmarkWorker($argv[2], $argv[3] === '1'), JSON_THROW_ON_ERROR), PHP_EOL;
+    echo json_encode(aggregateBenchmarkWorker($argv[2], $argv[3] === '1', $argv[4]), JSON_THROW_ON_ERROR), PHP_EOL;
     exit;
 }
-if ($argc !== 3) {
-    throw new InvalidArgumentException('Usage: php tools/benchmark_aggregate_native_sum.php BASELINE CANDIDATE');
+if ($argc !== 3 && $argc !== 4) {
+    throw new InvalidArgumentException('Usage: php tools/benchmark_aggregate_native_sum.php BASELINE CANDIDATE [aggregate|parser]');
+}
+$suite = $argv[3] ?? 'aggregate';
+if (!in_array($suite, ['aggregate', 'parser'], true)) {
+    throw new InvalidArgumentException('Unknown benchmark suite.');
 }
 $roots = ['baseline' => $argv[1], 'candidate' => $argv[2]];
 foreach ([false, true] as $opcache) {
@@ -112,7 +145,7 @@ foreach ([false, true] as $opcache) {
         $order = $round % 2 === 0 ? ['baseline', 'candidate'] : ['candidate', 'baseline'];
         $pair = [];
         foreach ($order as $variant) {
-            $pair[$variant] = aggregateBenchmarkProcess($roots[$variant], $opcache);
+            $pair[$variant] = aggregateBenchmarkProcess($roots[$variant], $opcache, $suite);
         }
         if (array_keys($pair['baseline']) !== array_keys($pair['candidate'])) {
             throw new RuntimeException('Benchmark scenario mismatch.');
@@ -125,7 +158,7 @@ foreach ([false, true] as $opcache) {
         }
     }
     foreach ($samples as $name => $sample) {
-        echo 'BENCH_AGGREGATE ', json_encode([
+        echo $suite === 'aggregate' ? 'BENCH_AGGREGATE ' : 'BENCH_PARSER ', json_encode([
             'php' => PHP_VERSION,
             'integerBytes' => PHP_INT_SIZE,
             'opcache' => $opcache,
