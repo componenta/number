@@ -31,6 +31,12 @@ MUTATIONS = (
     ('lose negative decimal zero',
      """return str_starts_with(ltrim($value, " \\t\\n\\r\\v\\f"), '-') ? -0.0 : 0.0;""",
      'return 0.0;'),
+    ('use native power-of-two conversion for long compensated literals',
+     '$shortFloat = !$integerLexeme && strlen($value) <= self::LONG_FLOAT_INPUT_LENGTH;',
+     '$shortFloat = !$integerLexeme && strlen($value) > self::LONG_FLOAT_INPUT_LENGTH;'),
+    ('skip normalization of the long scaled coefficient',
+     'return self::parseLongFloat($scaled, $allowUnderflow);',
+     '// Fall through to the native cast.'),
 )
 
 

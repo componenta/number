@@ -11,3 +11,9 @@ it('preserves exact decimal midpoint decisions across lexical length and signifi
         expect($actual)->toBe($expected, $label);
     }
 })->with(['length', 'significant', 'compensated', 'grammar']);
+
+it('scales compensated long coefficients and exponents before binary64 conversion', function (): void {
+    foreach (longDecimalBoundaryCases('scaled') as [$actual, $expected, $label]) {
+        expect($actual)->toBe($expected, $label);
+    }
+});

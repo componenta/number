@@ -8,7 +8,7 @@ require __DIR__.'/../tests/Support/LongDecimalBoundaryOracle.php';
 use function Componenta\Number\Tests\Support\longDecimalBoundaryCases;
 
 $count = 0;
-foreach (['length', 'significant', 'compensated', 'grammar'] as $group) {
+foreach (['length', 'significant', 'compensated', 'grammar', 'scaled'] as $group) {
     foreach (longDecimalBoundaryCases($group) as [$actual, $expected, $label]) {
         if ($actual !== $expected) {
             fwrite(STDERR, 'NUMBER_PARSER_MISMATCH ' . json_encode(

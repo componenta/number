@@ -69,9 +69,84 @@ function midpointParserChecks(string $text, string $expected, string $label): \G
         in_array($expected, ['invalid', 'overflow'], true) ? null : $expected, "$label tryParse"];
 }
 
+/**
+ * Independent exact scaling witnesses. Multiplying the coefficient by an
+ * integer must precede binary64 conversion, regardless of lexical length.
+ *
+ * @return \Generator<int, array{string, string, string}>
+ */
+function scaledDecimalBoundaryCases(): \Generator
+{
+    foreach ([19998, 19999, 20000, 20001] as $padding) {
+        $zeros = str_repeat('0', $padding);
+        $forms = [
+            'coefficient' => '12345' . $zeros . 'e-' . $padding,
+            'fraction' => '0.' . $zeros . '12345e+' . ($padding + 5),
+        ];
+        foreach ($forms as $form => $text) {
+            foreach (['', '-'] as $sign) {
+                foreach ([
+                    ['3', 37035, '40e2156000000000', 'c0e2156000000000'],
+                    ['1024', 12641280, '41681c8000000000', 'c1681c8000000000'],
+                ] as [$factor, $integer, $positiveBits, $negativeBits]) {
+                    $literal = $sign . $text;
+                    $label = "scaled/$padding/$form/$sign/$factor";
+                    yield [
+                        midpointParserResult(fn () => NumberParser::scaleDecimal($literal, $factor)),
+                        $sign === '-' ? $negativeBits : $positiveBits,
+                        "$label binary64",
+                    ];
+                    yield [
+                        (string) NumberParser::scaleDecimalToInt($literal, $factor),
+                        (string) ($sign === '-' ? -$integer : $integer),
+                        "$label whole integer",
+                    ];
+                }
+            }
+        }
+    }
+
+    // A short literal can produce a long exact scaled coefficient too.
+    $factor = '3' . str_repeat('0', 20000);
+    foreach (['' => '40e2156000000000', '-' => 'c0e2156000000000'] as $sign => $expected) {
+        $literal = $sign . '12345e-20000';
+        yield [
+            midpointParserResult(fn () => NumberParser::scaleDecimal($literal, $factor)),
+            $expected,
+            "scaled/long factor/$sign binary64",
+        ];
+        yield [
+            (string) NumberParser::scaleDecimalToInt($literal, $factor),
+            $sign . '37035',
+            "scaled/long factor/$sign whole integer",
+        ];
+    }
+
+    // Non-power factors retain the entire explicit decimal exponent.
+    foreach ([
+        ['1.25e4', '40e24f8000000000', '37500'],
+        ['-1.25e4', 'c0e24f8000000000', '-37500'],
+    ] as [$literal, $bits, $whole]) {
+        yield [
+            midpointParserResult(fn () => NumberParser::scaleDecimal($literal, '3')),
+            $bits,
+            "scaled/positive exponent/$literal binary64",
+        ];
+        yield [
+            (string) NumberParser::scaleDecimalToInt($literal, '3'),
+            $whole,
+            "scaled/positive exponent/$literal whole integer",
+        ];
+    }
+}
+
 /** @return \Generator<int, array{string|null, string|null, string}> */
 function longDecimalBoundaryCases(string $group): \Generator
 {
+    if ($group === 'scaled') {
+        yield from scaledDecimalBoundaryCases();
+        return;
+    }
     if ($group === 'grammar') {
         foreach ([1023, 1024, 1025, 2048] as $length) {
             // None of these malformed suffixes is permitted by the

@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: ${{ fromJSON(github.ref == 'refs/heads/refactor/unify-number-aggregate-native-sum' && '["NumericAggregate"]' || '["NumberParser","NativeMath","NumericAggregate","IntegerMath"]') }}
+        target: ${{ fromJSON(github.ref == 'refs/heads/refactor/unify-number-aggregate-native-sum' && '["NumberParser","NumericAggregate"]' || '["NumberParser","NativeMath","NumericAggregate","IntegerMath"]') }}
     env:
       MUTATION_TARGET: ${{ matrix.target }}
     if: github.ref == 'refs/heads/refactor/unify-byte-number-parser' || github.ref == 'refs/heads/refactor/unify-number-aggregate-native-sum'
@@ -39,7 +39,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           php -r 'if (PHP_INT_SIZE !== 8) { throw new RuntimeException("Expected 64-bit PHP"); }'
           python3 -m unittest discover -s tools -p 'test_*.py'
-          vendor/bin/pest tests/ParserTest.php tests/LongDecimalParsingTest.php tests/NativeMathContractTest.php tests/AggregateNativeOracleTest.php tests/NumericAggregateTest.php tests/IntegerPromotionOracleTest.php
+          vendor/bin/pest tests/ParserTest.php tests/LongDecimalParsingTest.php tests/LongDecimalBoundaryOracleTest.php tests/NativeMathContractTest.php tests/AggregateNativeOracleTest.php tests/NumericAggregateTest.php tests/IntegerPromotionOracleTest.php
           python3 tools/verify_parser_mutations.py
           timeout 15s php tools/verify_arithmetic_completion.php --verify-guard
       - name: Execute the complete mutation set for the selected public contract
@@ -144,6 +144,7 @@ jobs:
           php tools/verify_aggregate.php
           python3 tools/verify_aggregate_oracle.py --samples 250 --long-samples 10 --boundary-samples 25
           python3 tools/verify_aggregate_mutations.py
+          php tools/verify_long_decimal_boundaries.php
           if [[ "$EXPECTED_WIDTH" == 64 ]]; then
             php tools/verify_native_mutation.php --width=8 src/IntegerMath.php
           else
