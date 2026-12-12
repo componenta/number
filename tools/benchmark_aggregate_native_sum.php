@@ -39,6 +39,10 @@ function aggregateBenchmarkWorker(string $root, bool $opcache): array
         ['average-4', 'average', [1, 2, -3, 9], null, 2.25, 5000],
         ['average-32', 'average', range(-15, 16), null, 0.5, 2000],
         ['average-preferred', 'average', [3, 5, 7, 9], $prefer, 6, 3000],
+        ['average-preferred-floats', 'average', [2.0, 4.0, 6.0], $prefer, 4, 3000],
+        ['average-preferred-fractional', 'average', [1, 2], $prefer, 1.5, 3000],
+        ['average-preferred-fractional-input', 'average', [0.5, 1.5], $prefer, 1.0, 1000],
+        ['average-preferred-exact-overflow', 'average', [PHP_INT_MAX, PHP_INT_MAX], $prefer, PHP_INT_MAX, 1000],
         ['average-fractional', 'average', [0.125, 0.25, 0.5, -0.125], null, 0.1875, 1000],
     ];
     $result = [];

@@ -67,17 +67,21 @@ final class NumericAggregate
             throw new NumberDomainException('Average requires at least one value.');
         }
 
-        if (is_int($total)) {
-            $total = DyadicArithmetic::decompose($total);
-        }
         $denominator = DyadicArithmetic::decompose($count);
         if ($mode === NativeResultMode::PreferInteger && !$floating) {
-            $integer = DyadicArithmetic::tryIntegerQuotient($total, $denominator);
+            // A native total divided by a positive item count cannot
+            // overflow. Test exact divisibility before any float conversion.
+            $integer = is_int($total)
+                ? ($total % $count === 0 ? intdiv($total, $count) : null)
+                : DyadicArithmetic::tryIntegerQuotient($total, $denominator);
             if ($integer !== null) {
                 return $integer;
             }
         }
-        return DyadicArithmetic::quotient($total, $denominator);
+        return DyadicArithmetic::quotient(
+            is_int($total) ? DyadicArithmetic::decompose($total) : $total,
+            $denominator,
+        );
     }
 
     /**
@@ -301,11 +305,10 @@ final class NumericAggregate
             return FloatMath::finiteResult(DyadicArithmetic::quotient($value, DyadicArithmetic::ONE));
         }
 
+        // Integer zero is already returned by sum() or product().
+        // The remaining integer-only exact value has a nonzero sign
+        // and a nonnegative binary scale.
         [$sign, $bits, $scale] = $value;
-        if ($sign === 0) {
-            return 0;
-        }
-        // Every integer-only input has a nonnegative binary scale.
         // Check the magnitude before bindec or allocating trailing zeros.
         $limit = DyadicArithmetic::decompose($sign < 0 ? PHP_INT_MIN : PHP_INT_MAX);
         $limit[0] = 1;

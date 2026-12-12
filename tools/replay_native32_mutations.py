@@ -183,10 +183,12 @@ def main():
     parser.add_argument('--output', type=Path)
     parser.add_argument('--revision')
     parser.add_argument('--shard', type=int)
+    parser.add_argument('--count', type=int, default=None,
+                        help='Partition count used to generate the report (default: full audit plan)')
     parser.add_argument('--smoke', action='store_true')
     args = parser.parse_args()
     if args.smoke:
-        if any(value is not None for value in (args.report, args.output, args.revision, args.shard)):
+        if any(value is not None for value in (args.report, args.output, args.revision, args.shard, args.count)):
             parser.error('--smoke is independent of report replay')
         smoke_check()
         percentage_smoke_check()
@@ -195,7 +197,7 @@ def main():
     if any(value is None for value in (args.report, args.output, args.revision, args.shard)):
         parser.error('--report, --output, --revision and --shard are required for replay')
     report = json.loads(args.report.read_text())
-    plan = partition(ROOT, DEFAULT_SHARD_COUNT)
+    plan = partition(ROOT, DEFAULT_SHARD_COUNT if args.count is None else args.count)
     if (args.shard not in range(len(plan)) or report['shard'] != args.shard
             or report['revision'] != args.revision or report['paths'] != plan[args.shard]['paths']):
         raise ValueError('Replay revision or shard identity mismatch')

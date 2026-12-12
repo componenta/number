@@ -75,6 +75,14 @@ jobs:
               "scope": sys.argv[3] + " only; not a global mutation gate",
           }, indent=2))
           PY
+      - name: Replay candidate aggregate survivors on native 32-bit PHP
+        if: github.ref == 'refs/heads/refactor/unify-number-aggregate-native-sum' && matrix.target == 'NumericAggregate'
+        shell: bash
+        run: |
+          set -euo pipefail
+          count=$(find src -type f -name '*.php' | wc -l)
+          shard=$(python3 tools/mutation_report.py --count "$count" plan | python3 -c 'import json,sys; print(next(x["shard"] for x in json.load(sys.stdin)["include"] if x["paths"] == ["src/NumericAggregate.php"]))')
+          python3 tools/replay_native32_mutations.py --count "$count" --report "$RUNNER_TEMP/parser-mutation.json" --output "$RUNNER_TEMP/aggregate-native32-replay.json" --revision "$GITHUB_SHA" --shard "$shard"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -83,6 +91,7 @@ jobs:
             ${{ runner.temp }}/parser-mutation.json
             ${{ runner.temp }}/parser-mutation.log
             ${{ runner.temp }}/parser-mutation.manifest
+            ${{ runner.temp }}/aggregate-native32-replay.json
           if-no-files-found: warn
 
   aggregate-oracle:
@@ -169,10 +178,19 @@ jobs:
           ref: dd4d4d7842329638f9c18e61707c84e737751858
           path: .aggregate-baseline
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f23c702eddf8d906c885c633932a490a247b6268
+          path: .aggregate-previous
+          persist-credentials: false
       - name: Compare exact revisions in isolated workers
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git -C .aggregate-baseline rev-parse HEAD)" = 'dd4d4d7842329638f9c18e61707c84e737751858'
+          test "$(git -C .aggregate-previous rev-parse HEAD)" = 'f23c702eddf8d906c885c633932a490a247b6268'
+          echo "BENCHMARK_BASELINE original"
           php tools/benchmark_aggregate_native_sum.php .aggregate-baseline .
+          echo "BENCHMARK_BASELINE previous"
+          php tools/benchmark_aggregate_native_sum.php .aggregate-previous .
