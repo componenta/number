@@ -40,6 +40,14 @@ final class NumericAggregate
     {
         [$total, $floating] = self::accumulate($values, false, $mode);
 
+        // A checked native sum already has the required integer representation.
+        // Keep the existing exact rounding path for floating results.
+        if (is_int($total)) {
+            if (!$floating) {
+                return $total;
+            }
+            $total = DyadicArithmetic::decompose($total);
+        }
         return self::finish($total, $floating, $mode);
     }
 
@@ -59,6 +67,9 @@ final class NumericAggregate
             throw new NumberDomainException('Average requires at least one value.');
         }
 
+        if (is_int($total)) {
+            $total = DyadicArithmetic::decompose($total);
+        }
         $denominator = DyadicArithmetic::decompose($count);
         if ($mode === NativeResultMode::PreferInteger && !$floating) {
             $integer = DyadicArithmetic::tryIntegerQuotient($total, $denominator);
@@ -229,7 +240,7 @@ final class NumericAggregate
      * operands has at most the binary64 exponent span plus log2(n) bits.
      *
      * @param iterable<mixed, mixed> $values
-     * @return array{Dyadic, bool, int<0, max>}
+     * @return array{int|Dyadic, bool, int<0, max>}
      * @throws InvalidNumberException|NumberResourceLimitException
      */
     private static function accumulate(iterable $values, bool $countValues, ?NativeResultMode $mode): array
@@ -277,7 +288,7 @@ final class NumericAggregate
             }
         }
 
-        return [$exact ?? DyadicArithmetic::decompose($native), $floating, $count];
+        return [$exact ?? $native, $floating, $count];
     }
 
     /**

@@ -1,0 +1,136 @@
+<?php
+
+declare(strict_types=1);
+
+use Componenta\Number\NativeResultMode;
+use Componenta\Number\NumericAggregate;
+
+function aggregateBenchmarkEncode(int|float $value): array
+{
+    return is_int($value) ? ['i', (string) $value] : ['f', bin2hex(pack('E', $value))];
+}
+
+function aggregateBenchmarkWorker(string $root, bool $opcache): array
+{
+    $root = realpath($root);
+    if ($root === false) {
+        throw new RuntimeException('Invalid source directory.');
+    }
+    $status = opcache_get_status(false);
+    if (($status !== false) !== $opcache || ($status !== false && ($status['jit']['enabled'] ?? false))) {
+        throw new RuntimeException('Unexpected OPcache or JIT state.');
+    }
+    require $root . '/tools/bootstrap.php';
+    if ((new ReflectionClass(NumericAggregate::class))->getFileName() !== $root . '/src/NumericAggregate.php') {
+        throw new RuntimeException('Incorrect aggregate source loaded.');
+    }
+
+    $prefer = NativeResultMode::PreferInteger;
+    $workloads = [
+        ['sum-empty', 'sum', [], null, 0, 15000],
+        ['sum-one', 'sum', [42], null, 42, 15000],
+        ['sum-4', 'sum', [1, 2, -3, 9], null, 9, 12000],
+        ['sum-32', 'sum', range(-15, 16), null, 16, 3000],
+        ['sum-1024', 'sum', range(1, 1024), null, 524800, 150],
+        ['sum-integral-floats', 'sum', [10.0, 12.0, -2.0, 1.0], null, 21.0, 6000],
+        ['sum-preferred-floats', 'sum', [10.0, 12.0, -2.0, 1.0], $prefer, 21, 6000],
+        ['sum-fractional', 'sum', [0.125, 0.25, 0.5, -0.125], null, 0.75, 1500],
+        ['sum-overflow-cancel', 'sum', [PHP_INT_MAX, 1, -1], null, PHP_INT_MAX, 1000],
+        ['average-4', 'average', [1, 2, -3, 9], null, 2.25, 5000],
+        ['average-32', 'average', range(-15, 16), null, 0.5, 2000],
+        ['average-preferred', 'average', [3, 5, 7, 9], $prefer, 6, 3000],
+        ['average-fractional', 'average', [0.125, 0.25, 0.5, -0.125], null, 0.1875, 1000],
+    ];
+    $result = [];
+    foreach ($workloads as [$name, $method, $values, $mode, $expected, $iterations]) {
+        $expected = aggregateBenchmarkEncode($expected);
+        if (aggregateBenchmarkEncode(NumericAggregate::$method($values, $mode)) !== $expected) {
+            throw new RuntimeException('Unexpected benchmark result: ' . $name);
+        }
+        for ($i = 0; $i < max(100, intdiv($iterations, 10)); ++$i) {
+            NumericAggregate::$method($values, $mode);
+        }
+        $start = hrtime(true);
+        for ($i = 0; $i < $iterations; ++$i) {
+            $value = NumericAggregate::$method($values, $mode);
+        }
+        $elapsed = hrtime(true) - $start;
+        if (aggregateBenchmarkEncode($value) !== $expected) {
+            throw new RuntimeException('Unexpected timed result: ' . $name);
+        }
+        $result[$name] = $elapsed / $iterations;
+    }
+    return $result;
+}
+
+function aggregateBenchmarkProcess(string $root, bool $opcache): array
+{
+    $process = proc_open([
+        PHP_BINARY, '-d', 'opcache.enable_cli=' . (int) $opcache,
+        '-d', 'opcache.jit=disable', '-d', 'opcache.jit_buffer_size=0',
+        __FILE__, '--worker', $root, (string) (int) $opcache,
+    ], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    if (!is_resource($process)) {
+        throw new RuntimeException('Unable to start benchmark worker.');
+    }
+    fclose($pipes[0]);
+    $stdout = stream_get_contents($pipes[1]);
+    $stderr = stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    if (proc_close($process) !== 0 || $stderr !== '') {
+        throw new RuntimeException('Benchmark worker failed: ' . $stderr);
+    }
+    return json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+}
+
+function aggregateBenchmarkMedian(array $samples): float
+{
+    sort($samples, SORT_NUMERIC);
+    $middle = intdiv(count($samples), 2);
+    return count($samples) % 2 !== 0 ? $samples[$middle] : ($samples[$middle - 1] + $samples[$middle]) / 2;
+}
+
+if (($argv[1] ?? null) === '--worker') {
+    set_error_handler(static function (int $severity, string $message, string $file, int $line): never {
+        throw new ErrorException($message, 0, $severity, $file, $line);
+    });
+    echo json_encode(aggregateBenchmarkWorker($argv[2], $argv[3] === '1'), JSON_THROW_ON_ERROR), PHP_EOL;
+    exit;
+}
+if ($argc !== 3) {
+    throw new InvalidArgumentException('Usage: php tools/benchmark_aggregate_native_sum.php BASELINE CANDIDATE');
+}
+$roots = ['baseline' => $argv[1], 'candidate' => $argv[2]];
+foreach ([false, true] as $opcache) {
+    $samples = [];
+    for ($round = 0; $round < 8; ++$round) {
+        $order = $round % 2 === 0 ? ['baseline', 'candidate'] : ['candidate', 'baseline'];
+        $pair = [];
+        foreach ($order as $variant) {
+            $pair[$variant] = aggregateBenchmarkProcess($roots[$variant], $opcache);
+        }
+        if (array_keys($pair['baseline']) !== array_keys($pair['candidate'])) {
+            throw new RuntimeException('Benchmark scenario mismatch.');
+        }
+        foreach ($pair['baseline'] as $name => $ns) {
+            $candidate = $pair['candidate'][$name];
+            $samples[$name]['baseline'][] = $ns;
+            $samples[$name]['candidate'][] = $candidate;
+            $samples[$name]['pairedPercent'][] = 100 * ($candidate / $ns - 1);
+        }
+    }
+    foreach ($samples as $name => $sample) {
+        echo 'BENCH_AGGREGATE ', json_encode([
+            'php' => PHP_VERSION,
+            'integerBytes' => PHP_INT_SIZE,
+            'opcache' => $opcache,
+            'workload' => $name,
+            'baselineMedianNs' => aggregateBenchmarkMedian($sample['baseline']),
+            'candidateMedianNs' => aggregateBenchmarkMedian($sample['candidate']),
+            'pairedMedianPercent' => aggregateBenchmarkMedian($sample['pairedPercent']),
+            'pairedRangePercent' => [min($sample['pairedPercent']), max($sample['pairedPercent'])],
+            'samples' => $sample,
+        ], JSON_THROW_ON_ERROR), PHP_EOL;
+    }
+}

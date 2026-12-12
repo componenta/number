@@ -1,7 +1,7 @@
 name: Candidate Contract Mutation
 on:
   push:
-    branches: [refactor/unify-byte-number-parser]
+    branches: [refactor/unify-byte-number-parser, refactor/unify-number-aggregate-native-sum]
   workflow_dispatch:
 
 permissions:
@@ -13,10 +13,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [NumberParser, NativeMath, NumericAggregate, IntegerMath]
+        target: ${{ fromJSON(github.ref == 'refs/heads/refactor/unify-number-aggregate-native-sum' && '["NumericAggregate"]' || '["NumberParser","NativeMath","NumericAggregate","IntegerMath"]') }}
     env:
       MUTATION_TARGET: ${{ matrix.target }}
-    if: github.ref == 'refs/heads/refactor/unify-byte-number-parser'
+    if: github.ref == 'refs/heads/refactor/unify-byte-number-parser' || github.ref == 'refs/heads/refactor/unify-number-aggregate-native-sum'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
@@ -87,7 +87,7 @@ jobs:
 
   aggregate-oracle:
     name: Native contract oracle (${{ matrix.php }}, ${{ matrix.width }}-bit)
-    if: github.ref == 'refs/heads/refactor/unify-byte-number-parser'
+    if: github.ref == 'refs/heads/refactor/unify-byte-number-parser' || github.ref == 'refs/heads/refactor/unify-number-aggregate-native-sum'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -140,3 +140,39 @@ jobs:
           else
             php tools/verify_native_mutation.php src/IntegerMath.php
           fi
+
+  aggregate-performance:
+    name: Native sum paired benchmark (${{ matrix.php }})
+    if: github.ref == 'refs/heads/refactor/unify-number-aggregate-native-sum'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer:v2
+          extensions: opcache
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist
+      - run: composer test
+      - run: composer analyse
+      - run: composer style
+      - uses: actions/checkout@v4
+        with:
+          ref: dd4d4d7842329638f9c18e61707c84e737751858
+          path: .aggregate-baseline
+          persist-credentials: false
+      - name: Compare exact revisions in isolated workers
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C .aggregate-baseline rev-parse HEAD)" = 'dd4d4d7842329638f9c18e61707c84e737751858'
+          php tools/benchmark_aggregate_native_sum.php .aggregate-baseline .
