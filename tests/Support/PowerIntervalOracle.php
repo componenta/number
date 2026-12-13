@@ -242,6 +242,19 @@ function nativeScalePowerIntervalCases(bool $oneCheckPerInput = false): \Generat
             [1, '11', intdiv($maximum, 3) - 1], '11', 0, 2,
             [[1, '11011', $maximum - 4], [1, '11011', $maximum - 4], 1],
         ],
+        // The unnormalized base is exactly 2^MAX. Three successive
+        // roots followed by the eighth power return that same value.
+        // Either a sound upper-range certificate or an outward interval
+        // enclosing 2^MAX satisfies the contract.
+        'eighth power after three roots at maximum order' => [
+            [1, '100', $maximum - 2], '1000', 3, 8,
+            [[1, '1', $maximum], [1, '1', $maximum], 1],
+        ],
+        // The same base raised to 15/4 lies beyond every finite five-bit
+        // native-scale enclosure: its order is (15/4)*MAX.
+        'fractional power beyond maximum native order after roots' => [
+            [1, '100', $maximum - 2], '1111', 2, 5, 1,
+        ],
         // The exact value is the base, which is below 2^MAX.
         'fourth power after two roots near maximum scale' => [
             [1, '11', $maximum - 2], '100', 2, 2,
