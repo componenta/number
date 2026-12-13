@@ -213,12 +213,57 @@ function nativeScalingCases(): \Generator
     }
 }
 
+/**
+ * Integer conversion must compare the exact decimal scale against the
+ * native range before narrowing an exponent. Huge exponents do not
+ * become zero, but a mathematically zero coefficient stays zero.
+ *
+ * @return \Generator<int, array{string|null, string|null, string}>
+ */
+function integerExponentBoundaryCases(): \Generator
+{
+    $nativeDigits = strlen((string) PHP_INT_MAX);
+    $lastPower = 10 ** ($nativeDigits - 1);
+    $nearMax = intdiv(PHP_INT_MAX, 10);
+    $rows = [
+        ['1e' . ($nativeDigits - 1), '2', 'i:' . $lastPower, 'i:' . (2 * $lastPower)],
+        ['-1e' . ($nativeDigits - 1), '2', 'i:' . (-$lastPower), 'i:' . (-2 * $lastPower)],
+        ['1e' . $nativeDigits, '2', 'overflow', 'overflow'],
+        [(string) $nearMax . 'e1', '1', 'i:' . ($nearMax * 10), 'i:' . ($nearMax * 10)],
+        [(string) ($nearMax + 1) . 'e1', '1', 'overflow', 'overflow'],
+        ['1.25e+' . str_repeat('0', 1024) . '2', '3', 'i:125', 'i:375'],
+        ['1e+' . PHP_INT_MAX, '1024', 'overflow', 'overflow'],
+        ['1e+' . (PHP_INT_SIZE === 8 ? '9223372036854775808' : '2147483648'), '1024', 'overflow', 'overflow'],
+    ];
+    // These exponents exceed the integer range even before considering
+    // the coefficient or factor. Positive scales overflow for every
+    // nonzero coefficient; negative scales cannot produce an integer.
+    foreach ([30, 309, 310, 1024, 20000] as $length) {
+        $magnitude = str_repeat('9', $length);
+        foreach (['1', '-1', '12345', '0', '-0'] as $coefficient) {
+            $zero = $coefficient === '0' || $coefficient === '-0';
+            $rows[] = [$coefficient . 'e+' . $magnitude, '1024', $zero ? 'i:0' : 'overflow', $zero ? 'i:0' : 'overflow'];
+            $rows[] = [$coefficient . 'e-' . $magnitude, '1024', $zero ? 'i:0' : 'invalid', $zero ? 'i:0' : 'invalid'];
+        }
+    }
+    foreach ($rows as $index => [$value, $factor, $expected, $expectedScaled]) {
+        $label = "integer exponent/$index";
+        yield [scaledNativeResult(fn () => NumberParser::parseInt($value)), $expected, "$label parseInt"];
+        $nullable = NumberParser::tryParseInt($value);
+        yield [$nullable === null ? null : 'i:' . $nullable,
+            in_array($expected, ['invalid', 'overflow'], true) ? null : $expected, "$label tryParseInt"];
+        yield [scaledNativeResult(fn () => NumberParser::scaleDecimalToInt($value, $factor)),
+            $expectedScaled, "$label scaleDecimalToInt"];
+    }
+}
+
 /** @return \Generator<int, array{string|null, string|null, string}> */
 function longDecimalBoundaryCases(string $group): \Generator
 {
     if ($group === 'scaled') {
         yield from scaledDecimalBoundaryCases();
         yield from nativeScalingCases();
+        yield from integerExponentBoundaryCases();
         return;
     }
     if ($group === 'grammar') {
