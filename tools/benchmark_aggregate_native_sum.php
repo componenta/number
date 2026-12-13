@@ -97,6 +97,12 @@ function aggregateBenchmarkWorker(string $root, bool $opcache, string $suite): a
             ['control-fractional', 1.25, 0.125, '3ff073db98675159', 200],
             ['control-half-root', 1.25, 0.5, '3ff1e3779b97f4a8', 8000],
             ['control-wide-exponent', 2.0, 1023, '7fe0000000000000', 2000],
+            ['square-negative-base', -1.23456789012345, 2.0, '3ff862f35e474f46', 15000],
+            ['reciprocal-negative-base', -1.23456789012345, -1.0, 'bfe9eb8522a24027', 6000],
+            ['square-smallest-subnormal-result', 2.0 ** -537, 2, '0000000000000001', 15000],
+            ['reciprocal-subnormal-result', PHP_FLOAT_MAX, -1, '0004000000000000', 6000],
+            ['control-unit-base', 1.0, 3, '3ff0000000000000', 30000],
+            ['control-negative-zero', -0.0, 3, '8000000000000000', 30000],
         ] as [$name, $value, $exponent, $bits, $iterations]) {
             $expected = unpack('Evalue', hex2bin($bits))['value'];
             $workloads[] = [$name, 'power', $value, $exponent, $expected, $iterations];

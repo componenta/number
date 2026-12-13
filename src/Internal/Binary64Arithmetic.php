@@ -297,6 +297,13 @@ final class Binary64Arithmetic
      */
     public static function integerPower(int|float $base, int|float $exponent): float
     {
+        // One correctly rounded native operation suffices for a square
+        // or reciprocal when converting the base cannot discard bits.
+        if (($exponent == 2 || $exponent == -1) && (is_float($base) || !self::losesIntegerPrecision($base))) {
+            $value = (float) $base;
+            return $exponent == 2 ? $value * $value : 1.0 / $value;
+        }
+
         return self::roundedIntegralPower($base, $exponent, 1);
     }
 

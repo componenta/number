@@ -177,7 +177,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 37ae6d03713f622fc8765c59d79aa2b400109318
+          ref: ac6145601e52c5def540ce07ced05d0c282a445d
           path: .power-baseline
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
@@ -190,5 +190,5 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git -C .power-baseline rev-parse HEAD)" = '37ae6d03713f622fc8765c59d79aa2b400109318'
+          test "$(git -C .power-baseline rev-parse HEAD)" = 'ac6145601e52c5def540ce07ced05d0c282a445d'
           php tools/benchmark_aggregate_native_sum.php .power-baseline . power
