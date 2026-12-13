@@ -73,6 +73,10 @@ jobs:
             php tools/verify_native_mutation.php "${args[@]}" "$path"
           done
           php tools/verify_power_interval.php
+          python3 tools/verify_power_boundaries.py --samples 100
+          python3 tools/verify_half_power.py
+          python3 tools/verify_fractional_power.py --samples 25
+          python3 tools/verify_power_midpoints.py --samples 64
           python3 tools/verify_kernel_mutations.py
 
   mutation:
@@ -158,3 +162,33 @@ jobs:
             ${{ runner.temp }}/sequence-mutation.manifest
             ${{ runner.temp }}/sequence-native32-replay.json
           if-no-files-found: warn
+
+  power-performance:
+    name: Exact-source small-power paired benchmark (${{ matrix.php }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 37ae6d03713f622fc8765c59d79aa2b400109318
+          path: .power-baseline
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: opcache
+          coverage: none
+      - name: Compare exact revisions through the public FloatMath API
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C .power-baseline rev-parse HEAD)" = '37ae6d03713f622fc8765c59d79aa2b400109318'
+          php tools/benchmark_aggregate_native_sum.php .power-baseline . power

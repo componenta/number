@@ -339,6 +339,26 @@ final class Binary64Arithmetic
     /** @param 1|2 $root */
     private static function roundedIntegralPower(int|float $base, int|float $exponent, int $root): float
     {
+        // At most four native significands need at most 4 * 64 bits.
+        // Keep the entire small power exact, then round the final ratio
+        // or square root once. Larger powers still use directed intervals.
+        if ($exponent >= -4 && $exponent <= 4) {
+            $factor = DyadicArithmetic::decompose($base);
+            $magnitude = abs((int) $exponent);
+            if ($magnitude < 2) {
+                $product = $magnitude === 0 ? DyadicArithmetic::ONE : $factor;
+            } else {
+                $square = DyadicArithmetic::product($factor, $factor);
+                $product = $magnitude === 2
+                    ? $square
+                    : DyadicArithmetic::product($square, $magnitude === 3 ? $factor : $square);
+            }
+
+            return $exponent < 0
+                ? self::roundPowerRatio(DyadicArithmetic::ONE, $product, $root)
+                : self::roundPowerRatio($product, DyadicArithmetic::ONE, $root);
+        }
+
         [$sign, $bits, $scale] = DyadicArithmetic::decompose($exponent);
         // Every integral native operand has a nonnegative binary scale.
         // The magnitude string also represents PHP_INT_MIN and integral

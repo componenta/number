@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Componenta\Number\NativeResultMode;
 use Componenta\Number\NumericAggregate;
 use Componenta\Number\NumberParser;
+use Componenta\Number\FloatMath;
 
 function aggregateBenchmarkEncode(int|float $value): array
 {
@@ -25,6 +26,7 @@ function aggregateBenchmarkWorker(string $root, bool $opcache, string $suite): a
     $class = match ($suite) {
         'aggregate' => NumericAggregate::class,
         'parser' => NumberParser::class,
+        'power' => FloatMath::class,
         default => throw new InvalidArgumentException('Unknown benchmark suite.'),
     };
     $reflection = new ReflectionClass($class);
@@ -56,7 +58,7 @@ function aggregateBenchmarkWorker(string $root, bool $opcache, string $suite): a
             ['average-preferred-exact-overflow', 'average', [PHP_INT_MAX, PHP_INT_MAX], $prefer, PHP_INT_MAX, 1000],
             ['average-fractional', 'average', [0.125, 0.25, 0.5, -0.125], null, 0.1875, 1000],
         ];
-    } else {
+    } elseif ($suite === 'parser') {
         // Literal expectations and exact integer/power-of-two identities
         // are independent of both parser implementations.
         $workloads = [
@@ -73,6 +75,32 @@ function aggregateBenchmarkWorker(string $root, bool $opcache, string $suite): a
             ['whole-exponent', 'scaleDecimalToInt', '1.25e2', '1024', 128000, 10000],
             ['scale-large-factor', 'scaleDecimal', '123', '10000000000000000000', 1.23e21, 5000],
         ];
+    } else {
+        // Independent rational binary64 rounding (integer powers) and
+        // exact comparisons against squared/eighth-power rounding midpoints
+        // (root powers). Keep the typed expectations independent of both workers.
+        $workloads = [];
+        foreach ([
+            ['square-simple', 1.25, 2, '3ff9000000000000', 4000],
+            ['cube-simple', 1.25, 3, '3fff400000000000', 4000],
+            ['fourth-simple', 1.25, 4, '4003880000000000', 4000],
+            ['square-wide', 1.23456789012345, 2, '3ff862f35e474f46', 3000],
+            ['cube-wide', 1.23456789012345, 3, '3ffe1b58af0ea2cd', 2000],
+            ['fourth-wide', 1.23456789012345, 4, '4002959f07474ca0', 1500],
+            ['reciprocal', 1.23456789012345, -1, '3fe9eb8522a24027', 2000],
+            ['negative-square', 1.23456789012345, -2, '3fe4fec573b41b55', 1500],
+            ['negative-cube', 1.23456789012345, -3, '3fe10190960c3691', 1200],
+            ['half-power', 1.23456789012345, 1.5, '3ff5f2a7d681f927', 800],
+            ['negative-half', 1.23456789012345, -1.5, '3fe753f7d421b1be', 800],
+            ['square-power-of-two', 2.0, 2, '4010000000000000', 4000],
+            ['control-seventeen', 1.25, 17, '4046345785d8a000', 1000],
+            ['control-fractional', 1.25, 0.125, '3ff073db98675159', 200],
+            ['control-half-root', 1.25, 0.5, '3ff1e3779b97f4a8', 8000],
+            ['control-wide-exponent', 2.0, 1023, '7fe0000000000000', 2000],
+        ] as [$name, $value, $exponent, $bits, $iterations]) {
+            $expected = unpack('Evalue', hex2bin($bits))['value'];
+            $workloads[] = [$name, 'power', $value, $exponent, $expected, $iterations];
+        }
     }
     $result = [];
     foreach ($workloads as [$name, $method, $values, $mode, $expected, $iterations]) {
@@ -132,10 +160,10 @@ if (($argv[1] ?? null) === '--worker') {
     exit;
 }
 if ($argc !== 3 && $argc !== 4) {
-    throw new InvalidArgumentException('Usage: php tools/benchmark_aggregate_native_sum.php BASELINE CANDIDATE [aggregate|parser]');
+    throw new InvalidArgumentException('Usage: php tools/benchmark_aggregate_native_sum.php BASELINE CANDIDATE [aggregate|parser|power]');
 }
 $suite = $argv[3] ?? 'aggregate';
-if (!in_array($suite, ['aggregate', 'parser'], true)) {
+if (!in_array($suite, ['aggregate', 'parser', 'power'], true)) {
     throw new InvalidArgumentException('Unknown benchmark suite.');
 }
 $roots = ['baseline' => $argv[1], 'candidate' => $argv[2]];
@@ -158,7 +186,12 @@ foreach ([false, true] as $opcache) {
         }
     }
     foreach ($samples as $name => $sample) {
-        echo $suite === 'aggregate' ? 'BENCH_AGGREGATE ' : 'BENCH_PARSER ', json_encode([
+        $prefix = match ($suite) {
+            'aggregate' => 'BENCH_AGGREGATE ',
+            'parser' => 'BENCH_PARSER ',
+            'power' => 'BENCH_POWER ',
+        };
+        echo $prefix, json_encode([
             'php' => PHP_VERSION,
             'integerBytes' => PHP_INT_SIZE,
             'opcache' => $opcache,
