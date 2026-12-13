@@ -192,7 +192,8 @@ class MutationReportTest(unittest.TestCase):
                 'src/NumberParser.php', 'src/Internal/Binary64Arithmetic.php',
             })
             for invalid in (
-                [], {}, ['src/NumberParser.php', 'src/NumberParser.php'],
+                [], {}, {'0': 'src/NumberParser.php'},
+                ['src/NumberParser.php', 'src/NumberParser.php'],
                 ['../src/NumberParser.php'], ['src/../NumberParser.php'],
                 ['src/NumberParser.json'], ['src//NumberParser.php'], [42],
             ):

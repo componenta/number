@@ -9,7 +9,7 @@ function numberNativeReplayPaths(): array
     if ($json === false) {
         throw new RuntimeException('Unable to read native replay paths.');
     }
-    $paths = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+    $paths = json_decode($json, flags: JSON_THROW_ON_ERROR);
     if (!is_array($paths) || !array_is_list($paths) || $paths === []) {
         throw new RuntimeException('Invalid native replay path registry.');
     }
