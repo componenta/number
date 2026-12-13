@@ -37,6 +37,15 @@ MUTATIONS = (
     ('skip normalization of the long scaled coefficient',
      'return self::parseLongFloat($scaled, $allowUnderflow);',
      '// Fall through to the native cast.'),
+    ('allow an oversized factor in decimal scaling',
+     'strlen($value) + $factorLength <= self::NATIVE_DECIMAL_DIGITS',
+     'strlen($value) - $factorLength <= self::NATIVE_DECIMAL_DIGITS'),
+    ('allow an oversized factor in whole scaling',
+     'strlen($value) + strlen($factor) <= self::NATIVE_DECIMAL_DIGITS',
+     'strlen($value) - strlen($factor) <= self::NATIVE_DECIMAL_DIGITS'),
+    ('divide instead of multiplying an exact integer coefficient',
+     'IntegerMath::tryNativeResult($integer * (int) $factor)',
+     'IntegerMath::tryNativeResult($integer / (int) $factor)'),
 )
 
 

@@ -140,11 +140,85 @@ function scaledDecimalBoundaryCases(): \Generator
     }
 }
 
+/**
+ * Encode the observable result type as well as its value, or the documented
+ * failure category. Native integer boundaries must not be rounded through float.
+ */
+function scaledNativeResult(callable $operation): string
+{
+    try {
+        $value = $operation();
+        return match (true) {
+            is_int($value) => 'i:' . $value,
+            is_float($value) => 'f:' . bin2hex(pack('E', $value)),
+            default => throw new \RuntimeException('Expected an int or binary64 result.'),
+        };
+    } catch (NumberOverflowException) {
+        return 'overflow';
+    } catch (InvalidNumberException) {
+        return 'invalid';
+    }
+}
+
+/** @return \Generator<int, array{string, string, string}> */
+function nativeScalingCases(): \Generator
+{
+    // Literal results computed independently of Number. The native-width
+    // cases also distinguish a valid negative minimum from positive overflow.
+    $wide = PHP_INT_SIZE === 8;
+    $beyondMax = $wide ? '9223372036854775808' : '2147483648';
+    $beyondMaxPlusOne = $wide ? '9223372036854775809' : '2147483649';
+    $half = $wide ? '4611686018427387904' : '1073741824';
+    $positiveLimit = $wide ? 'f:43e0000000000000' : 'f:41e0000000000000';
+    $positiveBeyond = $wide ? 'f:43e0000000000000' : 'f:41e0000000200000';
+    $negativeBeyond = $wide ? 'f:c3e0000000000000' : 'f:c1e0000000200000';
+    $nativeMin = 'i:' . PHP_INT_MIN;
+    $nativeMax = 'i:' . PHP_INT_MAX;
+    $fitOperand = $wide ? '9999999999999999' : '9999999';
+    $wideOperand = $wide ? '99999999999999999' : '99999999';
+    $fitProduct = $wide ? 'i:989999999999999901' : 'i:989999901';
+    $wideProduct = $wide ? 'f:43e12c7bb1858bc0' : 'f:420270b014e80000';
+
+    foreach ([
+        ['12', '3', 'i:36', 'i:36'],
+        ['-12', '3', 'i:-36', 'i:-36'],
+        ["\t+00012\n", '3', 'i:36', 'i:36'],
+        ['-0', '1024', 'i:0', 'i:0'],
+        ['1x', '3', 'invalid', 'invalid'],
+        ['1', (string) PHP_INT_MAX, $nativeMax, $nativeMax],
+        ['1', $beyondMax, $positiveLimit, 'overflow'],
+        ['-1', $beyondMax, $nativeMin, $nativeMin],
+        ['0', $beyondMax, 'i:0', 'i:0'],
+        ['1', $beyondMaxPlusOne, $positiveBeyond, 'overflow'],
+        ['-1', $beyondMaxPlusOne, $negativeBeyond, 'overflow'],
+        [$half, '2', $positiveLimit, 'overflow'],
+        ['-' . $half, '2', $nativeMin, $nativeMin],
+        [$fitOperand, '99', $fitProduct, $fitProduct],
+        [$wideOperand, '99', $wideProduct, 'overflow'],
+        ['1.5', '2', 'f:4008000000000000', 'i:3'],
+        ['0.25', '3', 'f:3fe8000000000000', 'invalid'],
+        ['1e2', '3', 'f:4072c00000000000', 'i:300'],
+        ['12', '', 'invalid', 'invalid'],
+    ] as $index => [$value, $factor, $expected, $expectedWhole]) {
+        yield [
+            scaledNativeResult(fn () => NumberParser::scaleDecimal($value, $factor)),
+            $expected,
+            "scaled/native/$index decimal",
+        ];
+        yield [
+            scaledNativeResult(fn () => NumberParser::scaleDecimalToInt($value, $factor)),
+            $expectedWhole,
+            "scaled/native/$index whole",
+        ];
+    }
+}
+
 /** @return \Generator<int, array{string|null, string|null, string}> */
 function longDecimalBoundaryCases(string $group): \Generator
 {
     if ($group === 'scaled') {
         yield from scaledDecimalBoundaryCases();
+        yield from nativeScalingCases();
         return;
     }
     if ($group === 'grammar') {
