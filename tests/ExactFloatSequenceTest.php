@@ -7,7 +7,10 @@ use Componenta\Number\Exception\NumberDomainException;
 
 use function Componenta\Number\Tests\Support\floatResultBits;
 
+use function Componenta\Number\Tests\Support\sequenceGridCases;
+
 require_once __DIR__.'/Support/ContractExpectations.php';
+require_once __DIR__.'/Support/SequenceGridOracle.php';
 
 it('rounds each float progression term from the original represented operands without accumulating output error', function (float $start, float $end, float $step, array $expected): void {
     // Expected bit patterns from independent Python Fraction:
@@ -82,4 +85,10 @@ it('preserves exact binary grids across zero and the last representable grid poi
     $unsafe->next();
     expect($unsafe->current())->toBe(9007199254740992.0)
         ->and(fn () => $unsafe->next())->toThrow(NumberDomainException::class);
+});
+
+it('preserves exact progression terms and termination across binary64 grids and mixed representations', function (): void {
+    foreach (sequenceGridCases() as [$actual, $expected, $label]) {
+        expect($actual)->toBe($expected, $label);
+    }
 });

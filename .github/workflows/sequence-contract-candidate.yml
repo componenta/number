@@ -1,0 +1,138 @@
+name: Sequence contract candidate
+
+on:
+  push:
+    branches: [refactor/unify-number-sequence-contracts]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    name: PHP ${{ matrix.php }}, ${{ matrix.width }}-bit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - php: '8.4'
+            width: 64
+          - php: '8.5'
+            width: 64
+          - php: '8.4'
+            width: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        if: matrix.width == 64
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer:v2
+          extensions: pcntl
+          coverage: none
+      - name: Run existing full Pest and analysis
+        if: matrix.width == 64
+        run: |
+          composer install --no-interaction --prefer-dist
+          composer test
+          composer analyse
+          composer style
+      - name: Configure actual native i386 PHP
+        if: matrix.width == 32
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/386 php:8.4.28-cli-trixie
+          mkdir -p "$RUNNER_TEMP/php32-bin"
+          cat > "$RUNNER_TEMP/php32-bin/php" <<'SH'
+          #!/usr/bin/env bash
+          exec docker run --rm --platform linux/386 --network none -i \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" \
+            -w "$PWD" php:8.4.28-cli-trixie php "$@"
+          SH
+          chmod +x "$RUNNER_TEMP/php32-bin/php"
+          echo "$RUNNER_TEMP/php32-bin" >> "$GITHUB_PATH"
+      - name: Verify the shared native contracts and selected faults
+        env:
+          EXPECTED_WIDTH: ${{ matrix.width }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(php -r 'echo PHP_INT_SIZE * 8;')" = "$EXPECTED_WIDTH"
+          if [[ "$EXPECTED_WIDTH" == 64 ]]; then
+            php tools/verify_native_mutation.php --width=8 src/Internal/Binary64Arithmetic.php
+            php tools/verify_native_mutation.php --width=8 src/Internal/PowerInterval.php
+          else
+            php tools/verify_native_mutation.php src/Internal/Binary64Arithmetic.php
+            php tools/verify_native_mutation.php src/Internal/PowerInterval.php
+          fi
+          python3 tools/verify_kernel_mutations.py
+
+  mutation:
+    name: Complete Binary64Arithmetic mutation partition
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4.28'
+          tools: composer:v2
+          extensions: pcntl
+          coverage: xdebug
+      - run: composer install --no-interaction --prefer-dist
+      - name: Verify tooling and existing baseline
+        run: |
+          python3 -m unittest discover -s tools -p 'test_*.py'
+          vendor/bin/pest tests/ExactFloatSequenceTest.php tests/RangeSequenceTest.php
+          timeout 15s php tools/verify_arithmetic_completion.php --verify-guard
+      - name: Verify complete singleton partition without changing global gate
+        env:
+          XDEBUG_MODE: coverage
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          count=$(find src -type f -name '*.php' | wc -l)
+          shard=$(python3 tools/mutation_report.py --count "$count" plan | python3 -c 'import json,sys; print(next(x["shard"] for x in json.load(sys.stdin)["include"] if x["paths"] == ["src/Internal/Binary64Arithmetic.php"]))')
+          python3 tools/mutation_report.py --count "$count" run --shard "$shard" --revision "$GITHUB_SHA" --output "$RUNNER_TEMP/sequence-mutation.json"
+          python3 - "$RUNNER_TEMP/sequence-mutation.json" "$GITHUB_SHA" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          report = json.loads(Path(sys.argv[1]).read_text())
+          if report["revision"] != sys.argv[2] or report["paths"] != ["src/Internal/Binary64Arithmetic.php"]:
+              raise SystemExit("Incorrect candidate revision or mutation scope")
+          result = report["result"]
+          manifest = report["manifest"]
+          compiler_rejections = len(manifest["compile_failures"])
+          worker_failures = sum(f["status"] == "tested" for f in manifest["worker_failures"])
+          killed = result["tested"] - compiler_rejections - worker_failures
+          print(json.dumps({
+              "revision": report["revision"],
+              "paths": report["paths"],
+              "result": result,
+              "compiler_rejections": compiler_rejections,
+              "unverified_detections": worker_failures,
+              "verified_killed": killed,
+              "verified_detection_percent": round(100 * killed / result["generated"], 2),
+              "scope": "Binary64Arithmetic only; not a global mutation gate",
+          }, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sequence-mutation-report
+          path: |
+            ${{ runner.temp }}/sequence-mutation.json
+            ${{ runner.temp }}/sequence-mutation.log
+            ${{ runner.temp }}/sequence-mutation.manifest
+          if-no-files-found: warn

@@ -16,6 +16,7 @@ require_once __DIR__.'/../tests/Support/ArithmeticCompletion.php';
 require_once __DIR__.'/../tests/Support/AggregateNativeOracle.php';
 require_once __DIR__.'/../tests/Support/IntegerPromotionOracle.php';
 require_once __DIR__.'/../tests/Support/PowerIntervalOracle.php';
+require_once __DIR__.'/../tests/Support/SequenceGridOracle.php';
 
 use function Componenta\Number\Tests\Support\binaryProductCases;
 use function Componenta\Number\Tests\Support\dyadicBoundaryCases;
@@ -30,6 +31,7 @@ use function Componenta\Number\Tests\Support\arithmeticCompletionCases;
 use function Componenta\Number\Tests\Support\aggregateNativeCases;
 use function Componenta\Number\Tests\Support\integerPromotionCases;
 use function Componenta\Number\Tests\Support\nativeScalePowerIntervalCases;
+use function Componenta\Number\Tests\Support\sequenceGridCases;
 
 function nativeMutationCases(string $path): \Generator
 {
@@ -72,6 +74,7 @@ function nativeMutationCases(string $path): \Generator
         yield from explicitZeroExponentCases();
     } elseif ($path === 'src/Internal/Binary64Arithmetic.php') {
         yield from percentageZeroCases();
+        yield from sequenceGridCases();
     } elseif ($path === 'src/Internal/PowerInterval.php') {
         yield from arithmeticCompletionCases('power');
         yield from nativeScalePowerIntervalCases(oneCheckPerInput: true);
