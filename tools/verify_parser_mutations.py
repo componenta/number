@@ -46,6 +46,21 @@ MUTATIONS = (
     ('divide instead of multiplying an exact integer coefficient',
      'IntegerMath::tryNativeResult($integer * (int) $factor)',
      'IntegerMath::tryNativeResult($integer / (int) $factor)'),
+    ('narrow the arbitrary positive exponent before checking its range',
+     """            $availableDigits = strlen((string) PHP_INT_MAX) - strlen($digits);
+            // Reject an excessive scale before narrowing it to a native int.
+            if ($availableDigits <= 0 || UnsignedDecimal::compare($scaleMagnitude, (string) $availableDigits) > 0) {
+                return $checked ? throw new NumberOverflowException('Value exceeds the native integer range.') : null;
+            }
+            $digits .= str_repeat('0', (int) $scaleMagnitude);""",
+     """            $nativeDigits = strlen((string) PHP_INT_MAX);
+            if (strlen($digits) >= $nativeDigits) {
+                return $checked ? throw new NumberOverflowException('Value exceeds the native integer range.') : null;
+            }
+            // The suffix is bounded even when the scale does not fit an int.
+            // In that case PHP saturates the cast and the full suffix still
+            // produces a magnitude that fromMagnitude rejects as overflow.
+            $digits .= substr(str_repeat('0', $nativeDigits), 0, (int) $scaleMagnitude);"""),
 )
 
 

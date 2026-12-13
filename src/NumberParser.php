@@ -116,14 +116,12 @@ final class NumberParser
             }
             $digits = substr($digits, 0, $length - $scale);
         } elseif ($scaleSign > 0) {
-            $nativeDigits = strlen((string) PHP_INT_MAX);
-            if (strlen($digits) >= $nativeDigits) {
+            $availableDigits = strlen((string) PHP_INT_MAX) - strlen($digits);
+            // Reject an excessive scale before narrowing it to a native int.
+            if ($availableDigits <= 0 || UnsignedDecimal::compare($scaleMagnitude, (string) $availableDigits) > 0) {
                 return $checked ? throw new NumberOverflowException('Value exceeds the native integer range.') : null;
             }
-            // The suffix is bounded even when the scale does not fit an int.
-            // In that case PHP saturates the cast and the full suffix still
-            // produces a magnitude that fromMagnitude rejects as overflow.
-            $digits .= substr(str_repeat('0', $nativeDigits), 0, (int) $scaleMagnitude);
+            $digits .= str_repeat('0', (int) $scaleMagnitude);
         }
         return self::fromMagnitude($digits, $sign < 0, $checked);
     }
