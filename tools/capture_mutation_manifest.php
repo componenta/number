@@ -27,6 +27,7 @@ if ($destination === false || !in_array('--mutate', $_SERVER['argv'] ?? [], true
 
 require_once __DIR__.'/../vendor/autoload.php';
 require_once __DIR__.'/PrepareMutationSuite.php';
+require_once __DIR__.'/native_replay_paths.php';
 \Pest\Mutate\Event\Facade::instance()->registerSubscribers(new \Componenta\Number\Tools\PrepareMutationSuite());
 
 function confirmedCompilerError(string $path): ?string
@@ -42,7 +43,8 @@ function confirmedCompilerError(string $path): ?string
     return $diagnostic;
 }
 
-register_shutdown_function(static function () use ($destination): void {
+$replayPaths = numberNativeReplayPaths();
+register_shutdown_function(static function () use ($destination, $replayPaths): void {
     // Use the existing completed repository, not a second mutation run.
     // The Python report validator rejects missing or inconsistent results.
     if (!class_exists(\Pest\Mutate\MutationSuite::class, false)) {
@@ -110,15 +112,7 @@ register_shutdown_function(static function () use ($destination): void {
             // Retain every survivor of the numerical kernels for actual
             // native-width replay, including calculations that use values
             // selected elsewhere rather than referring to PHP_INT_SIZE.
-            if ($status !== 'tested' && in_array($path, [
-                'src/Internal/UnsignedDecimal.php',
-                'src/Internal/UnsignedBinary.php',
-                'src/Internal/DyadicArithmetic.php',
-                'src/Internal/PowerInterval.php',
-                'src/NumericAggregate.php',
-                'src/Percentage.php',
-                'src/NumericComparator.php',
-            ], true)) {
+            if ($status !== 'tested' && in_array($path, $replayPaths, true)) {
                 $entry['source'] = $source;
             }
             $entries[] = $entry;

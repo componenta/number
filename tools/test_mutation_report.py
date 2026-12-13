@@ -10,7 +10,8 @@ from subprocess import CompletedProcess
 from replay_native32_mutations import classify_result, main as replay_main, validate_replay_count
 from mutation_report import (DEFAULT_SHARD_COUNT, collect, meets_killed_threshold, meets_threshold, parse_report,
                              parse_survivors, partition, validate_survivors, validate_manifest,
-                             main as mutation_report_main, report_totals, run_local, run_shard, snapshot)
+                             main as mutation_report_main, report_totals, run_local, run_shard, snapshot,
+                             load_replay_kernel_paths, REPLAY_KERNEL_PATHS)
 
 
 def make_manifest(root, entries, plugin_version='4.0.1'):
@@ -156,23 +157,48 @@ class MutationReportTest(unittest.TestCase):
                 validate_manifest(root, result, {**manifest, 'entries': [
                     uncovered, tested, {**timeout, 'source': None}]}, [path], survivors)
 
-    def test_manifest_retains_aggregate_survivors_for_native_width_replay(self):
+    def test_manifest_retains_every_registered_native_width_survivor(self):
+        for path in sorted(REPLAY_KERNEL_PATHS):
+            with self.subTest(path=path):
+                with tempfile.TemporaryDirectory() as temp:
+                    root = Path(temp)
+                    target = root / path
+                    target.parent.mkdir(parents=True)
+                    target.write_text('<?php\n$x = 1;\n')
+                    source = '<?php\n$x = 2;\n'
+                    entry = dict(ordinal=0, id='0000000000000001', path=path, line=2, end_line=2,
+                                 mutator='IncrementInteger', status='untested', seconds=0.1, timeout_diff=None,
+                                 source=source, source_sha256=hashlib.sha256(source.encode()).hexdigest())
+                    result = dict(generated=1, files=1, tested=0, untested=1, uncovered=0, timeout=0, pending=0)
+                    survivors = [{k: entry[k] for k in ('id', 'path', 'line', 'mutator', 'status')}]
+                    self.assertEqual(validate_manifest(root, result, make_manifest(root, [entry]), [path], survivors),
+                                     {entry['id']})
+                    with self.assertRaisesRegex(ValueError, 'kernel mutation source'):
+                        validate_manifest(root, result, make_manifest(root, [{**entry, 'source': None}]), [path], survivors)
+
+    def test_replay_registry_contains_all_new_native_width_contracts(self):
+        self.assertTrue({
+            'src/NumberParser.php',
+            'src/IntegerMath.php',
+            'src/Internal/Binary64Arithmetic.php',
+            'src/Internal/NumericValueComparator.php',
+        } <= REPLAY_KERNEL_PATHS)
+
+    def test_replay_registry_rejects_empty_duplicate_and_non_source_paths(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            path = 'src/NumericAggregate.php'
-            target = root / path
-            target.parent.mkdir(parents=True)
-            target.write_text('<?php\n$x = 1;\n')
-            source = '<?php\n$x = 2;\n'
-            entry = dict(ordinal=0, id='0000000000000001', path=path, line=2, end_line=2,
-                         mutator='IncrementInteger', status='untested', seconds=0.1, timeout_diff=None,
-                         source=source, source_sha256=hashlib.sha256(source.encode()).hexdigest())
-            result = dict(generated=1, files=1, tested=0, untested=1, uncovered=0, timeout=0, pending=0)
-            survivors = [{k: entry[k] for k in ('id', 'path', 'line', 'mutator', 'status')}]
-            self.assertEqual(validate_manifest(root, result, make_manifest(root, [entry]), [path], survivors),
-                             {entry['id']})
-            with self.assertRaisesRegex(ValueError, 'kernel mutation source'):
-                validate_manifest(root, result, make_manifest(root, [{**entry, 'source': None}]), [path], survivors)
+            path = Path(temp) / 'paths.json'
+            path.write_text(json.dumps(['src/NumberParser.php', 'src/Internal/Binary64Arithmetic.php']))
+            self.assertEqual(load_replay_kernel_paths(path), {
+                'src/NumberParser.php', 'src/Internal/Binary64Arithmetic.php',
+            })
+            for invalid in (
+                [], {}, ['src/NumberParser.php', 'src/NumberParser.php'],
+                ['../src/NumberParser.php'], ['src/../NumberParser.php'],
+                ['src/NumberParser.json'], ['src//NumberParser.php'], [42],
+            ):
+                path.write_text(json.dumps(invalid))
+                with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                    load_replay_kernel_paths(path)
 
     def test_native_replay_never_counts_crashes_or_warnings_as_numeric_mismatches(self):
         def process(code, payload, stderr=''):

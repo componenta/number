@@ -1,0 +1,13 @@
+[
+  "src/IntegerMath.php",
+  "src/Internal/Binary64Arithmetic.php",
+  "src/Internal/DyadicArithmetic.php",
+  "src/Internal/NumericValueComparator.php",
+  "src/Internal/PowerInterval.php",
+  "src/Internal/UnsignedBinary.php",
+  "src/Internal/UnsignedDecimal.php",
+  "src/NumberParser.php",
+  "src/NumericAggregate.php",
+  "src/NumericComparator.php",
+  "src/Percentage.php"
+]

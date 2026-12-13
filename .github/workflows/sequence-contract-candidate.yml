@@ -64,25 +64,32 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(php -r 'echo PHP_INT_SIZE * 8;')" = "$EXPECTED_WIDTH"
+          args=()
           if [[ "$EXPECTED_WIDTH" == 64 ]]; then
-            php tools/verify_native_mutation.php --width=8 src/Internal/Binary64Arithmetic.php
-            php tools/verify_native_mutation.php --width=8 src/Internal/PowerInterval.php
-          else
-            php tools/verify_native_mutation.php src/Internal/Binary64Arithmetic.php
-            php tools/verify_native_mutation.php src/Internal/PowerInterval.php
+            args+=(--width=8)
           fi
+          for path in src/Internal/Binary64Arithmetic.php src/Internal/PowerInterval.php \
+              src/NumberParser.php src/IntegerMath.php src/Internal/NumericValueComparator.php; do
+            php tools/verify_native_mutation.php "${args[@]}" "$path"
+          done
           python3 tools/verify_kernel_mutations.py
 
   mutation:
     name: Complete ${{ matrix.target }} mutation partition
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        target: [Binary64Arithmetic, PowerInterval]
+        include:
+          - target: Binary64Arithmetic
+            path: src/Internal/Binary64Arithmetic.php
+          - target: PowerInterval
+            path: src/Internal/PowerInterval.php
+          - target: NumberParser
+            path: src/NumberParser.php
     env:
-      MUTATION_TARGET: ${{ matrix.target }}
+      MUTATION_PATH: ${{ matrix.path }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -97,7 +104,7 @@ jobs:
       - name: Verify tooling and existing baseline
         run: |
           python3 -m unittest discover -s tools -p 'test_*.py'
-          vendor/bin/pest tests/ExactFloatSequenceTest.php tests/RangeSequenceTest.php tests/PowerIntervalOracleTest.php
+          vendor/bin/pest tests/ExactFloatSequenceTest.php tests/RangeSequenceTest.php tests/PowerIntervalOracleTest.php tests/ParserTest.php tests/LongDecimalBoundaryOracleTest.php
           timeout 15s php tools/verify_arithmetic_completion.php --verify-guard
       - name: Verify complete singleton partition without changing global gate
         env:
@@ -107,15 +114,15 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           count=$(find src -type f -name '*.php' | wc -l)
-          shard=$(python3 tools/mutation_report.py --count "$count" plan | python3 -c 'import json,sys; print(next(x["shard"] for x in json.load(sys.stdin)["include"] if x["paths"] == ["src/Internal/" + sys.argv[1] + ".php"]))' "$MUTATION_TARGET")
+          shard=$(python3 tools/mutation_report.py --count "$count" plan | python3 -c 'import json,sys; print(next(x["shard"] for x in json.load(sys.stdin)["include"] if x["paths"] == [sys.argv[1]]))' "$MUTATION_PATH")
           python3 tools/mutation_report.py --count "$count" run --shard "$shard" --revision "$GITHUB_SHA" --output "$RUNNER_TEMP/sequence-mutation.json"
-          python3 - "$RUNNER_TEMP/sequence-mutation.json" "$GITHUB_SHA" "$MUTATION_TARGET" <<'PY'
+          python3 - "$RUNNER_TEMP/sequence-mutation.json" "$GITHUB_SHA" "$MUTATION_PATH" <<'PY'
           import json
           import sys
           from pathlib import Path
 
           report = json.loads(Path(sys.argv[1]).read_text())
-          if report["revision"] != sys.argv[2] or report["paths"] != ["src/Internal/" + sys.argv[3] + ".php"]:
+          if report["revision"] != sys.argv[2] or report["paths"] != [sys.argv[3]]:
               raise SystemExit("Incorrect candidate revision or mutation scope")
           result = report["result"]
           manifest = report["manifest"]
@@ -133,6 +140,13 @@ jobs:
               "scope": sys.argv[3] + " only; not a global mutation gate",
           }, indent=2))
           PY
+      - name: Replay the exact retained survivors on native i386
+        shell: bash
+        run: |
+          set -euo pipefail
+          count=$(find src -type f -name '*.php' | wc -l)
+          shard=$(python3 tools/mutation_report.py --count "$count" plan | python3 -c 'import json,sys; print(next(x["shard"] for x in json.load(sys.stdin)["include"] if x["paths"] == [sys.argv[1]]))' "$MUTATION_PATH")
+          python3 tools/replay_native32_mutations.py --count "$count" --report "$RUNNER_TEMP/sequence-mutation.json" --output "$RUNNER_TEMP/sequence-native32-replay.json" --revision "$GITHUB_SHA" --shard "$shard"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -141,4 +155,5 @@ jobs:
             ${{ runner.temp }}/sequence-mutation.json
             ${{ runner.temp }}/sequence-mutation.log
             ${{ runner.temp }}/sequence-mutation.manifest
+            ${{ runner.temp }}/sequence-native32-replay.json
           if-no-files-found: warn

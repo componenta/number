@@ -17,6 +17,8 @@ require_once __DIR__.'/../tests/Support/AggregateNativeOracle.php';
 require_once __DIR__.'/../tests/Support/IntegerPromotionOracle.php';
 require_once __DIR__.'/../tests/Support/PowerIntervalOracle.php';
 require_once __DIR__.'/../tests/Support/SequenceGridOracle.php';
+require_once __DIR__.'/../tests/Support/LongDecimalBoundaryOracle.php';
+require_once __DIR__.'/native_replay_paths.php';
 
 use function Componenta\Number\Tests\Support\binaryProductCases;
 use function Componenta\Number\Tests\Support\dyadicBoundaryCases;
@@ -32,12 +34,17 @@ use function Componenta\Number\Tests\Support\aggregateNativeCases;
 use function Componenta\Number\Tests\Support\integerPromotionCases;
 use function Componenta\Number\Tests\Support\nativeScalePowerIntervalCases;
 use function Componenta\Number\Tests\Support\sequenceGridCases;
+use function Componenta\Number\Tests\Support\longDecimalBoundaryCases;
 
 function nativeMutationCases(string $path): \Generator
 {
     if ($path === 'src/IntegerMath.php') {
         foreach (['native-limit', 'coarse', 'division'] as $group) {
             yield from integerPromotionCases($group);
+        }
+    } elseif ($path === 'src/NumberParser.php') {
+        foreach (['length', 'significant', 'compensated', 'grammar', 'scaled'] as $group) {
+            yield from longDecimalBoundaryCases($group);
         }
     } elseif ($path === 'src/NumericAggregate.php') {
         yield from aggregateNativeCases();
@@ -96,19 +103,9 @@ if (PHP_INT_SIZE !== $width) {
 }
 
 $path = $argv[1] ?? '';
-$class = match ($path) {
-    'src/IntegerMath.php' => \Componenta\Number\IntegerMath::class,
-    'src/NumericAggregate.php' => \Componenta\Number\NumericAggregate::class,
-    'src/Percentage.php' => \Componenta\Number\Percentage::class,
-    'src/NumericComparator.php' => \Componenta\Number\NumericComparator::class,
-    'src/Internal/UnsignedDecimal.php' => \Componenta\Number\Internal\UnsignedDecimal::class,
-    'src/Internal/UnsignedBinary.php' => \Componenta\Number\Internal\UnsignedBinary::class,
-    'src/Internal/DyadicArithmetic.php' => \Componenta\Number\Internal\DyadicArithmetic::class,
-    'src/Internal/NumericValueComparator.php' => \Componenta\Number\Internal\NumericValueComparator::class,
-    'src/Internal/Binary64Arithmetic.php' => \Componenta\Number\Internal\Binary64Arithmetic::class,
-    'src/Internal/PowerInterval.php' => \Componenta\Number\Internal\PowerInterval::class,
-    default => null,
-};
+$class = in_array($path, numberNativeReplayPaths(), true)
+    ? 'Componenta\\Number\\' . str_replace('/', '\\', substr($path, 4, -4))
+    : null;
 $expectedFile = $argv[2] ?? dirname(__DIR__) . '/' . $path;
 $expectedHash = $argv[3] ?? null;
 if ($class === null || ($expectedHash !== null && hash_file('sha256', $expectedFile) !== $expectedHash)) {

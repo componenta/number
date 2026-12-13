@@ -118,15 +118,18 @@ def validate_survivors(result, survivors, paths):
 
 
 
-REPLAY_KERNEL_PATHS = {
-    'src/Internal/UnsignedDecimal.php',
-    'src/Internal/UnsignedBinary.php',
-    'src/Internal/DyadicArithmetic.php',
-    'src/Internal/PowerInterval.php',
-    'src/NumericAggregate.php',
-    'src/Percentage.php',
-    'src/NumericComparator.php',
-}
+def load_replay_kernel_paths(path):
+    paths = json.loads(path.read_text(encoding='utf-8'))
+    if (not isinstance(paths, list) or not paths
+            or any(not isinstance(p, str) or re.fullmatch(
+                r'src/(?:[A-Za-z][A-Za-z0-9]*/)*[A-Za-z][A-Za-z0-9]*\.php', p) is None
+                   for p in paths)
+            or len(set(paths)) != len(paths)):
+        raise ValueError('Invalid native replay path registry')
+    return frozenset(paths)
+
+
+REPLAY_KERNEL_PATHS = load_replay_kernel_paths(Path(__file__).with_name('native-replay-paths.json'))
 
 
 # These exact, reviewed bodyless declarations and case-only enums contain
