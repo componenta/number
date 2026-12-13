@@ -36,47 +36,95 @@ function comparePositiveDyadics(array $a, array $b): int
     return strcmp(str_pad($a[1], $length, '0'), str_pad($b[1], $length, '0')) <=> 0;
 }
 
-/** @return \Generator<int, array{bool, bool, string}> */
-function powerIntervalOracleCases(string $group): \Generator
+/**
+ * Preserve each original assertion in the ordinary suite. Replay counts
+ * one completed input, irrespective of how many valid enclosure or
+ * certificate assertions its outcome requires. A mismatch retains its
+ * original label and values; an empty input is never a successful check.
+ *
+ * @param iterable<array{mixed, mixed, string}> $checks
+ * @return \Generator<int, array{mixed, mixed, string}>
+ */
+function powerIntervalInputResults(iterable $checks, bool $oneCheckPerInput, string $label): \Generator
+{
+    if (!$oneCheckPerInput) {
+        yield from $checks;
+        return;
+    }
+
+    $observed = false;
+    foreach ($checks as [$actual, $required, $detail]) {
+        $observed = true;
+        if ($actual !== $required) {
+            yield [$actual, $required, $detail];
+            return;
+        }
+    }
+    if (!$observed) {
+        throw new \LogicException('Empty power interval observation: ' . $label);
+    }
+
+    yield [true, true, $label];
+}
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function powerIntervalContractCases(bool $oneCheckPerInput = false): \Generator
+{
+    foreach (['normal', 'extreme', 'range', 'highPrecision'] as $group) {
+        yield from powerIntervalOracleCases($group, $oneCheckPerInput);
+    }
+    yield from powerRangeCertificateCases($oneCheckPerInput);
+    yield from exactPowerOfTwoCases($oneCheckPerInput);
+    yield from nativeScalePowerIntervalCases($oneCheckPerInput);
+}
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function powerIntervalOracleCases(string $group, bool $oneCheckPerInput = false): \Generator
 {
     $fixture = json_decode(file_get_contents(__DIR__.'/../Fixtures/power-interval-oracle.json'), true, flags: JSON_THROW_ON_ERROR);
     foreach ($fixture[$group] as $index => $row) {
         $bounds = PowerInterval::calculate($row['base'], $row['exponent'], $row['roots'], $row['precision'], $row['limit']);
         $label = "$group/$index";
-        if ($group === 'extreme') {
-            yield [$bounds === $row['expected'], true, "$label range certificate"];
-            continue;
-        }
-
-        if ($group === 'range' && is_int($bounds)) {
-            yield [$bounds === $row['certificate'], true, "$label sound range certificate"];
-            continue;
-        }
-        yield [is_array($bounds), true, "$label finite enclosure"];
-        if (!is_array($bounds)) {
-            continue;
-        }
-        [$lower, $upper] = $bounds;
-        $lower = canonicalDyadic($lower);
-        $upper = canonicalDyadic($upper);
-        yield [strlen($lower[1]) <= $row['precision'], true, "$label lower precision"];
-        yield [strlen($upper[1]) <= $row['precision'], true, "$label upper precision"];
-
-        // The exact, independently rounded grid endpoints bound every
-        // valid p-bit enclosure. Also check a proven relative error budget.
-        yield [comparePositiveDyadics($lower, $row['lowerMax']) <= 0, true, "$label lower encloses"];
-        yield [comparePositiveDyadics($upper, $row['upperMin']) >= 0, true, "$label upper encloses"];
-        yield [comparePositiveDyadics($lower, $row['lowerMin']) >= 0, true, "$label lower accuracy"];
-        yield [comparePositiveDyadics($upper, $row['upperMax']) <= 0, true, "$label upper accuracy"];
-        if ($row['exact']) {
-            yield [$lower === $row['lowerMax'], true, "$label exact lower"];
-            yield [$upper === $row['upperMin'], true, "$label exact upper"];
-        }
+        yield from powerIntervalInputResults(powerIntervalFixtureChecks($bounds, $row, $group, $label), $oneCheckPerInput, $label);
     }
 }
 
 /** @return \Generator<int, array{bool, bool, string}> */
-function powerRangeCertificateCases(): \Generator
+function powerIntervalFixtureChecks(array|int $bounds, array $row, string $group, string $label): \Generator
+{
+    if ($group === 'extreme') {
+        yield [$bounds === $row['expected'], true, "$label range certificate"];
+        return;
+    }
+
+    if ($group === 'range' && is_int($bounds)) {
+        yield [$bounds === $row['certificate'], true, "$label sound range certificate"];
+        return;
+    }
+    yield [is_array($bounds), true, "$label finite enclosure"];
+    if (!is_array($bounds)) {
+        return;
+    }
+    [$lower, $upper] = $bounds;
+    $lower = canonicalDyadic($lower);
+    $upper = canonicalDyadic($upper);
+    yield [strlen($lower[1]) <= $row['precision'], true, "$label lower precision"];
+    yield [strlen($upper[1]) <= $row['precision'], true, "$label upper precision"];
+
+    // The exact, independently rounded grid endpoints bound every
+    // valid p-bit enclosure. Also check a proven relative error budget.
+    yield [comparePositiveDyadics($lower, $row['lowerMax']) <= 0, true, "$label lower encloses"];
+    yield [comparePositiveDyadics($upper, $row['upperMin']) >= 0, true, "$label upper encloses"];
+    yield [comparePositiveDyadics($lower, $row['lowerMin']) >= 0, true, "$label lower accuracy"];
+    yield [comparePositiveDyadics($upper, $row['upperMax']) <= 0, true, "$label upper accuracy"];
+    if ($row['exact']) {
+        yield [$lower === $row['lowerMax'], true, "$label exact lower"];
+        yield [$upper === $row['upperMin'], true, "$label exact upper"];
+    }
+}
+
+/** @return \Generator<int, array{bool, bool, string}> */
+function powerRangeCertificateCases(bool $oneCheckPerInput = false): \Generator
 {
     // The exact result is 2^(k*n); the base is 2^(k*2^roots).
     // For bounded exponents it is cheap to verify either an enclosure
@@ -89,39 +137,34 @@ function powerRangeCertificateCases(): \Generator
                 foreach ([abs($exponent) - 1, abs($exponent), abs($exponent) + 1, abs($exponent) + 2] as $limit) {
                     $bounds = PowerInterval::calculate([1, '1', $k * (2 ** $roots)], decbin($n), $roots, 53, $limit);
                     $label = "range certificate/$k/$n/$roots/$limit";
-                    if ($bounds === 1) {
-                        yield [$exponent >= $limit, true, "$label upper range is sound"];
-                    } elseif ($bounds === -1) {
-                        yield [$exponent < 1 - $limit, true, "$label lower range is sound"];
-                    } else {
-                        yield [canonicalDyadic($bounds[0]) === [1, '1', $exponent], true, "$label exact lower"];
-                        yield [canonicalDyadic($bounds[1]) === [1, '1', $exponent], true, "$label exact upper"];
-                    }
+                    yield from powerIntervalInputResults(powerRangeCertificateChecks($bounds, $exponent, $limit, $label), $oneCheckPerInput, $label);
                 }
             }
         }
     }
 }
 
+/** @return \Generator<int, array{bool, bool, string}> */
+function powerRangeCertificateChecks(array|int $bounds, int $exponent, int $limit, string $label): \Generator
+{
+    if ($bounds === 1) {
+        yield [$exponent >= $limit, true, "$label upper range is sound"];
+    } elseif ($bounds === -1) {
+        yield [$exponent < 1 - $limit, true, "$label lower range is sound"];
+    } else {
+        yield [canonicalDyadic($bounds[0]) === [1, '1', $exponent], true, "$label exact lower"];
+        yield [canonicalDyadic($bounds[1]) === [1, '1', $exponent], true, "$label exact upper"];
+    }
+}
+
 /** @return \Generator<int, array{mixed, mixed, string}> */
-function exactPowerOfTwoCases(): \Generator
+function exactPowerOfTwoCases(bool $oneCheckPerInput = false): \Generator
 {
     $fixture = json_decode(file_get_contents(__DIR__.'/../Fixtures/power-interval-oracle.json'), true, flags: JSON_THROW_ON_ERROR);
     foreach ($fixture['powerOfTwo'] as $index => $row) {
         $bounds = PowerInterval::calculate($row['base'], $row['exponent'], $row['roots'], $row['precision'], $row['limit']);
         $label = "exact power of two/$index";
-        if (is_int($bounds)) {
-            // A certificate may replace a finite interval only on its
-            // mathematically valid side of the strict cutoff.
-            yield [$bounds, $row['certificate'], "$label certificate"];
-        } else {
-            yield [$row['order'] !== null, true, "$label representable order"];
-            if ($row['order'] !== null) {
-                $expected = [1, '1', $row['order']];
-                yield [canonicalDyadic($bounds[0]), $expected, "$label exact lower"];
-                yield [canonicalDyadic($bounds[1]), $expected, "$label exact upper"];
-            }
-        }
+        yield from powerIntervalInputResults(exactPowerOfTwoFixtureChecks($bounds, $row, $label), $oneCheckPerInput, $label);
     }
 
     // Orders at both actual native limits. Check before taking an
@@ -148,13 +191,37 @@ function exactPowerOfTwoCases(): \Generator
     ] as $index => [$base, $exponent, $roots, $lowerMax, $upperMin, $lowerMin, $upperMax]) {
         $bounds = PowerInterval::calculate($base, $exponent, $roots, 8, 2048);
         $label = "fractional binary order/$index";
-        yield [is_array($bounds), true, "$label enclosure"];
-        if (is_array($bounds)) {
-            yield [comparePositiveDyadics($bounds[0], $lowerMax) <= 0, true, "$label lower encloses"];
-            yield [comparePositiveDyadics($bounds[1], $upperMin) >= 0, true, "$label upper encloses"];
-            yield [comparePositiveDyadics($bounds[0], $lowerMin) >= 0, true, "$label lower accuracy"];
-            yield [comparePositiveDyadics($bounds[1], $upperMax) <= 0, true, "$label upper accuracy"];
+        $checks = fractionalPowerOfTwoChecks($bounds, $lowerMax, $upperMin, $lowerMin, $upperMax, $label);
+        yield from powerIntervalInputResults($checks, $oneCheckPerInput, $label);
+    }
+}
+
+/** @return \Generator<int, array{mixed, mixed, string}> */
+function exactPowerOfTwoFixtureChecks(array|int $bounds, array $row, string $label): \Generator
+{
+    if (is_int($bounds)) {
+        // A certificate may replace a finite interval only on its
+        // mathematically valid side of the strict cutoff.
+        yield [$bounds, $row['certificate'], "$label certificate"];
+    } else {
+        yield [$row['order'] !== null, true, "$label representable order"];
+        if ($row['order'] !== null) {
+            $expected = [1, '1', $row['order']];
+            yield [canonicalDyadic($bounds[0]), $expected, "$label exact lower"];
+            yield [canonicalDyadic($bounds[1]), $expected, "$label exact upper"];
         }
+    }
+}
+
+/** @return \Generator<int, array{bool, bool, string}> */
+function fractionalPowerOfTwoChecks(array|int $bounds, array $lowerMax, array $upperMin, array $lowerMin, array $upperMax, string $label): \Generator
+{
+    yield [is_array($bounds), true, "$label enclosure"];
+    if (is_array($bounds)) {
+        yield [comparePositiveDyadics($bounds[0], $lowerMax) <= 0, true, "$label lower encloses"];
+        yield [comparePositiveDyadics($bounds[1], $upperMin) >= 0, true, "$label upper encloses"];
+        yield [comparePositiveDyadics($bounds[0], $lowerMin) >= 0, true, "$label lower accuracy"];
+        yield [comparePositiveDyadics($bounds[1], $upperMax) <= 0, true, "$label upper accuracy"];
     }
 }
 
@@ -347,21 +414,7 @@ function nativeScalePowerIntervalCases(bool $oneCheckPerInput = false): \Generat
 
     foreach ($cases as $label => [$base, $exponent, $roots, $precision, $expected]) {
         $bounds = PowerInterval::calculate($base, $exponent, $roots, $precision, $maximum);
-        $checks = nativeScalePowerIntervalChecks($bounds, $expected, $label);
-        if (!$oneCheckPerInput) {
-            yield from $checks;
-            continue;
-        }
-
-        // A certificate and a finite enclosure can both satisfy the same
-        // input. Count the input once after all applicable checks succeed.
-        foreach ($checks as [$actual, $required, $detail]) {
-            if ($actual !== $required) {
-                yield [$actual, $required, $detail];
-                continue 2;
-            }
-        }
-        yield [true, true, $label];
+        yield from powerIntervalInputResults(nativeScalePowerIntervalChecks($bounds, $expected, $label), $oneCheckPerInput, $label);
     }
 }
 

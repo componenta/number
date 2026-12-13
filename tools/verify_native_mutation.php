@@ -18,6 +18,9 @@ require_once __DIR__.'/../tests/Support/IntegerPromotionOracle.php';
 require_once __DIR__.'/../tests/Support/PowerIntervalOracle.php';
 require_once __DIR__.'/../tests/Support/SequenceGridOracle.php';
 require_once __DIR__.'/../tests/Support/LongDecimalBoundaryOracle.php';
+require_once __DIR__.'/../tests/Support/NativePowerOracle.php';
+require_once __DIR__.'/../tests/Support/IntervalOracle.php';
+require_once __DIR__.'/../tests/Support/DivisibilityToleranceOracle.php';
 require_once __DIR__.'/native_replay_paths.php';
 
 use function Componenta\Number\Tests\Support\binaryProductCases;
@@ -32,7 +35,12 @@ use function Componenta\Number\Tests\Support\nativeComparisonCases;
 use function Componenta\Number\Tests\Support\arithmeticCompletionCases;
 use function Componenta\Number\Tests\Support\aggregateNativeCases;
 use function Componenta\Number\Tests\Support\integerPromotionCases;
-use function Componenta\Number\Tests\Support\nativeScalePowerIntervalCases;
+use function Componenta\Number\Tests\Support\powerIntervalContractCases;
+use function Componenta\Number\Tests\Support\nativePowerOracleCases;
+use function Componenta\Number\Tests\Support\sequenceOracleCases;
+use function Componenta\Number\Tests\Support\divisibilityToleranceCases;
+use function Componenta\Number\Tests\Support\roundedDivisibilityCases;
+use function Componenta\Number\Tests\Support\roundedDivisibilityVectors;
 use function Componenta\Number\Tests\Support\sequenceGridCases;
 use function Componenta\Number\Tests\Support\longDecimalBoundaryCases;
 
@@ -82,9 +90,22 @@ function nativeMutationCases(string $path): \Generator
     } elseif ($path === 'src/Internal/Binary64Arithmetic.php') {
         yield from percentageZeroCases();
         yield from sequenceGridCases();
+        foreach (['finite', 'exception', 'prefix'] as $group) {
+            yield from sequenceOracleCases('float', $group);
+        }
+        foreach (['ordinary', 'range', 'huge', 'fractional'] as $group) {
+            yield from nativePowerOracleCases($group);
+        }
+        foreach (['-1', '3'] as $precision) {
+            yield from divisibilityToleranceCases($precision);
+        }
+        foreach (roundedDivisibilityVectors() as $row) {
+            yield from roundedDivisibilityCases(...$row);
+        }
     } elseif ($path === 'src/Internal/PowerInterval.php') {
+        // Keep the guarded completion checks before the larger fixtures.
         yield from arithmeticCompletionCases('power');
-        yield from nativeScalePowerIntervalCases(oneCheckPerInput: true);
+        yield from powerIntervalContractCases(oneCheckPerInput: true);
     } else {
         throw new \LogicException('Unsupported mutation replay path.');
     }

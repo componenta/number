@@ -72,6 +72,7 @@ jobs:
               src/NumberParser.php src/IntegerMath.php src/Internal/NumericValueComparator.php; do
             php tools/verify_native_mutation.php "${args[@]}" "$path"
           done
+          php tools/verify_power_interval.php
           python3 tools/verify_kernel_mutations.py
 
   mutation:
