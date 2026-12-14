@@ -2,7 +2,7 @@ name: Aggregate consumer acceptance
 
 on:
   push:
-    branches: [refactor/shared-contracts-20261212]
+    branches: [dev]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,7 @@ env:
 jobs:
   consumer:
     name: ${{ matrix.package }}, PHP ${{ matrix.php }}
-    if: github.ref == 'refs/heads/refactor/shared-contracts-20261212'
+    if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -142,7 +142,7 @@ jobs:
 
   byte-oracle:
     name: Byte rational oracle (PHP ${{ matrix.php }}, ${{ matrix.width }}-bit)
-    if: github.ref == 'refs/heads/refactor/shared-contracts-20261212'
+    if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:

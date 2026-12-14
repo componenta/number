@@ -1,7 +1,7 @@
 name: Integer scale boundary acceptance
 on:
   push:
-    branches: [refactor/shared-contracts-20261212]
+    branches: [dev]
   workflow_dispatch:
 
 permissions:

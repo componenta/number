@@ -1,7 +1,7 @@
 name: Quality
 on:
   push:
-    branches: [main, refactor/shared-contracts-20261212]
+    branches: [main, dev]
   pull_request:
   workflow_dispatch:
 
