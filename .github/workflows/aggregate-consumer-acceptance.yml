@@ -2,21 +2,21 @@ name: Aggregate consumer acceptance
 
 on:
   push:
-    branches: [refactor/unify-number-aggregate-native-sum, refactor/unify-number-sequence-contracts]
+    branches: [refactor/shared-contracts-20261212]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  NUMBER_BASELINE: ${{ github.ref == 'refs/heads/refactor/unify-number-sequence-contracts' && 'e8cabb25e90e12cc2e3e7c518b0bf689bfe97873' || 'dd4d4d7842329638f9c18e61707c84e737751858' }}
-  BYTE_REVISION: ${{ github.ref == 'refs/heads/refactor/unify-number-sequence-contracts' && '6fa9f4ca64488c2c6894b66e5c74e4fd9b61858d' || '4cc78fbaa348f49252de591761c7a422388343d3' }}
-  FILTER_REVISION: ${{ github.ref == 'refs/heads/refactor/unify-number-sequence-contracts' && 'a8ad84937ccc2550cce723f758dd0eade1cfa091' || 'eb1b563ce7d9c8a633b17bd49029e51fcc934d5c' }}
+  NUMBER_BASELINE: e8cabb25e90e12cc2e3e7c518b0bf689bfe97873
+  BYTE_REVISION: 6fa9f4ca64488c2c6894b66e5c74e4fd9b61858d
+  FILTER_REVISION: a8ad84937ccc2550cce723f758dd0eade1cfa091
 
 jobs:
   consumer:
     name: ${{ matrix.package }}, PHP ${{ matrix.php }}
-    if: github.ref == 'refs/heads/refactor/unify-number-aggregate-native-sum' || github.ref == 'refs/heads/refactor/unify-number-sequence-contracts'
+    if: github.ref == 'refs/heads/refactor/shared-contracts-20261212'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -142,7 +142,7 @@ jobs:
 
   byte-oracle:
     name: Byte rational oracle (PHP ${{ matrix.php }}, ${{ matrix.width }}-bit)
-    if: github.ref == 'refs/heads/refactor/unify-number-aggregate-native-sum' || github.ref == 'refs/heads/refactor/unify-number-sequence-contracts'
+    if: github.ref == 'refs/heads/refactor/shared-contracts-20261212'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:

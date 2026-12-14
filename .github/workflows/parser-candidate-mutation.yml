@@ -1,7 +1,7 @@
 name: Candidate Contract Mutation
 on:
   push:
-    branches: [refactor/unify-byte-number-parser, refactor/unify-number-aggregate-native-sum]
+    branches: [refactor/shared-contracts-20261212]
   workflow_dispatch:
 
 permissions:
@@ -13,10 +13,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: ${{ fromJSON(github.ref == 'refs/heads/refactor/unify-number-aggregate-native-sum' && '["NumberParser","NumericAggregate"]' || '["NumberParser","NativeMath","NumericAggregate","IntegerMath"]') }}
+        target: [NumberParser, NativeMath, NumericAggregate, IntegerMath]
     env:
       MUTATION_TARGET: ${{ matrix.target }}
-    if: github.ref == 'refs/heads/refactor/unify-byte-number-parser' || github.ref == 'refs/heads/refactor/unify-number-aggregate-native-sum'
+    if: github.ref == 'refs/heads/refactor/shared-contracts-20261212'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
@@ -76,7 +76,7 @@ jobs:
           }, indent=2))
           PY
       - name: Replay candidate aggregate survivors on native 32-bit PHP
-        if: github.ref == 'refs/heads/refactor/unify-number-aggregate-native-sum' && matrix.target == 'NumericAggregate'
+        if: github.ref == 'refs/heads/refactor/shared-contracts-20261212' && matrix.target == 'NumericAggregate'
         shell: bash
         run: |
           set -euo pipefail
@@ -96,7 +96,7 @@ jobs:
 
   aggregate-oracle:
     name: Native contract oracle (${{ matrix.php }}, ${{ matrix.width }}-bit)
-    if: github.ref == 'refs/heads/refactor/unify-byte-number-parser' || github.ref == 'refs/heads/refactor/unify-number-aggregate-native-sum'
+    if: github.ref == 'refs/heads/refactor/shared-contracts-20261212'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -153,7 +153,7 @@ jobs:
 
   aggregate-performance:
     name: Native sum paired benchmark (${{ matrix.php }})
-    if: github.ref == 'refs/heads/refactor/unify-number-aggregate-native-sum'
+    if: github.ref == 'refs/heads/refactor/shared-contracts-20261212'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:

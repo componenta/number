@@ -1,7 +1,7 @@
 name: Integer scale boundary acceptance
 on:
   push:
-    branches: [refactor/unify-number-scale-boundary]
+    branches: [refactor/shared-contracts-20261212]
   workflow_dispatch:
 
 permissions:

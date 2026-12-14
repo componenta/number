@@ -2,7 +2,7 @@ name: Sequence contract candidate
 
 on:
   push:
-    branches: [refactor/unify-number-sequence-contracts]
+    branches: [refactor/shared-contracts-20261212]
   workflow_dispatch:
 
 permissions:
