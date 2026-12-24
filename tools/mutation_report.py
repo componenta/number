@@ -356,7 +356,8 @@ def run_shard(root, count, shard, revision, output):
     manifest_path.unlink(missing_ok=True)
     capture = (root / 'tools/capture_mutation_manifest.php').resolve()
     env = {**os.environ, 'XDEBUG_MODE': 'coverage', 'NUMBER_MUTATION_MANIFEST': str(manifest_path.resolve())}
-    command = ['php', '-d', f'auto_prepend_file={capture}', 'vendor/bin/pest', '--mutate', '--everything']
+    # Mutation workers must not write a shared PHPUnit result history.
+    command = ['php', '-d', f'auto_prepend_file={capture}', 'vendor/bin/pest', '--do-not-cache-result', '--mutate', '--everything']
     # Run the unsigned binary kernel in series. Pest Mutate 4.0.1 forwards
     # --processes to its PHPUnit child, where the option causes a false kill.
     if 'src/Internal/UnsignedBinary.php' not in group['paths']:

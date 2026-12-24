@@ -13,8 +13,8 @@ use Pest\Support\Coverage;
 use PhpParser\Node\Stmt\ClassConst;
 use PhpParser\NodeFinder;
 use PhpParser\ParserFactory;
-use SebastianBergmann\CodeCoverage\CodeCoverage;
-use SebastianBergmann\CodeCoverage\Report\PHP;
+use SebastianBergmann\CodeCoverage\Serialization\Serializer;
+use SebastianBergmann\CodeCoverage\Serialization\Unserializer;
 
 final class PrepareMutationSuite implements StartMutationGenerationSubscriber
 {
@@ -33,48 +33,54 @@ final class PrepareMutationSuite implements StartMutationGenerationSubscriber
         ]);
 
         $path = Coverage::getPath();
-        $coverage = require $path;
-        if (!$coverage instanceof CodeCoverage) {
-            throw new \RuntimeException('Expected the Pest mutation selection report.');
-        }
+        $coverage = (new Unserializer())->unserialize($path);
 
         // Pest uses this temporary report to select tests. Declaration
         // lines are not executable, so use the test classes that exercise
         // the declaring file. Pest still runs the changed source and
         // records the outcome. The separate coverage run is unaffected.
-        $data = $coverage->getData();
+        $data = $coverage['codeCoverage'];
+        $base = $coverage['basePath'];
+        $testIds = $data->testIds();
+        $classIndexes = [];
         $lines = $data->lineCoverage();
         $parser = (new ParserFactory())->createForNewestSupportedVersion();
         $finder = new NodeFinder();
         foreach ($lines as $source => $file) {
             $classes = [];
             foreach ($file as $tests) {
-                foreach ($tests ?? [] as $test) {
+                foreach ($tests ?? [] as $index => $hits) {
+                    $test = $testIds[$index];
                     $separator = strpos($test, '::');
-                    $classes[$separator === false ? $test : substr($test, 0, $separator + 2)] = true;
+                    $class = $separator === false ? $test : substr($test, 0, $separator + 2);
+                    if (!isset($classIndexes[$class])) {
+                        $testIds[] = $class;
+                        $classIndexes[$class] = array_key_last($testIds);
+                    }
+                    $classes[$classIndexes[$class]] = 1;
                 }
             }
             if ($classes === []) {
                 continue;
             }
 
-            $code = file_get_contents($source);
+            $code = file_get_contents($base === '' ? $source : $base.DIRECTORY_SEPARATOR.$source);
             if ($code === false) {
                 throw new \RuntimeException('Cannot read mutation source '.$source);
             }
-            $testClasses = array_keys($classes);
             $statements = $parser->parse($code) ?? [];
             foreach ($finder->findInstanceOf($statements, ClassConst::class) as $constant) {
                 for ($line = $constant->getStartLine(); $line <= $constant->getEndLine(); ++$line) {
                     if (($file[$line] ?? []) === []) {
-                        $lines[$source][$line] = $testClasses;
+                        $lines[$source][$line] = $classes;
                     }
                 }
             }
         }
 
+        $data->setTestIds($testIds);
         $data->setLineCoverage($lines);
-        (new PHP())->process($coverage, $path);
+        (new Serializer())->write($path, $coverage);
 
         // The coverage report has selected the tests. Workers only run them.
         if (!putenv('XDEBUG_MODE=off')) {

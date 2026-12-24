@@ -7,9 +7,11 @@
         "php": "^8.4"
     },
     "require-dev": {
-        "pestphp/pest": "^4.0 || ^5.5",
+        "pestphp/pest": "^5.5",
+        "pestphp/pest-plugin-mutate": "^5.0.2",
         "phpbench/phpbench": "^1.7",
-        "phpstan/phpstan": "^2.3.7"
+        "phpstan/phpstan": "^2.3.7",
+        "phpunit/php-code-coverage": "^14.7"
     },
     "autoload": {
         "psr-4": {
