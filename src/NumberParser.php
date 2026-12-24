@@ -330,7 +330,7 @@ final class NumberParser
             }
             return self::finishDecimalFloat(
                 $result,
-                !$allowUnderflow && $result == 0.0 && NumericComparator::compare($value, 0) !== 0,
+                !$allowUnderflow && $result == 0.0 && NumericComparator::compareDecimal($value, 0) !== 0,
             );
         }
 

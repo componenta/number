@@ -7,7 +7,6 @@ namespace Componenta\Number;
 use Componenta\Number\Exception\InvalidNumberException;
 use Componenta\Number\Exception\NumberResourceLimitException;
 use Componenta\Number\Internal\Binary64Arithmetic;
-use Componenta\Number\Internal\NumericEncoding;
 use Componenta\Number\Internal\NumericValueComparator;
 
 /** Prepared immutable numeric constraint for repeated checks. */
@@ -93,16 +92,14 @@ final class Divisor
      */
     public function __unserialize(array $data): void
     {
-        if (!array_is_list($data) || (count($data) !== 1 && count($data) !== 2)) {
+        if (!array_is_list($data) || count($data) !== 2) {
             throw new InvalidNumberException('Invalid serialized divisor.');
         }
-        // Legacy one-field payloads receive the bounded default. An explicit
-        // null in the new layout is retained for trusted unlimited input.
-        $limit = count($data) === 1 ? self::DEFAULT_MAX_INPUT_LENGTH : $data[1];
+        [$divisor, $limit] = $data;
         if ($limit !== null && !is_int($limit)) {
             throw new InvalidNumberException('Invalid serialized divisor limit.');
         }
-        $this->__construct(NumericEncoding::decode($data[0]), $limit);
+        $this->__construct(NumericEncoding::decode($divisor), $limit);
     }
 
     /** @throws NumberResourceLimitException */

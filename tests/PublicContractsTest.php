@@ -137,7 +137,7 @@ it('never uses approximate divisibility to hide loss of divisor precision', func
         ->and(C::isMultipleOf('0.376','0.125'))->toBeFalse()
         ->and(C::isMultipleOf([],1))->toBeFalse()
         ->and(fn () => C::isMultipleOf(1,0))->toThrow(InvalidNumberException::class)
-        ->and(C::tryCompare('bad',1))->toBeNull();
+        ->and(C::tryCompareDecimal('bad',1))->toBeNull();
     foreach ([
         ['0.1',0.29999999999999993,true],
         ['0.1',0.3000000000001,false],
@@ -194,7 +194,7 @@ it('terminates native and floating sequences at either end without overshooting'
 it('validates deserialized data instead of trusting private cache or typed state', function (): void {
     foreach ([
         [Number::class, []], [Number::class, ['42']], [Number::class,[NAN]], [Number::class,['value'=>42]],
-        [Divisor::class, []], [Divisor::class, [0]], [Divisor::class, [1,2,3]], [Divisor::class, [1,'2']], [Divisor::class, ['bad']],
+        [Divisor::class, []], [Divisor::class, [0,4096]], [Divisor::class, [1,2,3]], [Divisor::class, [1,'2']], [Divisor::class, ['bad',4096]],
         [R::class, [2,1,true,true]], [R::class, [0,1,1,true]], [R::class, [0,1,true,1]],
         [R::class, [0,NAN,true,true]], [R::class, [0,1,true]], [R::class, ['bad',1,true,true]],
         [S::class, [0,1,0]], [S::class, [0,1,1.0]], [S::class, [0.0,1.0,1]],
@@ -272,8 +272,9 @@ it('preserves floating-point object fields bit-for-bit under low serialization p
     }
 });
 
-it('rejects invalid encoded floating-point state and accepts previous native scalar payloads', function (): void {
+it('requires lossless floating-point state and restores integer and decimal string fields', function (): void {
     foreach ([
+        1.25,
         ['float'=>'7ff0000000000000'], // infinity
         ['float'=>'fff0000000000000'], // negative infinity
         ['float'=>'7ff8000000000001'], // NaN
@@ -289,10 +290,10 @@ it('rejects invalid encoded floating-point state and accepts previous native sca
     ] as $encoded) {
         expect(fn () => restoreNumericPayload(Number::class, [$encoded]))->toThrow(InvalidNumberException::class);
     }
-    $number = restoreNumericPayload(Number::class, [1.25]);
+    $number = restoreNumericPayload(Number::class, [['float'=>'3ff4000000000000']]);
     expect($number->value)->toBe(1.25);
 
-    $divisor = restoreNumericPayload(Divisor::class, ['0.125']);
+    $divisor = restoreNumericPayload(Divisor::class, ['0.125', 4096]);
     expect($divisor->matches('0.375'))->toBeTrue();
 
     $range = restoreNumericPayload(R::class, [1,2,true,false]);
@@ -309,19 +310,19 @@ it('uses equivalent native float ordering without changing mixed decimal semanti
         foreach ($values as $j => $right) {
             // Values are ordered by their mathematical value; signed zero is equal.
             $expected = $left == 0.0 && $right == 0.0 ? 0 : ($i <=> $j);
-            expect(C::compare($left,$right))->toBe($expected);
+            expect(C::compareDecimal($left,$right))->toBe($expected);
         }
     }
     foreach ([NAN,INF,-INF] as $invalid) {
-        expect(C::tryCompare($invalid,1.0))->toBeNull()
-            ->and(C::tryCompare(1.0,$invalid))->toBeNull()
-            ->and(fn () => C::compare(1.0,$invalid))->toThrow(InvalidNumberException::class);
+        expect(C::tryCompareDecimal($invalid,1.0))->toBeNull()
+            ->and(C::tryCompareDecimal(1.0,$invalid))->toBeNull()
+            ->and(fn () => C::compareDecimal(1.0,$invalid))->toThrow(InvalidNumberException::class);
     }
     // These mixed operands must retain the exact decimal comparison path.
-    expect(C::compare(0.1,'0.10000000000000001'))->toBe(-1)
-        ->and(C::compare(9007199254740992.0,'9007199254740993'))->toBe(-1)
-        ->and(C::compare(0.3,0.1+0.2))->toBe(-1)
-        ->and(C::compare(1.0,1))->toBe(0);
+    expect(C::compareDecimal(0.1,'0.10000000000000001'))->toBe(-1)
+        ->and(C::compareDecimal(9007199254740992.0,'9007199254740993'))->toBe(-1)
+        ->and(C::compareDecimal(0.3,0.1+0.2))->toBe(-1)
+        ->and(C::compareDecimal(1.0,1))->toBe(0);
 });
 
 it('checks finite float bounds natively but retains decimal string ordering and signed zero', function (): void {
@@ -373,7 +374,7 @@ it('round-trips independently known short decimals at asymmetric binary rounding
                     $rendered = (string)new Number($value);
                     expect(pack('E',(float)$rendered))->toBe(pack('E',$value))
                         ->and(decimalLexeme($rendered))->toBe(decimalLexeme($expected))
-                        ->and(C::compare($value,$expected))->toBe(0);
+                        ->and(C::compareDecimal($value,$expected))->toBe(0);
                 }
             }
             expect(ini_get('serialize_precision'))->toBe($precision);

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Componenta\Number;
 
 use Componenta\Number\Exception\InvalidNumberException;
-use Componenta\Number\Internal\NumericEncoding;
 use Componenta\Number\Internal\NumericValueComparator;
 
 /** Non-empty decimal interval; closed by default. Bounds are normalized once. */

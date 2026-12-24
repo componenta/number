@@ -16,7 +16,7 @@ use function Componenta\Number\Tests\Support\precisionRootMidpointCases;
 
 require_once __DIR__.'/Support/PrecisionInvariants.php';
 
-it('preserves the ordering and nullable behavior of the public decimal comparison alias', function (): void {
+it('preserves decimal order and returns null for invalid comparison operands', function (): void {
     foreach (precisionComparisonCases() as [$actual, $expected, $label]) {
         expect($actual)->toBe($expected, $label);
     }

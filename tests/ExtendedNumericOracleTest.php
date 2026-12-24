@@ -21,8 +21,8 @@ function extendedNumberOracle(): array
 
 it('matches independent BigInt comparison and divisibility of scaled decimals', function (): void {
     foreach (extendedNumberOracle()['decimal'] as [$a, $b, $order, $divisible]) {
-        expect(NumericComparator::compare($a, $b))->toBe($order)
-            ->and(NumericComparator::compare($b, $a))->toBe(-$order)
+        expect(NumericComparator::compareDecimal($a, $b))->toBe($order)
+            ->and(NumericComparator::compareDecimal($b, $a))->toBe(-$order)
             ->and((new Divisor($b))->matches($a))->toBe($divisible);
     }
 });

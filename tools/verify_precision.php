@@ -60,7 +60,7 @@ $test = static function (float $value) use (&$count): void {
             || pack('E', (float) $rendered) !== $bits
             // Compare against a separately verified literal, not another
             // library function's interpretation of our rendered text.
-            || NumericComparator::compare($value,$expected) !== 0
+            || NumericComparator::compareDecimal($value,$expected) !== 0
             || ini_get('serialize_precision') !== $precision) {
             throw new RuntimeException("Precision-invariant numerical text failed: $expected / $rendered at $precision");
         }

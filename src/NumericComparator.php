@@ -25,24 +25,9 @@ final class NumericComparator
     }
 
     /** @return -1|0|1|null */
-    public static function tryCompare(mixed $left, mixed $right): ?int
-    {
-        return self::tryCompareDecimal($left, $right);
-    }
-
-    /** @return -1|0|1|null */
     public static function tryCompareDecimal(mixed $left, mixed $right): ?int
     {
         return NumericValueComparator::compare($left, $right);
-    }
-
-    /** Decimal ordering (compatibility alias for compareDecimal).
-     * @return -1|0|1
-     * @throws InvalidNumberException
-     */
-    public static function compare(int|float|string $left, int|float|string $right): int
-    {
-        return self::compareDecimal($left, $right);
     }
 
     /** Compare decimal values, using shortest round-trip decimal text for floats.

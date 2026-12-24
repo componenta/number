@@ -53,8 +53,8 @@ foreach ($nativeBoundaries['percentage'] as [$count,$rate,$expected]) {
 }
 $decimal=$fixture('exact-numeric-vectors');
 foreach ($decimal['compare'] as [$a,$b,$expected]) {
-    check(N::compare($a,$b),$expected,"compare $a $b");
-    check(N::compare($b,$a),-$expected,"reverse compare $a $b");
+    check(N::compareDecimal($a,$b),$expected,"compare $a $b");
+    check(N::compareDecimal($b,$a),-$expected,"reverse compare $a $b");
 }
 foreach ($decimal['multiple'] as [$a,$b,$expected]) {
     $d=new Divisor($b);
@@ -186,8 +186,8 @@ $extended = $fixture('extended-numeric-oracle');
 foreach ($extended['decimal'] as [$a,$b,$order,$divisible,$parity,$int32,$int64]) {
     $expected = PHP_INT_SIZE === 8 ? $int64 : $int32;
     $divisor = new Divisor($b);
-    check(N::compare($a,$b),$order,'extended decimal ordering');
-    check(N::compare($b,$a),-$order,'extended reverse decimal ordering');
+    check(N::compareDecimal($a,$b),$order,'extended decimal ordering');
+    check(N::compareDecimal($b,$a),-$order,'extended reverse decimal ordering');
     check($divisor->matches($a),$divisible,'extended divisibility');
     check($divisor->matches($a),$divisible,'extended prepared divisibility');
     check(N::isIntegral($a),$parity !== null,'extended integrality');

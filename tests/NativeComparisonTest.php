@@ -41,7 +41,7 @@ it('rejects nonnative and nonfinite operands without treating decimal strings as
 
 it('keeps the decimal comparator explicit and compatible with decimal validation', function (): void {
     expect(C::compareDecimal(0.3, '0.3'))->toBe(0)
-        ->and(C::compare(0.3, '0.3'))->toBe(0)
+        ->and(C::tryCompareDecimal(0.3, '0.3'))->toBe(0)
         ->and(C::tryCompareDecimal('1e999999999999999999', '9e999999999999999998'))->toBe(1)
         ->and(C::tryCompareDecimal('1x', 0))->toBeNull()
         ->and(C::compareNative(0.3, 0.1 + 0.2))->toBe(-1)

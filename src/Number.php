@@ -8,7 +8,6 @@ use Componenta\Number\Exception\InvalidNumberException;
 use Componenta\Number\Exception\NumberDivisionByZeroException;
 use Componenta\Number\Exception\NumberDomainException;
 use Componenta\Number\Exception\NumberOverflowException;
-use Componenta\Number\Internal\NumericEncoding;
 use Componenta\Number\Internal\Binary64Arithmetic;
 use Componenta\Number\Internal\FloatDecimalString;
 

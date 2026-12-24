@@ -9,8 +9,8 @@ use Componenta\Number\Exception\InvalidNumberException;
 it('matches independent exact decimal vectors from Filter', function (): void {
     $vectors = json_decode(file_get_contents(__DIR__.'/Fixtures/exact-numeric-vectors.json'), true, flags: JSON_THROW_ON_ERROR);
     foreach ($vectors['compare'] as [$a, $b, $expected]) {
-        expect(N::compare($a, $b))->toBe($expected);
-        expect(N::compare($b, $a))->toBe(-$expected);
+        expect(N::compareDecimal($a, $b))->toBe($expected);
+        expect(N::compareDecimal($b, $a))->toBe(-$expected);
     }
     foreach ($vectors['multiple'] as [$value, $divisor, $expected]) {
         $prepared = new Divisor($divisor);
@@ -26,7 +26,7 @@ it('matches independent exact decimal vectors from Filter', function (): void {
 
 it('rejects unsupported values without coercion', function (mixed $value): void {
     expect(N::isNumeric($value))->toBeFalse()
-        ->and(N::tryCompare($value, 0))->toBeNull()
+        ->and(N::tryCompareDecimal($value, 0))->toBeNull()
         ->and(N::isIntegral($value))->toBeFalse()
         ->and((new Divisor(1))->matches($value))->toBeFalse();
 })->with([[null], [true], [false], [[]], [NAN], [INF], [-INF], [''], ['0x10'], ['42abc'], ["42\0"], ['1e'], ['.']]);
@@ -45,8 +45,8 @@ it('does not mutate serialization precision', function (): void {
     try {
         foreach (['3', '17', '-1'] as $precision) {
             ini_set('serialize_precision', $precision);
-            expect(N::compare(1.234, '1.234'))->toBe(0)
-                ->and(N::compare(1.234, '1.233'))->toBe(1)
+            expect(N::compareDecimal(1.234, '1.234'))->toBe(0)
+                ->and(N::compareDecimal(1.234, '1.233'))->toBe(1)
                 ->and(ini_get('serialize_precision'))->toBe($precision);
         }
     } finally {

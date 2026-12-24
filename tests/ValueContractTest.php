@@ -61,7 +61,7 @@ it('preserves canonical decimal ordering at large float magnitudes', function ()
     // The shortest decimal is 1000000000000000100, while the binary64
     // value is exactly 1000000000000000128. These are separate contracts.
     $value = new Number(1000000000000000100.0);
-    expect(NumericComparator::compare($value->value,'1000000000000000100'))->toBe(0)
+    expect(NumericComparator::compareDecimal($value->value,'1000000000000000100'))->toBe(0)
         ->and((new NumericRange('1000000000000000100','1000000000000000100'))->contains($value->value))->toBeTrue();
 });
 

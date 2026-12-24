@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Componenta\Number\Internal;
+namespace Componenta\Number;
 
 use Componenta\Number\Exception\InvalidNumberException;
 
-/** @internal Lossless scalar encoding for PHP object serialization. */
+/** Lossless scalar encoding for PHP object serialization. */
 final class NumericEncoding
 {
     private function __construct() {}
@@ -20,14 +20,14 @@ final class NumericEncoding
     }
 
     /**
-     * Decode an encoded binary64 or a legacy native scalar.
+     * Only tagged binary64 values preserve all bits at any serialize_precision.
      * The owning constructor must still validate its numerical domain.
      *
      * @throws InvalidNumberException
      */
     public static function decode(mixed $value): int|float|string
     {
-        if (is_int($value) || is_float($value) || is_string($value)) {
+        if (is_int($value) || is_string($value)) {
             return $value;
         }
 

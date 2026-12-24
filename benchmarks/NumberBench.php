@@ -33,12 +33,12 @@ final class NumberBench
     public function benchCheckedAdd(): void { IntegerMath::add(123,456); }
     public function benchParseInteger(): void { NumberParser::parseInt('922337203685477580'); }
     public function benchParseScientific(): void { NumberParser::parseInt('1.2345e4'); }
-    public function benchIntegerCompare(): void { NumericComparator::compare(123,456); }
-    public function benchDecimalCompare(): void { NumericComparator::compare('9007199254740993','9007199254740992'); }
-    public function benchNativeFloatCompare(): void { NumericComparator::compare(1.25,2.75); }
+    public function benchIntegerCompare(): void { NumericComparator::compareDecimal(123,456); }
+    public function benchDecimalCompare(): void { NumericComparator::compareDecimal('9007199254740993','9007199254740992'); }
+    public function benchNativeFloatCompare(): void { NumericComparator::compareDecimal(1.25,2.75); }
     public function benchNativeFloatContains(): void { $this->floatRange->contains(1.25); }
     public function benchNativeFloatClamp(): void { $this->floatRange->clamp(1.25); }
-    public function benchFloatCompare(): void { NumericComparator::compare(0.1,'0.10000000000000001'); }
+    public function benchFloatCompare(): void { NumericComparator::compareDecimal(0.1,'0.10000000000000001'); }
     public function benchPreparedDivisor(): void { $this->divisor->matches('0.000375'); }
     public function benchPreparedRange(): void { $this->range->contains('9007199254740993'); }
     public function benchPreparedClamp(): void { $this->range->clamp('9007199254740993'); }

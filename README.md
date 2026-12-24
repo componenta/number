@@ -48,13 +48,17 @@ Use native comparison for arithmetic and decimal comparison for decimal validati
 
 All classes below are in `Componenta\Number`.
 
+### NumericEncoding
+
+`NumericEncoding::encode()` preserves integers and strings as supplied. It stores a float as a single `float` field containing 16 hexadecimal digits in big-endian order. `NumericEncoding::decode()` reverses this representation independently of `serialize_precision` and throws `InvalidNumberException` for malformed records, including untagged floats. Callers must still validate their domain, including numeric syntax, finiteness and any range restrictions.
+
 ### NumberParser
 
 | Method | Contract |
 |---|---|
 | `parse(mixed $value): int\|float` | Integer lexemes produce integers; decimal/exponent lexemes produce floats. Integer overflow never promotes to float. |
 | `parseInt(mixed $value): int` | Integral native values or exact integral decimals within the native range. |
-| `parseFloat(mixed $value): float` | Binary64 conversion; rejects infinity and nonzero decimal strings rounding to zero. |
+| `parseFloat(mixed $value, bool $allowUnderflow = false): float` | Rejects infinity. Nonzero decimals rounding to zero require explicit permission. |
 | `tryParse(mixed $value): int\|float\|null` | Returns null for a library-defined parse failure. |
 | `tryParseInt(mixed $value): ?int` | Non-throwing variant of `parseInt`. |
 | `tryParseFloat(mixed $value): ?float` | Non-throwing variant of `parseFloat`. |
@@ -69,7 +73,6 @@ Accepts ASCII decimal digits, optional sign, decimal point, scientific notation 
 | `tryCompareDecimal(mixed $left, mixed $right): ?int` | Null for invalid operands. |
 | `compareNative(int\|float $left, int\|float $right): int` | Exact represented native order without lossy integer-to-float conversion. |
 | `tryCompareNative(mixed $left, mixed $right): ?int` | Null for invalid operands, including strings. |
-| `compare`, `tryCompare` | Aliases for the corresponding decimal methods. |
 | `isNumeric(mixed $value): bool` | Valid finite decimal or native number, irrespective of native representability. |
 | `isIntegral(mixed $value): bool` | Mathematical integrality; actual floats use their represented value. |
 | `isEven(mixed $value): bool`, `isOdd(mixed $value): bool` | Integral parity; false for invalid or fractional inputs. |
@@ -103,7 +106,7 @@ The default is the strict represented-quotient policy. Pass `useRoundedQuotient:
 
 ### IntegerMath
 
-All operands and results are native integers.
+Operands are native integers. Results are integers unless an operation supports explicit promotion.
 
 | Operations | Contract |
 |---|---|
@@ -111,11 +114,11 @@ All operands and results are native integers.
 | `checkedPower` | Exact integer result or overflow exception; exponent must be nonnegative. |
 | `saturatingAdd`, `saturatingSubtract`, `saturatingMultiply` | Clamp overflow to the appropriate native limit. |
 | `negate`, `abs` | Throw when the result is not representable. |
-| `divide`, `floorDiv`, `ceilDiv` | Quotient toward zero, negative infinity or positive infinity. |
+| `divide`, `floorDiv`, `ceilDiv` | Quotient toward zero, negative infinity or positive infinity. Only `divide` accepts `NativeResultMode::PreferInteger` to promote an overflowing quotient. |
 | `remainder`, `modulo` | Dividend-signed remainder or nonnegative Euclidean residue. |
 | `gcd`, `lcm` | Nonnegative checked greatest common divisor or least common multiple. |
 | `factorial`, `fibonacci` | Nonnegative input and checked result. |
-| `round(int $value, int $precision = 0, RoundingMode $mode = RoundingMode::HalfAwayFromZero): int` | Exact decimal rounding with all eight PHP rounding modes. |
+| `round(int $value, int $precision = 0, RoundingMode $mode = RoundingMode::HalfAwayFromZero, ?NativeResultMode $resultMode = null): int\|float` | Exact decimal rounding with all eight PHP rounding modes. Only `PreferInteger` permits a finite float when the rounded integer exceeds the native range. |
 
 Division by zero throws a library exception. Dividing PHP_INT_MIN by -1 overflows; remainder and modulo by -1 are valid even at PHP_INT_MIN.
 
@@ -160,12 +163,14 @@ Single-pass arithmetic over any iterable of finite native integers and floats. K
 
 | Method | Contract |
 |---|---|
-| `sum(iterable $values): int\|float` | Exact sum, rounded once for float output; empty input returns integer 0. |
-| `average(iterable $values): float` | Exact sum divided by exact count before rounding. |
+| `sum(iterable $values, ?NativeResultMode $mode = null): int\|float` | Exact sum, rounded once for float output. Empty input returns integer 0. |
+| `average(iterable $values, ?NativeResultMode $mode = null): int\|float` | Exact sum divided by exact count before rounding. The default result is a float. |
 | `product(iterable $values, int $maxCoefficientBits = NumericAggregate::DEFAULT_MAX_PRODUCT_BITS): int\|float` | Exact product, rounded once for float output; empty input returns integer 1. |
 | `min(iterable $values): int\|float`, `max(iterable $values): int\|float` | Exact native ordering; first tied operand retains its type and zero sign. |
 
-Sum and product return int for integer-only input or float if any float occurs. Overflow is checked at the final result. Exact zero sums and averages return positive zero; negative nonzero underflow retains the negative sign. Product follows the XOR of all operand signs, including negative zero. Empty averages and extrema throw `NumberDomainException`.
+By default, sum and product return an integer for integer-only input and a float if any float occurs. Overflow is checked at the final result. With `NativeResultMode::PreferInteger`, sum and average first convert exactly representable integral floats to native integers. For example, `NumericAggregate::sum([1.0, 2], NativeResultMode::PreferInteger)` returns the integer `3`. A sum outside the integer range may return a finite float in this mode.
+
+Exact zero sums and averages return positive zero. Negative nonzero underflow retains the negative sign. Product follows the XOR of all operand signs, including negative zero. Empty averages and extrema throw `NumberDomainException`.
 
 The default product coefficient budget is 65,536 bits (minimum native integer width). A multiplication may transiently retain one additional native significand. Budget exhaustion for a nonzero mixed product raises `NumberResourceLimitException`; integer-only exhaustion implies overflow. All remaining inputs are still validated, and a later zero determines the product. Product and average reject counts above PHP_INT_MAX. Source exceptions propagate; the iterable is not materialized.
 
@@ -203,7 +208,7 @@ All library-defined failures implement `Componenta\Number\Exception\NumberExcept
 
 The `tryParse*` and `tryCompare*` methods return null on their documented invalid inputs. Mixed-input predicates return false for invalid values, subject to the explicit divisibility budget. Lazy iteration may throw during traversal.
 
-PHP object serialization of Number, Divisor, NumericRange and NumericSequence preserves binary64 bits and native types, revalidates values and does not trust cached arithmetic state. Serialized layout is internal. Do not deserialize untrusted PHP objects.
+PHP object serialization of Number, Divisor, DecimalThreshold, NumericRange and NumericSequence preserves binary64 bits and native types. Restoration revalidates the original operands and rebuilds any cached state. A floating-point field must carry its binary64 encoding. Divisor requires the limit field, including an explicit null for unlimited input. The serialized layout is internal. Do not deserialize untrusted PHP objects.
 
 `Internal` is not public API. Input bounds are not wall-clock timeouts; impose application-level limits for untrusted strings, long sequences and iterables.
 

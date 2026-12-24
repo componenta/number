@@ -47,7 +47,7 @@ it('supports trusted long values and never applies the textual byte limit to nat
         ->and(C::compareDecimal($long, 1))->toBe(0);
 });
 
-it('round trips a configured length budget and applies a bounded default to legacy serialization', function (): void {
+it('round trips the length budget and rejects a missing or invalid limit', function (): void {
     foreach ([2, null] as $limit) {
         $copy = unserialize(serialize(new Divisor(3, $limit)));
         expect($copy->maxInputLength)->toBe($limit)
@@ -58,10 +58,11 @@ it('round trips a configured length budget and applies a bounded default to lega
             expect(fn () => $copy->matches('00012'))->toThrow(NumberResourceLimitException::class);
         }
     }
-    $legacy = restoreNumericPayload(Divisor::class, [3]);
-    expect($legacy->maxInputLength)->toBe(4096)
-        ->and($legacy->matches('12'))->toBeTrue()
-        ->and(fn () => $legacy->matches(str_repeat('0', 4096) . '3'))->toThrow(NumberResourceLimitException::class);
+    $bounded = unserialize(serialize(new Divisor(3)));
+    expect($bounded->maxInputLength)->toBe(4096)
+        ->and($bounded->matches('12'))->toBeTrue()
+        ->and(fn () => $bounded->matches(str_repeat('0', 4096) . '3'))->toThrow(NumberResourceLimitException::class)
+        ->and(fn () => restoreNumericPayload(Divisor::class, [3]))->toThrow(InvalidNumberException::class);
     foreach ([false, '4', -1, 0, []] as $badLimit) {
         expect(fn () => restoreNumericPayload(Divisor::class, [3, $badLimit]))->toThrow(InvalidNumberException::class);
     }

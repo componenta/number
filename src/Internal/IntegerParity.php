@@ -59,7 +59,7 @@ final class IntegerParity
         $digitsLength = strlen($digits);
 
         if (!$exponentNegative) {
-            $comparison = self::compareUnsignedDecimalToInt($exponentMagnitude, $fractionLength);
+            $comparison = UnsignedDecimal::compare($exponentMagnitude, (string) $fractionLength);
 
             if ($comparison > 0) {
                 // A positive decimal shift appends at least one zero.
@@ -70,7 +70,7 @@ final class IntegerParity
         } else {
             $integerLength = $digitsLength - $fractionLength;
 
-            if (self::compareUnsignedDecimalToInt($exponentMagnitude, $integerLength) >= 0) {
+            if (UnsignedDecimal::compare($exponentMagnitude, (string) $integerLength) >= 0) {
                 // A non-zero value shifted left beyond all integer digits is fractional.
                 return null;
             }
@@ -99,17 +99,5 @@ final class IntegerParity
         }
 
         return [$exponent[0] === '-', $magnitude];
-    }
-
-    private static function compareUnsignedDecimalToInt(string $decimal, int $integer): int
-    {
-        $integerString = (string) $integer;
-        $lengthComparison = strlen($decimal) <=> strlen($integerString);
-
-        if ($lengthComparison !== 0) {
-            return $lengthComparison;
-        }
-
-        return strcmp($decimal, $integerString) <=> 0;
     }
 }

@@ -4,8 +4,14 @@ All notable public behavior changes are recorded here.
 
 ## [Unreleased]
 
+### Changed
+
+- Replace `NumericComparator::compare()` and `tryCompare()` with `compareDecimal()` and `tryCompareDecimal()`. The native methods retain their exact binary ordering.
+- Object restoration requires the current encoding for floating-point values and an explicit limit field on `Divisor`. Before upgrading, load older records with their original reader and serialize them again with a version that writes the current format. Recover original values from the source if low precision already rounded them.
+
 ### Added
 
+- `Componenta\Number\NumericEncoding` exposes the same lossless scalar representation for Number objects and their consumers. The stored format is unchanged.
 - Divisor approximate matching supports an explicitly selected native rounded-quotient policy for consumers that require native reconstruction equality. Strict represented-quotient matching remains the default; exact matching and input budgets are unchanged.
 
 ## [1.1.0] - 2026-12-09

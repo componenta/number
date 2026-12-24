@@ -21,18 +21,18 @@ function precisionComparisonCases(): \Generator
     $ordered = ['-1e9999', -PHP_FLOAT_MAX, -1.0, '-0.00e999', '1e-10000', 1, '1e10000'];
     foreach ($ordered as $i => $left) {
         foreach ($ordered as $j => $right) {
-            yield [NumericComparator::tryCompare($left, $right), $i <=> $j, "comparison/$i/$j"];
+            yield [NumericComparator::tryCompareDecimal($left, $right), $i <=> $j, "comparison/$i/$j"];
         }
     }
 
     foreach ([['0.30', 0.3], ['-0', -0.0], ['100e-2', 1], ['-12.5', -12.5]] as $i => [$left, $right]) {
-        yield [NumericComparator::tryCompare($left, $right), 0, "equivalent/$i"];
-        yield [NumericComparator::tryCompare($right, $left), 0, "equivalent/$i/reverse"];
+        yield [NumericComparator::tryCompareDecimal($left, $right), 0, "equivalent/$i"];
+        yield [NumericComparator::tryCompareDecimal($right, $left), 0, "equivalent/$i/reverse"];
     }
 
     foreach ([null, false, true, [], new \stdClass(), INF, -INF, NAN, '1e+', "1\0"] as $i => $invalid) {
-        yield [NumericComparator::tryCompare($invalid, 1), null, "invalid/$i/left"];
-        yield [NumericComparator::tryCompare(1, $invalid), null, "invalid/$i/right"];
+        yield [NumericComparator::tryCompareDecimal($invalid, 1), null, "invalid/$i/left"];
+        yield [NumericComparator::tryCompareDecimal(1, $invalid), null, "invalid/$i/right"];
     }
 }
 

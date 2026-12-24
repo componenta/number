@@ -77,14 +77,16 @@ it('enforces homogeneous decoded sequence types in lossless serialized state', f
     $two = ['float' => '4000000000000000'];
     $one = ['float' => '3ff0000000000000'];
 
-    foreach ([[$zero, $two, $one], [-0.0, $two, 1.0]] as $state) {
-        $sequence = restoreNumericPayload(NumericSequence::class, $state);
-        expect(floatResultBits($sequence->start))->toBe('8000000000000000')
-            ->and(floatResultBits($sequence->end))->toBe('4000000000000000')
-            ->and(floatResultBits($sequence->step))->toBe('3ff0000000000000');
-    }
+    $sequence = restoreNumericPayload(NumericSequence::class, [$zero, $two, $one]);
+    expect(floatResultBits($sequence->start))->toBe('8000000000000000')
+        ->and(floatResultBits($sequence->end))->toBe('4000000000000000')
+        ->and(floatResultBits($sequence->step))->toBe('3ff0000000000000');
 
     foreach ([
+        [-0.0, $two, $one],
+        [$zero, 2.0, $one],
+        [$zero, $two, 1.0],
+        [-0.0, $two, 1.0],
         [$zero, 2, 1],
         [0, $two, 1],
         [0, 2, $one],
